@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { Destination } from "@/types";
 import { ArrowLeft, Save, Plus, Trash2, Wand2, ArrowUp, ArrowDown, Download, Eye, EyeOff, Sparkles, AlertCircle } from "lucide-react";
 import Link from "next/link";
+import { UnsavedChangesModal, useUnsavedNavigationGuard } from "@/components/ui/UnsavedChangesModal";
 import ListInput from "@/components/ui/ListInput";
 import DayActivitiesInput, { DayActivityItem } from "@/components/ui/DayActivitiesInput";
 import ImageUpload, { MultiImageUpload } from "@/components/ui/ImageUpload";
@@ -365,6 +366,58 @@ export default function EditCustomItineraryPage() {
   const [stays, setStays] = useState<Stay[]>([]);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [flights, setFlights] = useState<{ _key: number; type: "flight" | "train"; day: number; airline: string; flightNumber: string; from: string; to: string; departure: string; arrival: string; pnr: string; class: string; notes: string }[]>([]);
+
+  const currentFormSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        clientName, clientEmail, clientPhone,
+        name, destination, customDestinationText, description, shortDescription,
+        durationNights, durationDays, hotelRating, category, customCategory,
+        price, flightPrice, landCost, hotelPrice, activityPrice, transferPrice, activityAndTransportPrice,
+        mergeHotelAndActivity, extraMealsIncluded, extraMealsCount, extraMealsPrice,
+        visaPrice, trainPrice, cruiseIncluded, cruisePrice,
+        originalPrice, discount, discountType, isFeatured, isActive, isGroupTour, departures,
+        flightsIncluded, trainsIncluded, hideTrainInfo,
+        travellerCount, adultCount, childCount, priceUnit, extraPersonPrice,
+        gstIncluded, gstRate, gstAmount, tcsIncluded, tcsRate, tcsAmount,
+        showOnDestination, isInternational, visaIncluded, startDate, endDate,
+        paymentMode, depositType, depositValue, depositLabel, balanceDueDays,
+        heroImage, images, destinationImages, stayImages, activityImages,
+        keyPoints, highlights, inclusions, exclusions, knowBeforeYouGo, thingsToCarry,
+        paymentPolicy, cancellationPolicy, flightCancellationPolicy,
+        itinerary,
+        stays: stays.map(({ _key, ...rest }) => rest),
+        transfers: transfers.map(({ _key, ...rest }) => rest),
+        flights: flights.map(({ _key, ...rest }) => rest),
+      }),
+    [
+      clientName, clientEmail, clientPhone,
+      name, destination, customDestinationText, description, shortDescription,
+      durationNights, durationDays, hotelRating, category, customCategory,
+      price, flightPrice, landCost, hotelPrice, activityPrice, transferPrice, activityAndTransportPrice,
+      mergeHotelAndActivity, extraMealsIncluded, extraMealsCount, extraMealsPrice,
+      visaPrice, trainPrice, cruiseIncluded, cruisePrice,
+      originalPrice, discount, discountType, isFeatured, isActive, isGroupTour, departures,
+      flightsIncluded, trainsIncluded, hideTrainInfo,
+      travellerCount, adultCount, childCount, priceUnit, extraPersonPrice,
+      gstIncluded, gstRate, gstAmount, tcsIncluded, tcsRate, tcsAmount,
+      showOnDestination, isInternational, visaIncluded, startDate, endDate,
+      paymentMode, depositType, depositValue, depositLabel, balanceDueDays,
+      heroImage, images, destinationImages, stayImages, activityImages,
+      keyPoints, highlights, inclusions, exclusions, knowBeforeYouGo, thingsToCarry,
+      paymentPolicy, cancellationPolicy, flightCancellationPolicy,
+      itinerary, stays, transfers, flights,
+    ]
+  );
+
+  const initialSnapshotRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!fetching && initialSnapshotRef.current === null) {
+      initialSnapshotRef.current = currentFormSnapshot;
+    }
+  }, [fetching, currentFormSnapshot]);
+
+  const isDirty = !fetching && initialSnapshotRef.current !== null && initialSnapshotRef.current !== currentFormSnapshot;
 
   useEffect(() => {
     api.get("/destinations?limit=100&admin=true").then((res) => setDestinations(res?.data || [])).catch(() => {});
@@ -742,11 +795,14 @@ export default function EditCustomItineraryPage() {
     setTransfers(newTransfers);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function saveChanges(): Promise<boolean> {
+    if (!name.trim()) {
+      setError("Itinerary title is required.");
+      return false;
+    }
     if (!isGroupTour && Number(price) > 0 && totalItemizedCost > Number(price)) {
       setError(`Itemized components total (₹${totalItemizedCost.toLocaleString("en-IN")}) exceeds Total Package Price (₹${Number(price).toLocaleString("en-IN")}). Please adjust item costs or increase the package price.`);
-      return;
+      return false;
     }
     setLoading(true); setError(""); setSuccess("");
     try {
@@ -870,12 +926,40 @@ export default function EditCustomItineraryPage() {
       };
       const res = await api.put(`/packages/${id}`, payload);
       if (res?.status === "success") {
+        initialSnapshotRef.current = currentFormSnapshot;
+        allowNextNavigation();
         setSuccess("Itinerary updated successfully!");
-        setTimeout(() => router.back(), 1500);
-      } else { setError(res?.message || "Failed to update"); }
+        return true;
+      }
+      setError(res?.message || "Failed to update");
+      return false;
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to update itinerary");
+      return false;
     } finally { setLoading(false); }
+  }
+
+  const {
+    modalOpen: showUnsavedModal,
+    saving: savingFromModal,
+    requestBack,
+    handleSaveAndLeave,
+    handleDiscardAndLeave,
+    handleCancel: handleStayOnPage,
+    allowNextNavigation,
+    confirmLeave,
+  } = useUnsavedNavigationGuard({
+    isDirty,
+    onSave: saveChanges,
+    fallbackUrl: "/itineraries",
+  });
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const ok = await saveChanges();
+    if (ok) {
+      setTimeout(() => confirmLeave(), 1500);
+    }
   }
 
   const tabs = [
@@ -896,9 +980,16 @@ export default function EditCustomItineraryPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
-        <button type="button" onClick={() => router.back()} className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"><ArrowLeft size={20} /></button>
+        <button type="button" onClick={() => requestBack()} className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"><ArrowLeft size={20} /></button>
         <div>
-          <h1 className="text-xl font-bold text-slate-800">Edit Custom Itinerary</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-bold text-slate-800">Edit Custom Itinerary</h1>
+            {isDirty && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                Unsaved Changes
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500">Update the personalized trip plan</p>
         </div>
       </div>
@@ -2600,6 +2691,13 @@ export default function EditCustomItineraryPage() {
           dayData={saveTemplateDayData}
         />
       )}
+      <UnsavedChangesModal
+        open={showUnsavedModal}
+        saving={savingFromModal}
+        onSaveAndLeave={handleSaveAndLeave}
+        onDiscardAndLeave={handleDiscardAndLeave}
+        onCancel={handleStayOnPage}
+      />
     </div>
   );
 }
