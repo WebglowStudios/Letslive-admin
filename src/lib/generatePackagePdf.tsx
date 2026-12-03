@@ -511,7 +511,7 @@ const s = StyleSheet.create({
     backgroundColor: C.gn3, marginRight: 8, marginTop: 4, flexShrink: 0,
   },
   bulletText: {
-    fontSize: 10, color: C.ink2, flex: 1, lineHeight: 1.5,
+    fontSize: 10, color: C.ink2, flex: 1, minWidth: 0, lineHeight: 1.5,
   },
 
   // ── Gallery ───────────────────────────────────────────────────────────────
@@ -531,6 +531,7 @@ const s = StyleSheet.create({
   dayCard: {
     marginBottom: 11, borderRadius: 8,
     borderWidth: 1, borderColor: C.line,
+    flexShrink: 0,
   },
   dayHeader: {
     flexDirection: "row", alignItems: "center",
@@ -538,23 +539,26 @@ const s = StyleSheet.create({
     paddingVertical: 8, paddingHorizontal: 12,
     borderBottomWidth: 1, borderBottomColor: C.line,
     borderTopLeftRadius: 7, borderTopRightRadius: 7,
+    flexShrink: 0,
   },
   dayBadge: {
     backgroundColor: C.gn,
     borderRadius: 5, paddingVertical: 3, paddingHorizontal: 9,
     marginRight: 10,
+    flexShrink: 0,
   },
   dayBadgeText: {
     fontSize: 9, fontFamily: "Helvetica-Bold", color: C.white,
   },
   dayTitle: {
     fontSize: 11.5, fontFamily: "Helvetica-Bold",
-    color: C.gn, flex: 1,
+    color: C.gn, flex: 1, minWidth: 0,
   },
   dayBody: {
     backgroundColor: C.white,
     paddingVertical: 9, paddingHorizontal: 12,
     borderBottomLeftRadius: 7, borderBottomRightRadius: 7,
+    flexShrink: 0,
   },
   dayDescription: {
     fontSize: 10, color: C.ink2, lineHeight: 1.45, marginBottom: 8,
@@ -634,6 +638,7 @@ const s = StyleSheet.create({
   tableHead: {
     flexDirection: "row",
     backgroundColor: C.gn,
+    flexShrink: 0,
   },
   tableHeadCol: {
     paddingVertical: 7,
@@ -649,6 +654,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     borderTopWidth: 1, borderTopColor: C.line,
     backgroundColor: C.white,
+    flexShrink: 0,
   },
   tableRowAlt: { backgroundColor: C.iv },
   tableCol: {
@@ -688,6 +694,7 @@ const s = StyleSheet.create({
   },
   transTitle: {
     fontSize: 11, fontFamily: "Helvetica-Bold", color: C.gn, marginBottom: 3,
+    flex: 1, minWidth: 0,
   },
   transRoute: {
     flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8, marginTop: 4,
@@ -721,12 +728,13 @@ const s = StyleSheet.create({
   incExcHeader: {
     fontSize: 10.5, fontFamily: "Helvetica-Bold", marginBottom: 10,
   },
-  incItem: { fontSize: 9.5, color: C.ink2, marginBottom: 5, lineHeight: 1.45 },
-  excItem: { fontSize: 9.5, color: C.ink2, marginBottom: 5, lineHeight: 1.45 },
+  incItem: { fontSize: 9.5, color: C.ink2, marginBottom: 5, lineHeight: 1.45, flex: 1, minWidth: 0 },
+  excItem: { fontSize: 9.5, color: C.ink2, marginBottom: 5, lineHeight: 1.45, flex: 1, minWidth: 0 },
 
   // ── Know before you go ─────────────────────────────────────────────────────
   kbygRow: {
     flexDirection: "row", alignItems: "flex-start", marginBottom: 10,
+    flexShrink: 0,
   },
   kbygNumBadge: {
     width: 22, height: 22, borderRadius: 11,
@@ -734,7 +742,7 @@ const s = StyleSheet.create({
     alignItems: "center", marginRight: 10, flexShrink: 0,
   },
   kbygNumText: { fontSize: 9, fontFamily: "Helvetica-Bold", color: C.white },
-  kbygText: { fontSize: 10, color: C.ink2, flex: 1, lineHeight: 1.5 },
+  kbygText: { fontSize: 10, color: C.ink2, flex: 1, minWidth: 0, lineHeight: 1.5 },
 
   // ── Things to carry ────────────────────────────────────────────────────────
   carryGrid: { flexDirection: "row", flexWrap: "wrap" },
@@ -746,7 +754,7 @@ const s = StyleSheet.create({
     width: 5, height: 5, borderRadius: 3,
     backgroundColor: C.gn3, marginRight: 8, marginTop: 4, flexShrink: 0,
   },
-  carryText: { fontSize: 9.5, color: C.ink2, flex: 1, lineHeight: 1.45 },
+  carryText: { fontSize: 9.5, color: C.ink2, flex: 1, minWidth: 0, lineHeight: 1.45 },
 
   // ── Pricing card ───────────────────────────────────────────────────────────
   priceCard: {
@@ -2227,25 +2235,25 @@ const ItinerarySection = ({ pkg }: { pkg: PackageData }) => {
                       <View key={i} wrap={false} style={{ marginBottom: 6, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: C.cu, flexShrink: 0 }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 3 }}>
                           <Icon d={iconData} color={C.cu} size={10} />
-                          <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.gn }}>{t.title}</Text>
+                          <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.gn, flex: 1, minWidth: 0 }}>{t.title}</Text>
                         </View>
                         {/* Multi-leg or legacy from/to */}
                         {t.legs && t.legs.length > 0 ? (
                           t.legs.filter(l => l.from || l.to).map((leg, li) => (
                             <View key={li} style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 3, marginTop: 2 }}>
-                              {leg.transferType ? <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink4, marginRight: 2 }}>[{leg.transferType}{leg.vehicleType ? ` · ${leg.vehicleType}` : ""}]</Text> : null}
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1 }}>
+                              {leg.transferType ? <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink4, marginRight: 2, flexShrink: 0 }}>[{leg.transferType}{leg.vehicleType ? ` · ${leg.vehicleType}` : ""}]</Text> : null}
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1, minWidth: 0 }}>
                                 {leg.from ? (
-                                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flex: 1, backgroundColor: C.iv, borderRadius: 3, padding: 4, borderWidth: 1, borderColor: C.line }}>
+                                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flex: 1, minWidth: 0, backgroundColor: C.iv, borderRadius: 3, padding: 4, borderWidth: 1, borderColor: C.line }}>
                                     <Icon d={ICONS.location} color={C.gn3} size={9} />
-                                    <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn }}>{leg.from}</Text>
+                                    <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, flex: 1, minWidth: 0 }}>{leg.from}</Text>
                                   </View>
                                 ) : null}
                                 {leg.from && leg.to ? <Icon d={ICONS.arrowForward} color={C.cu} size={10} /> : null}
                                 {leg.to ? (
-                                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flex: 1, backgroundColor: C.cuLight, borderRadius: 3, padding: 4, borderWidth: 1, borderColor: "#f5e3c8" }}>
+                                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flex: 1, minWidth: 0, backgroundColor: C.cuLight, borderRadius: 3, padding: 4, borderWidth: 1, borderColor: "#f5e3c8" }}>
                                     <Icon d={ICONS.location} color={C.cu} size={9} />
-                                    <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn }}>{leg.to}</Text>
+                                    <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, flex: 1, minWidth: 0 }}>{leg.to}</Text>
                                   </View>
                                 ) : null}
                               </View>
@@ -2254,9 +2262,9 @@ const ItinerarySection = ({ pkg }: { pkg: PackageData }) => {
                         ) : (t.from || t.to) ? (
                           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4, marginTop: 2 }}>
                             {t.from ? (
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1, backgroundColor: C.iv, borderRadius: 4, padding: 5, borderWidth: 1, borderColor: C.line }}>
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1, minWidth: 0, backgroundColor: C.iv, borderRadius: 4, padding: 5, borderWidth: 1, borderColor: C.line }}>
                                 <Icon d={ICONS.location} color={C.gn3} size={10} />
-                                <View>
+                                <View style={{ flex: 1, minWidth: 0 }}>
                                   <Text style={{ fontSize: 6.5, fontFamily: "Helvetica-Bold", color: C.ink4, letterSpacing: 1 }}>FROM</Text>
                                   <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn }}>{t.from}</Text>
                                 </View>
@@ -2264,9 +2272,9 @@ const ItinerarySection = ({ pkg }: { pkg: PackageData }) => {
                             ) : null}
                             {t.from && t.to ? <Icon d={ICONS.arrowForward} color={C.cu} size={11} /> : null}
                             {t.to ? (
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1, backgroundColor: C.cuLight, borderRadius: 4, padding: 5, borderWidth: 1, borderColor: "#f5e3c8" }}>
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1, minWidth: 0, backgroundColor: C.cuLight, borderRadius: 4, padding: 5, borderWidth: 1, borderColor: "#f5e3c8" }}>
                                 <Icon d={ICONS.location} color={C.cu} size={10} />
-                                <View>
+                                <View style={{ flex: 1, minWidth: 0 }}>
                                   <Text style={{ fontSize: 6.5, fontFamily: "Helvetica-Bold", color: C.ink4, letterSpacing: 1 }}>TO</Text>
                                   <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn }}>{t.to}</Text>
                                 </View>
@@ -2307,8 +2315,8 @@ const ItinerarySection = ({ pkg }: { pkg: PackageData }) => {
 
       {/* Unassigned transfers shown at the end */}
       {unassignedTransfers.length > 0 && (
-        <View style={{ marginTop: 14 }} wrap={unassignedTransfers.length <= 3}>
-          <View wrap={false} minPresenceAhead={140}>
+        <View style={{ marginTop: 14 }}>
+          <View wrap={false} minPresenceAhead={120}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 8 }}>
               <Icon d={ICONS.bus} color={C.cu} size={12} />
               <Text style={{ fontSize: 10.5, fontFamily: "Helvetica-Bold", color: C.gn }}>General Transfers</Text>
@@ -2323,9 +2331,9 @@ const ItinerarySection = ({ pkg }: { pkg: PackageData }) => {
               {(t.from || t.to) && (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4, marginTop: 2 }}>
                   {t.from ? (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1, backgroundColor: C.iv, borderRadius: 4, padding: 6, borderWidth: 1, borderColor: C.line }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1, minWidth: 0, backgroundColor: C.iv, borderRadius: 4, padding: 6, borderWidth: 1, borderColor: C.line }}>
                       <Icon d={ICONS.location} color={C.gn3} size={11} />
-                      <View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={{ fontSize: 7, fontFamily: "Helvetica-Bold", color: C.ink4, letterSpacing: 1 }}>FROM</Text>
                         <Text style={{ fontSize: 9, fontFamily: "Helvetica-Bold", color: C.gn }}>{t.from}</Text>
                       </View>
@@ -2333,9 +2341,9 @@ const ItinerarySection = ({ pkg }: { pkg: PackageData }) => {
                   ) : null}
                   {t.from && t.to ? <Icon d={ICONS.arrowForward} color={C.cu} size={12} /> : null}
                   {t.to ? (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1, backgroundColor: C.cuLight, borderRadius: 4, padding: 6, borderWidth: 1, borderColor: "#f5e3c8" }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1, minWidth: 0, backgroundColor: C.cuLight, borderRadius: 4, padding: 6, borderWidth: 1, borderColor: "#f5e3c8" }}>
                       <Icon d={ICONS.location} color={C.cu} size={11} />
-                      <View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={{ fontSize: 7, fontFamily: "Helvetica-Bold", color: C.ink4, letterSpacing: 1 }}>TO</Text>
                         <Text style={{ fontSize: 9, fontFamily: "Helvetica-Bold", color: C.gn }}>{t.to}</Text>
                       </View>
@@ -2395,7 +2403,6 @@ const FlightsSection = ({ pkg }: { pkg: PackageData }) => {
 
   const renderTable = (entries: Flight[], label: string, colLabels: { airline: string; number: string }) => {
     if (entries.length === 0) return null;
-    const shouldWrapAll = entries.length <= 6;
     const hasTimings = entries.some((f) => Boolean(f.departure?.trim() || f.arrival?.trim()));
     const colWidths = hasTimings
       ? { day: "8%", airline: "18%", number: "12%", from: "17%", to: "17%", depart: "14%", arrive: "14%" }
@@ -2480,30 +2487,17 @@ const FlightsSection = ({ pkg }: { pkg: PackageData }) => {
       </View>
     ) : null;
 
-    if (shouldWrapAll) {
-      return (
-        <View style={{ marginBottom: 20 }} wrap={false}>
-          <SectionTitle title={label} />
-          <View style={s.tableWrap}>
-            {tableHeader}
-            {renderRows(entries)}
-          </View>
-          {notes}
-        </View>
-      );
-    }
-
     return (
       <View style={{ marginBottom: 20 }}>
-        <View wrap={false} minPresenceAhead={180}>
+        <View wrap={false} minPresenceAhead={120}>
           <SectionTitle title={label} />
-          <View style={s.tableWrap}>
-            {tableHeader}
-            {renderRows(entries.slice(0, 3))}
-          </View>
         </View>
         <View style={s.tableWrap}>
-          {renderRows(entries.slice(3), 3)}
+          <View wrap={false}>
+            {tableHeader}
+            {renderRows(entries.slice(0, 1))}
+          </View>
+          {entries.length > 1 ? renderRows(entries.slice(1), 1) : null}
         </View>
         {notes}
       </View>
@@ -2550,7 +2544,6 @@ const AccommodationSection = ({ pkg }: { pkg: PackageData }) => {
   }
 
   const hasDateInfo = groupedStays.some(s => s.checkIn || s.checkOut);
-  const shouldWrapAll = groupedStays.length <= 8;
 
   const tableHead = (
     <View style={s.tableHead} wrap={false}>
@@ -2658,30 +2651,17 @@ const AccommodationSection = ({ pkg }: { pkg: PackageData }) => {
     </>
   );
 
-  if (shouldWrapAll) {
-    return (
-      <View style={{ marginBottom: 20 }} wrap={false}>
-        <SectionTitle title="Accommodation" />
-        <View style={s.tableWrap}>
-          {tableHead}
-          {renderTableRows(groupedStays)}
-        </View>
-        {extraDetails}
-      </View>
-    );
-  }
-
   return (
     <View style={{ marginBottom: 20 }}>
-      <View wrap={false} minPresenceAhead={180}>
+      <View wrap={false} minPresenceAhead={120}>
         <SectionTitle title="Accommodation" />
-        <View style={s.tableWrap}>
-          {tableHead}
-          {renderTableRows(groupedStays.slice(0, 3))}
-        </View>
       </View>
       <View style={s.tableWrap}>
-        {renderTableRows(groupedStays.slice(3), 3)}
+        <View wrap={false}>
+          {tableHead}
+          {renderTableRows(groupedStays.slice(0, 1))}
+        </View>
+        {groupedStays.length > 1 ? renderTableRows(groupedStays.slice(1), 1) : null}
       </View>
       {extraDetails}
     </View>
@@ -2698,11 +2678,9 @@ const InclusionsExclusionsSection = ({ pkg }: { pkg: PackageData }) => {
   if (!hasInc && !hasExc) return null;
 
   const maxItems = Math.max(inclusions.length, exclusions.length);
-  const shouldWrapAll = maxItems <= 16;
-
   const renderIncItems = (items: string[], startIdx = 0) =>
     items.map((item, i) => (
-      <View key={startIdx + i} style={{ flexDirection: "row", marginBottom: 5 }}>
+      <View key={startIdx + i} style={{ flexDirection: "row", marginBottom: 5, flexShrink: 0 }} wrap={false}>
         <View style={[s.bulletTealDot, { marginTop: 3 }]} />
         <Text style={s.incItem}>{item}</Text>
       </View>
@@ -2710,67 +2688,74 @@ const InclusionsExclusionsSection = ({ pkg }: { pkg: PackageData }) => {
 
   const renderExcItems = (items: string[], startIdx = 0) =>
     items.map((item, i) => (
-      <View key={startIdx + i} style={{ flexDirection: "row", marginBottom: 5 }}>
+      <View key={startIdx + i} style={{ flexDirection: "row", marginBottom: 5, flexShrink: 0 }} wrap={false}>
         <View style={[s.bulletDot, { marginTop: 3 }]} />
         <Text style={s.excItem}>{item}</Text>
       </View>
     ));
 
-  if (shouldWrapAll) {
+  const CHUNK_SIZE = 2;
+  const chunkCount = Math.ceil(maxItems / CHUNK_SIZE);
+  const chunks = Array.from({ length: chunkCount }, (_, c) => ({
+    inc: inclusions.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE),
+    exc: exclusions.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE),
+    startIdx: c * CHUNK_SIZE,
+  }));
+
+  const lastIncChunk = chunks.reduce((last, ch, idx) => (ch.inc.length > 0 ? idx : last), -1);
+  const lastExcChunk = chunks.reduce((last, ch, idx) => (ch.exc.length > 0 ? idx : last), -1);
+
+  const renderChunk = (chunk: (typeof chunks)[number], cIdx: number) => {
+    const isFirst = cIdx === 0;
+    const isLastInc = cIdx === lastIncChunk;
+    const isLastExc = cIdx === lastExcChunk;
+    const hasLeftHere = hasInc && cIdx <= lastIncChunk;
+    const hasRightHere = hasExc && cIdx <= lastExcChunk;
     return (
-      <View style={{ marginBottom: 20 }} wrap={false}>
-        <SectionTitle title="Inclusions & Exclusions" />
-        <View style={s.incExcRow}>
-          {hasInc && (
-            <View style={s.incCol}>
-              <Text style={[s.incExcHeader, { color: C.gn }]}>✓  Inclusions</Text>
-              {renderIncItems(inclusions)}
+      <View key={cIdx} wrap={false} style={s.incExcRow}>
+        {hasInc &&
+          (hasLeftHere ? (
+            <View
+              style={[
+                s.incCol,
+                !isFirst ? { borderTopWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: 0 } : {},
+                !isLastInc ? { borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 0 } : {},
+              ]}
+            >
+              {isFirst && <Text style={[s.incExcHeader, { color: C.gn }]}>✓  Inclusions</Text>}
+              {chunk.inc.length > 0 ? renderIncItems(chunk.inc, chunk.startIdx) : null}
             </View>
-          )}
-          {hasExc && (
-            <View style={s.excCol}>
-              <Text style={[s.incExcHeader, { color: C.ink2 }]}>✗  Exclusions</Text>
-              {renderExcItems(exclusions)}
+          ) : (
+            <View style={{ flex: 1 }} />
+          ))}
+        {hasExc &&
+          (hasRightHere ? (
+            <View
+              style={[
+                s.excCol,
+                !isFirst ? { borderTopWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: 0 } : {},
+                !isLastExc ? { borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 0 } : {},
+              ]}
+            >
+              {isFirst && <Text style={[s.incExcHeader, { color: C.ink2 }]}>✗  Exclusions</Text>}
+              {chunk.exc.length > 0 ? renderExcItems(chunk.exc, chunk.startIdx) : null}
             </View>
-          )}
-        </View>
+          ) : (
+            <View style={{ flex: 1 }} />
+          ))}
       </View>
     );
-  }
+  };
 
   return (
     <View style={{ marginBottom: 20 }}>
-      <View wrap={false} minPresenceAhead={220}>
-        <SectionTitle title="Inclusions & Exclusions" />
-        <View style={s.incExcRow}>
-          {hasInc && (
-            <View style={s.incCol}>
-              <Text style={[s.incExcHeader, { color: C.gn }]}>✓  Inclusions</Text>
-              {renderIncItems(inclusions.slice(0, 4))}
-            </View>
-          )}
-          {hasExc && (
-            <View style={s.excCol}>
-              <Text style={[s.incExcHeader, { color: C.ink2 }]}>✗  Exclusions</Text>
-              {renderExcItems(exclusions.slice(0, 4))}
-            </View>
-          )}
+      {chunks.length > 0 ? (
+        <View wrap={false}>
+          <SectionTitle title="Inclusions & Exclusions" />
+          {renderChunk(chunks[0], 0)}
         </View>
-      </View>
-      {(inclusions.length > 4 || exclusions.length > 4) && (
-        <View style={[s.incExcRow, { marginTop: 6 }]}>
-          {hasInc && (
-            <View style={[s.incCol, { borderTopWidth: 1, borderTopColor: C.line }]}>
-              {renderIncItems(inclusions.slice(4), 4)}
-            </View>
-          )}
-          {hasExc && (
-            <View style={[s.excCol, { borderTopWidth: 1, borderTopColor: "#f5e3c8" }]}>
-              {renderExcItems(exclusions.slice(4), 4)}
-            </View>
-          )}
-        </View>
-      )}
+      ) : null}
+      {chunks.slice(1).map((chunk, idx) => renderChunk(chunk, idx + 1))}
     </View>
   );
 };
@@ -2778,27 +2763,11 @@ const InclusionsExclusionsSection = ({ pkg }: { pkg: PackageData }) => {
 // ─── Know Before You Go ───────────────────────────────────────────────────────
 const KnowBeforeYouGoSection = ({ pkg }: { pkg: PackageData }) => {
   if (!pkg.knowBeforeYouGo || pkg.knowBeforeYouGo.length === 0) return null;
-  const shouldWrapAll = pkg.knowBeforeYouGo.length <= 6;
-  if (shouldWrapAll) {
-    return (
-      <View style={{ marginBottom: 20 }} wrap={false}>
-        <SectionTitle title="Know Before You Go" />
-        {pkg.knowBeforeYouGo.map((item, i) => (
-          <View key={i} style={s.kbygRow} wrap={false}>
-            <View style={s.kbygNumBadge}>
-              <Text style={s.kbygNumText}>{i + 1}</Text>
-            </View>
-            <Text style={s.kbygText}>{item}</Text>
-          </View>
-        ))}
-      </View>
-    );
-  }
   return (
     <View style={{ marginBottom: 20 }}>
-      <View wrap={false} minPresenceAhead={160}>
+      <View wrap={false} minPresenceAhead={100}>
         <SectionTitle title="Know Before You Go" />
-        {pkg.knowBeforeYouGo.slice(0, 3).map((item, i) => (
+        {pkg.knowBeforeYouGo.slice(0, 2).map((item, i) => (
           <View key={i} style={s.kbygRow} wrap={false}>
             <View style={s.kbygNumBadge}>
               <Text style={s.kbygNumText}>{i + 1}</Text>
@@ -2807,10 +2776,10 @@ const KnowBeforeYouGoSection = ({ pkg }: { pkg: PackageData }) => {
           </View>
         ))}
       </View>
-      {pkg.knowBeforeYouGo.slice(3).map((item, i) => (
-        <View key={i + 3} style={s.kbygRow} wrap={false}>
+      {pkg.knowBeforeYouGo.slice(2).map((item, i) => (
+        <View key={i + 2} style={s.kbygRow} wrap={false}>
           <View style={s.kbygNumBadge}>
-            <Text style={s.kbygNumText}>{i + 4}</Text>
+            <Text style={s.kbygNumText}>{i + 3}</Text>
           </View>
           <Text style={s.kbygText}>{item}</Text>
         </View>
@@ -2822,39 +2791,23 @@ const KnowBeforeYouGoSection = ({ pkg }: { pkg: PackageData }) => {
 // ─── Things to Carry ──────────────────────────────────────────────────────────
 const ThingsToCarrySection = ({ pkg }: { pkg: PackageData }) => {
   if (!pkg.thingsToCarry || pkg.thingsToCarry.length === 0) return null;
-  const shouldWrapAll = pkg.thingsToCarry.length <= 8;
-  if (shouldWrapAll) {
-    return (
-      <View style={{ marginBottom: 20 }} wrap={false}>
-        <SectionTitle title="Things to Carry" />
-        <View style={{ flexDirection: "column" }}>
-          {pkg.thingsToCarry.map((item, i) => (
-            <View key={i} style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 8 }} wrap={false}>
-              <View style={s.carryDot} />
-              <Text style={s.carryText}>{item}</Text>
-            </View>
-          ))}
-        </View>
-      </View>
-    );
-  }
   return (
     <View style={{ marginBottom: 20 }}>
-      <View wrap={false} minPresenceAhead={160}>
+      <View wrap={false} minPresenceAhead={100}>
         <SectionTitle title="Things to Carry" />
         <View style={{ flexDirection: "column" }}>
-          {pkg.thingsToCarry.slice(0, 4).map((item, i) => (
-            <View key={i} style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 8 }} wrap={false}>
+          {pkg.thingsToCarry.slice(0, 2).map((item, i) => (
+            <View key={i} style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 8, flexShrink: 0 }} wrap={false}>
               <View style={s.carryDot} />
               <Text style={s.carryText}>{item}</Text>
             </View>
           ))}
         </View>
       </View>
-      {pkg.thingsToCarry.length > 4 && (
-        <View style={{ flexDirection: "column", marginTop: 8 }}>
-          {pkg.thingsToCarry.slice(4).map((item, i) => (
-            <View key={i + 4} style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 8 }} wrap={false}>
+      {pkg.thingsToCarry.length > 2 && (
+        <View style={{ flexDirection: "column" }}>
+          {pkg.thingsToCarry.slice(2).map((item, i) => (
+            <View key={i + 2} style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 8, flexShrink: 0 }} wrap={false}>
               <View style={s.carryDot} />
               <Text style={s.carryText}>{item}</Text>
             </View>
