@@ -2019,7 +2019,14 @@ const PackageSnapshotPage = ({ pkg }: { pkg: PackageData }) => {
           <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
             <Text style={{ fontSize: 6.8, color: "#491217", marginRight: 4, lineHeight: 1.3 }}>•</Text>
             <Text style={{ fontSize: 6.8, color: "#491217", lineHeight: 1.3, flex: 1 }}>
-              Visa and travel insurance are not included unless explicitly specified and will be charged additionally.
+              Visa is not included unless explicitly specified; if included, the final decision rests solely with the respective country&apos;s embassy.
+            </Text>
+          </View>
+
+          <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+            <Text style={{ fontSize: 6.8, color: "#491217", marginRight: 4, lineHeight: 1.3 }}>•</Text>
+            <Text style={{ fontSize: 6.8, color: "#491217", lineHeight: 1.3, flex: 1 }}>
+              Travel insurance is not included unless explicitly specified; any eligible refund or claim under insurance coverage will be assessed and processed directly by the insurance provider, not LetsLive Tours.
             </Text>
           </View>
 
