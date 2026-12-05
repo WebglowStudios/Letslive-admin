@@ -359,6 +359,7 @@ export default function NewCustomItineraryPage() {
             .map((f: any, i: number) => ({
               _key: Date.now() + i + 5000,
               day: Number(f.day) || 0,
+              date: f.date || "",
               airline: f.airline || "",
               flightNumber: f.flightNumber || "",
               type: (f.type as "flight" | "train") || "flight",
@@ -637,7 +638,7 @@ export default function NewCustomItineraryPage() {
   ]);
   const [stays, setStays] = useState<Stay[]>([]);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
-  const [flights, setFlights] = useState<{ _key: number; type: "flight" | "train"; day: number; airline: string; flightNumber: string; from: string; to: string; departure: string; arrival: string; pnr: string; class: string; notes: string }[]>([]);
+  const [flights, setFlights] = useState<{ _key: number; type: "flight" | "train"; day: number; date?: string; airline: string; flightNumber: string; from: string; to: string; departure: string; arrival: string; pnr: string; class: string; notes: string }[]>([]);
 
   // Transfer mode: day-wise blocks OR overall summary
   const [transferMode, setTransferMode] = useState<'daywise' | 'summary'>('daywise');
@@ -1038,7 +1039,7 @@ export default function NewCustomItineraryPage() {
           };
         }),
         transfers: transfers.filter((t) => t.title || t.legs.some(l => l.from || l.to)).map((t) => ({ title: t.title, description: t.description, transferType: t.legs[0]?.transferType || t.transferType || undefined, vehicleType: t.legs[0]?.vehicleType || t.vehicleType || undefined, from: t.legs[0]?.from || t.from || undefined, to: t.legs[t.legs.length - 1]?.to || t.to || undefined, stops: t.stops, legs: t.legs.filter(l => l.from || l.to).map(l => ({ from: l.from, to: l.to, stops: l.stops.length > 0 ? l.stops : undefined, transferType: l.transferType || undefined, vehicleType: l.vehicleType || undefined })), day: t.day || undefined, details: t.details, images: t.images })),
-        flights: flights.filter((f) => f.airline || f.flightNumber || f.from || f.to || f.pnr).map((f) => ({ type: f.type || "flight", day: f.day || undefined, airline: f.airline, flightNumber: f.flightNumber, from: f.from, to: f.to, departure: f.departure?.trim() || undefined, arrival: f.arrival?.trim() || undefined, pnr: f.pnr || undefined, class: f.class || undefined, notes: f.notes || undefined })),
+        flights: flights.filter((f) => f.airline || f.flightNumber || f.from || f.to || f.pnr).map((f) => ({ type: f.type || "flight", day: f.day || undefined, date: f.date?.trim() || undefined, airline: f.airline, flightNumber: f.flightNumber, from: f.from, to: f.to, departure: f.departure?.trim() || undefined, arrival: f.arrival?.trim() || undefined, pnr: f.pnr || undefined, class: f.class || undefined, notes: f.notes || undefined })),
         transferSummary: transferMode === 'summary' && transferSummary.trim() ? transferSummary.trim() : undefined,
         departures: isGroupTour ? departures.filter((d) => d.startDate && d.endDate).map((d) => ({
           startDate: d.startDate, endDate: d.endDate, totalSlots: Number(d.totalSlots) || 0, bookedSlots: 0, status: d.status || 'available', price: Number(d.price) || 0,
@@ -2786,7 +2787,7 @@ export default function NewCustomItineraryPage() {
                     <p className="text-sm font-medium text-slate-700">Flights / Trains</p>
                     <p className="text-xs text-slate-400">Add flight or train details for each travel day</p>
                   </div>
-                  <button type="button" onClick={() => setFlights([...flights, { _key: Date.now(), type: "flight", day: 0, airline: "", flightNumber: "", from: "", to: "", departure: "", arrival: "", pnr: "", class: "", notes: "" }])} className="flex items-center gap-1 px-3 py-1.5 bg-cyan-50 text-cyan-700 rounded-lg text-xs font-semibold hover:bg-cyan-100"><Plus size={14} /> Add Flight / Train</button>
+                  <button type="button" onClick={() => setFlights([...flights, { _key: Date.now(), type: "flight", day: 0, date: "", airline: "", flightNumber: "", from: "", to: "", departure: "", arrival: "", pnr: "", class: "", notes: "" }])} className="flex items-center gap-1 px-3 py-1.5 bg-cyan-50 text-cyan-700 rounded-lg text-xs font-semibold hover:bg-cyan-100"><Plus size={14} /> Add Flight / Train</button>
                 </div>
                 <div className="space-y-4">
                   {flights.map((f, i) => (
@@ -2804,8 +2805,9 @@ export default function NewCustomItineraryPage() {
                           <button type="button" onClick={() => setFlights(flights.filter((_, idx) => idx !== i))} className="p-1 text-red-400 hover:text-red-600"><Trash2 size={14} /></button>
                         </div>
                       </div>
-                      <div className="grid grid-cols-3 gap-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div><label className="text-xs font-medium text-slate-500 mb-1 block">Day</label><input type="number" value={f.day || ""} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], day: Number(e.target.value) || 0 }; setFlights(u); }} placeholder="1" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" /></div>
+                        <div><label className="text-xs font-medium text-slate-500 mb-1 block">Date <span className="text-slate-400 font-normal">(Optional)</span></label><input type="date" value={f.date || ""} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], date: e.target.value }; setFlights(u); }} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" /></div>
                         <div><label className="text-xs font-medium text-slate-500 mb-1 block">{f.type === "train" ? "Railway" : "Airline"}</label><input type="text" value={f.airline} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], airline: e.target.value }; setFlights(u); }} placeholder={f.type === "train" ? "Indian Railways" : "IndiGo"} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" /></div>
                         <div><label className="text-xs font-medium text-slate-500 mb-1 block">{f.type === "train" ? "Train No." : "Flight No."}</label><input type="text" value={f.flightNumber} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], flightNumber: e.target.value }; setFlights(u); }} placeholder={f.type === "train" ? "12301" : "6E 2142"} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" /></div>
                       </div>

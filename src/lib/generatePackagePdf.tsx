@@ -101,7 +101,7 @@ interface Transfer {
 }
 interface Flight {
   type?: string; // 'flight' | 'train'; defaults to 'flight' for older records
-  day?: number; airline: string; flightNumber: string;
+  day?: number; date?: string; airline: string; flightNumber: string;
   from: string; to: string; departure: string; arrival: string;
   pnr?: string; class?: string; notes?: string;
 }
@@ -2411,14 +2411,26 @@ const FlightsSection = ({ pkg }: { pkg: PackageData }) => {
   const renderTable = (entries: Flight[], label: string, colLabels: { airline: string; number: string }) => {
     if (entries.length === 0) return null;
     const hasTimings = entries.some((f) => Boolean(f.departure?.trim() || f.arrival?.trim()));
+    const hasDates = entries.some((f) => Boolean(f.date?.trim()));
     const colWidths = hasTimings
-      ? { day: "8%", airline: "18%", number: "12%", from: "17%", to: "17%", depart: "14%", arrive: "14%" }
-      : { day: "8%", airline: "26%", number: "16%", from: "25%", to: "25%", depart: "0%", arrive: "0%" };
+      ? (hasDates
+          ? { day: "12%", airline: "16%", number: "11%", from: "16.5%", to: "16.5%", depart: "14%", arrive: "14%" }
+          : { day: "8%", airline: "18%", number: "12%", from: "17%", to: "17%", depart: "14%", arrive: "14%" })
+      : (hasDates
+          ? { day: "12%", airline: "24%", number: "14%", from: "25%", to: "25%", depart: "0%", arrive: "0%" }
+          : { day: "8%", airline: "26%", number: "16%", from: "25%", to: "25%", depart: "0%", arrive: "0%" });
+
+    const formatFlightDate = (raw?: string) => {
+      if (!raw) return "";
+      const m = raw.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+      const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0) : new Date(raw);
+      return isNaN(d.getTime()) ? raw : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    };
 
     const tableHeader = (
       <View style={s.tableHead} wrap={false}>
         <View style={[s.tableHeadCol, { width: colWidths.day }]}>
-          <Text style={s.tableHeadCell}>Day</Text>
+          <Text style={s.tableHeadCell}>{hasDates ? "Day / Date" : "Day"}</Text>
         </View>
         <View style={[s.tableHeadCol, { width: colWidths.airline }]}>
           <Text style={s.tableHeadCell}>{colLabels.airline}</Text>
@@ -2451,7 +2463,7 @@ const FlightsSection = ({ pkg }: { pkg: PackageData }) => {
         return (
           <View key={idx} style={[s.tableRow, idx % 2 === 1 ? s.tableRowAlt : {}]} wrap={false}>
             <View style={[s.tableCol, { width: colWidths.day }]}>
-              <Text style={s.tableCell}>{f.day || "—"}</Text>
+              <Text style={s.tableCell}>{f.date ? `${f.day ? `D${f.day} · ` : ""}${formatFlightDate(f.date)}` : (f.day || "—")}</Text>
             </View>
             <View style={[s.tableCol, { width: colWidths.airline }]}>
               <Text style={[s.tableCell, { fontFamily: "Helvetica-Bold", color: C.ink }]}>{f.airline || "—"}</Text>

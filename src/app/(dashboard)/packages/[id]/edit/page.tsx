@@ -405,7 +405,7 @@ export default function EditPackagePage() {
   }
 
   // Flights
-  const [flights, setFlights] = useState<{ _key: number; type: "flight" | "train"; day: number; airline: string; flightNumber: string; from: string; to: string; departure: string; arrival: string; pnr: string; class: string; notes: string }[]>([]);
+  const [flights, setFlights] = useState<{ _key: number; type: "flight" | "train"; day: number; date?: string; airline: string; flightNumber: string; from: string; to: string; departure: string; arrival: string; pnr: string; class: string; notes: string }[]>([]);
 
   useEffect(() => {
     api.get("/destinations?limit=100&admin=true").then((res) => setDestinations(res?.data || [])).catch(() => {});
@@ -604,7 +604,7 @@ export default function EditPackagePage() {
         // Flights
         setFlights(
           p.flights && p.flights.length > 0
-            ? p.flights.map((f: any, i: number) => ({ _key: Date.now() + i + 5000, type: (f.type as "flight" | "train") || "flight", day: f.day || 0, airline: f.airline || "", flightNumber: f.flightNumber || "", from: f.from || "", to: f.to || "", departure: f.departure || "", arrival: f.arrival || "", pnr: f.pnr || "", class: f.class || "", notes: f.notes || "" }))
+            ? p.flights.map((f: any, i: number) => ({ _key: Date.now() + i + 5000, type: (f.type as "flight" | "train") || "flight", day: f.day || 0, date: f.date || "", airline: f.airline || "", flightNumber: f.flightNumber || "", from: f.from || "", to: f.to || "", departure: f.departure || "", arrival: f.arrival || "", pnr: f.pnr || "", class: f.class || "", notes: f.notes || "" }))
             : []
         );
       }
@@ -1002,6 +1002,7 @@ export default function EditPackagePage() {
         flights: flights.filter((f) => f.airline || f.flightNumber || f.from || f.to || f.pnr).map((f) => ({
           type: f.type || "flight",
           day: f.day || undefined,
+          date: f.date?.trim() || undefined,
           airline: f.airline,
           flightNumber: f.flightNumber,
           from: f.from,
@@ -2792,7 +2793,7 @@ export default function EditPackagePage() {
                 <>
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-medium text-slate-700">Flights / Trains</p>
-                    <button type="button" onClick={() => setFlights([...flights, { _key: Date.now(), type: "flight", day: 0, airline: "", flightNumber: "", from: "", to: "", departure: "", arrival: "", pnr: "", class: "", notes: "" }])} className="flex items-center gap-1 px-3 py-1.5 bg-cyan-50 text-cyan-700 rounded-lg text-xs font-semibold hover:bg-cyan-100">
+                    <button type="button" onClick={() => setFlights([...flights, { _key: Date.now(), type: "flight", day: 0, date: "", airline: "", flightNumber: "", from: "", to: "", departure: "", arrival: "", pnr: "", class: "", notes: "" }])} className="flex items-center gap-1 px-3 py-1.5 bg-cyan-50 text-cyan-700 rounded-lg text-xs font-semibold hover:bg-cyan-100">
                       <Plus size={14} /> Add Flight / Train
                     </button>
                   </div>
@@ -2811,10 +2812,14 @@ export default function EditPackagePage() {
                             <button type="button" onClick={() => setFlights(flights.filter((_, idx) => idx !== i))} className="p-1 text-red-400 hover:text-red-600"><Trash2 size={14} /></button>
                           </div>
                         </div>
-                        <div className="grid grid-cols-3 gap-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">Day</label>
                             <input type="number" value={f.day || ""} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], day: Number(e.target.value) || 0 }; setFlights(u); }} placeholder="1" className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Date <span className="text-slate-400 font-normal">(Optional)</span></label>
+                            <input type="date" value={f.date || ""} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], date: e.target.value }; setFlights(u); }} className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
                           </div>
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">{f.type === "train" ? "Railway" : "Airline"}</label>

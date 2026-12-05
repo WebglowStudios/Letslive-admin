@@ -1376,7 +1376,7 @@ export default function OperationDetailPage() {
             pnr: f.pnr || "",
             day: dayNum,
             tripDay: dayNum ? `Day ${dayNum}` : "",
-            date: resolveVoucherLegDate(undefined, dayNum),
+            date: resolveVoucherLegDate(f.date, dayNum),
             from: f.from,
             to: f.to,
             departure: f.departure,
