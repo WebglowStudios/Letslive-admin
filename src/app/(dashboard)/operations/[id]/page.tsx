@@ -8,6 +8,7 @@ import { ArrowLeft, Truck, Home, Compass, CreditCard, FileText, TrendingUp, Plus
 import Link from "next/link";
 import { useRole } from "@/hooks/usePermission";
 import { generateInvoicePdf } from "@/lib/generateInvoicePdf";
+import TimePicker from "@/components/ui/TimePicker";
 
 interface Transport {
   _id: string;
@@ -3105,8 +3106,8 @@ export default function OperationDetailPage() {
                                   className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
                                 />
                               </div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><input type="time" value={leg.departureTime || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><input type="time" value={leg.arrivalTime || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="06:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:15 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
                             </>
                           )}
                           {t.type === "train" && (
@@ -3141,8 +3142,8 @@ export default function OperationDetailPage() {
                                   className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
                                 />
                               </div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><input type="time" value={leg.departureTime || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><input type="time" value={leg.arrivalTime || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="06:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:15 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
                             </>
                           )}
                           {(t.type === "road" || t.type === "other") && (
@@ -4064,7 +4065,7 @@ export default function OperationDetailPage() {
                           <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                             <div>
                               <label className="text-[9px] text-slate-400 uppercase block mb-1">Departure Time</label>
-                              <Inp
+                              <TimePicker
                                 value={tr.departureTime || ""}
                                 onChange={(v) => {
                                   const u = [...activities];
@@ -4074,11 +4075,12 @@ export default function OperationDetailPage() {
                                   setActivities(u);
                                 }}
                                 placeholder="e.g. 10:00 AM"
+                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
                               />
                             </div>
                             <div>
                               <label className="text-[9px] text-slate-400 uppercase block mb-1">Arrival Time</label>
-                              <Inp
+                              <TimePicker
                                 value={tr.arrivalTime || ""}
                                 onChange={(v) => {
                                   const u = [...activities];
@@ -4088,6 +4090,7 @@ export default function OperationDetailPage() {
                                   setActivities(u);
                                 }}
                                 placeholder="e.g. 11:30 AM"
+                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
                               />
                             </div>
                             <div>

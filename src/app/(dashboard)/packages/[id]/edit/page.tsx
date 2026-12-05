@@ -17,6 +17,7 @@ import { DayTemplateModal } from "@/components/ui/DayTemplateModal";
 import { SaveDayTemplateModal } from "@/components/ui/SaveDayTemplateModal";
 import { useRecentEdits } from "@/hooks/useRecentEdits";
 import BadgeSelect from "@/components/ui/BadgeSelect";
+import TimePicker from "@/components/ui/TimePicker";
 
 interface ItineraryDay {
   day: number;
@@ -2837,11 +2838,11 @@ export default function EditPackagePage() {
                         <div className="grid grid-cols-4 gap-3">
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">Departure <span className="text-slate-400 font-normal">(Optional)</span></label>
-                            <input type="text" value={f.departure} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], departure: e.target.value }; setFlights(u); }} placeholder="Optional (e.g. 06:30 AM)" className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                            <TimePicker value={f.departure} onChange={(val) => { const u = [...flights]; u[i] = { ...u[i], departure: val }; setFlights(u); }} placeholder="06:30 AM" className="px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
                           </div>
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">Arrival <span className="text-slate-400 font-normal">(Optional)</span></label>
-                            <input type="text" value={f.arrival} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], arrival: e.target.value }; setFlights(u); }} placeholder="Optional (e.g. 09:15 AM)" className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                            <TimePicker value={f.arrival} onChange={(val) => { const u = [...flights]; u[i] = { ...u[i], arrival: val }; setFlights(u); }} placeholder="09:15 AM" className="px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
                           </div>
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">Class</label>
