@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { Search, Filter, Plus, Eye, AlertTriangle, Trash2, X, User } from "lucide-react";
+import { Search, Filter, Eye, AlertTriangle, Trash2, X, User, Calendar, Bell, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import RoleGuard from "@/components/guards/RoleGuard";
 import { useAuthStore } from "@/stores/authStore";
@@ -32,6 +32,56 @@ interface OperationItem {
   createdAt: string;
 }
 
+interface AlertCounts {
+  next2Days: number;
+  next7Days: number;
+  next15Days: number;
+  next30Days: number;
+  allUpcoming: number;
+}
+
+const IST_OFFSET_MS = 330 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function toIstDayMs(dateInput: string | Date): number | null {
+  const d = new Date(dateInput);
+  if (isNaN(d.getTime())) return null;
+  const shifted = new Date(d.getTime() + IST_OFFSET_MS);
+  return Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate());
+}
+
+function getDepartureUrgency(op: OperationItem): { label: string; tone: string; isUrgent: boolean } | null {
+  if (!op.travelDates?.start || op.status === "completed" || op.status === "cancelled") return null;
+  const startDay = toIstDayMs(op.travelDates.start);
+  const todayDay = toIstDayMs(new Date());
+  if (startDay === null || todayDay === null) return null;
+
+  const diffDays = Math.round((startDay - todayDay) / DAY_MS);
+  if (diffDays === 0) {
+    return { label: "Departing Today", tone: "bg-red-100 text-red-700 border-red-200", isUrgent: true };
+  }
+  if (diffDays === 1) {
+    return { label: "Tomorrow", tone: "bg-red-50 text-red-700 border-red-200", isUrgent: true };
+  }
+  if (diffDays >= 2 && diffDays <= 7) {
+    return { label: `In ${diffDays}d • Urgent`, tone: "bg-amber-100 text-amber-800 border-amber-300", isUrgent: true };
+  }
+  if (diffDays >= 8 && diffDays <= 15) {
+    return { label: `In ${diffDays} days`, tone: "bg-cyan-50 text-cyan-700 border-cyan-200", isUrgent: false };
+  }
+  if (diffDays >= 16 && diffDays <= 30) {
+    return { label: `In ${diffDays} days`, tone: "bg-slate-100 text-slate-700 border-slate-200", isUrgent: false };
+  }
+  if (diffDays < 0) {
+    const endDay = op.travelDates?.end ? toIstDayMs(op.travelDates.end) : null;
+    if (endDay !== null && endDay >= todayDay) {
+      return { label: "Ongoing", tone: "bg-emerald-50 text-emerald-700 border-emerald-200", isUrgent: false };
+    }
+    return { label: "Past Start Date", tone: "bg-slate-100 text-slate-500 border-slate-200", isUrgent: false };
+  }
+  return null;
+}
+
 export default function OperationsPage() {
   const [operations, setOperations] = useState<OperationItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,6 +90,14 @@ export default function OperationsPage() {
   const [pendingIncentivesOnly, setPendingIncentivesOnly] = useState(false);
   const [assignedFilter, setAssignedFilter] = useState("all");
   const [salespersonFilter, setSalespersonFilter] = useState("all");
+  const [upcomingWindow, setUpcomingWindow] = useState<"all" | "7" | "15" | "30" | "upcoming" | "custom">("all");
+  const [sortBy, setSortBy] = useState<"created-desc" | "travel-asc" | "travel-desc">("created-desc");
+  const [startFrom, setStartFrom] = useState("");
+  const [startTo, setStartTo] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalOps, setTotalOps] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [alertCounts, setAlertCounts] = useState<AlertCounts | null>(null);
   const [search, setSearch] = useState("");
   
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -56,20 +114,40 @@ export default function OperationsPage() {
   const fetchOperations = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ limit: "50" });
+      const params = new URLSearchParams({ limit: "100", page: String(page), sortBy });
       if (statusFilter !== "all" && !pendingIncentivesOnly) params.set("status", statusFilter);
       if (hasPendingPayment) params.set("hasPendingPayment", "true");
       if (pendingIncentivesOnly) params.set("incentiveStatus", "pending");
       if (assignedFilter && assignedFilter !== "all") params.set("assignedTo", assignedFilter);
       if (salespersonFilter && salespersonFilter !== "all") params.set("salesperson", salespersonFilter);
+      if (upcomingWindow === "7" || upcomingWindow === "15" || upcomingWindow === "30" || upcomingWindow === "upcoming") {
+        params.set("window", upcomingWindow);
+      } else if (upcomingWindow === "custom") {
+        if (startFrom) params.set("startFrom", startFrom);
+        if (startTo) params.set("startTo", startTo);
+      }
       const res = await api.get(`/operations?${params}`);
       setOperations(res?.data || []);
+      setTotalOps(res?.total ?? (res?.data?.length || 0));
+      setTotalPages(res?.pages ?? 1);
+      if (res?.alertCounts) setAlertCounts(res.alertCounts);
     } catch {
       setOperations([]);
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, hasPendingPayment, pendingIncentivesOnly, assignedFilter, salespersonFilter]);
+  }, [statusFilter, hasPendingPayment, pendingIncentivesOnly, assignedFilter, salespersonFilter, upcomingWindow, sortBy, startFrom, startTo, page]);
+
+  function selectUpcomingWindow(next: "all" | "7" | "15" | "30" | "upcoming") {
+    const resolved = upcomingWindow === next && next !== "all" ? "all" : next;
+    setUpcomingWindow(resolved);
+    setStartFrom("");
+    setStartTo("");
+    setPage(1);
+    if (resolved !== "all") {
+      setSortBy("travel-asc");
+    }
+  }
 
   useEffect(() => {
     fetchOperations();
@@ -214,6 +292,82 @@ export default function OperationsPage() {
           </div>
         </div>
 
+        {/* Upcoming Departures Alert Bar */}
+        {alertCounts && (alertCounts.allUpcoming > 0 || upcomingWindow !== "all") && (
+          <div className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+            alertCounts.next7Days > 0
+              ? "bg-amber-50/70 border-amber-200"
+              : "bg-cyan-50/60 border-cyan-200"
+          }`}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                alertCounts.next7Days > 0 ? "bg-amber-100 text-amber-700" : "bg-cyan-100 text-cyan-700"
+              }`}>
+                <Bell size={16} />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-800 flex items-center gap-2 flex-wrap">
+                  <span>Upcoming Tour Alerts</span>
+                  {alertCounts.next2Days > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">
+                      {alertCounts.next2Days} Starting in 48h
+                    </span>
+                  )}
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  {alertCounts.next7Days > 0
+                    ? `${alertCounts.next7Days} active tour${alertCounts.next7Days > 1 ? "s" : ""} departing within 7 days — verify vendors & last-minute checks.`
+                    : `${alertCounts.allUpcoming} upcoming active tour${alertCounts.allUpcoming > 1 ? "s" : ""} scheduled.`}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {([
+                { key: "7", label: "Next 7 Days", count: alertCounts.next7Days, urgent: true },
+                { key: "15", label: "Next 15 Days", count: alertCounts.next15Days, urgent: false },
+                { key: "30", label: "Next 30 Days", count: alertCounts.next30Days, urgent: false },
+                { key: "upcoming", label: "All Upcoming", count: alertCounts.allUpcoming, urgent: false },
+              ] as const).map((item) => {
+                const isActive = upcomingWindow === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    onClick={() => selectUpcomingWindow(item.key)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 border ${
+                      isActive
+                        ? item.urgent
+                          ? "bg-amber-600 text-white border-amber-600"
+                          : "bg-cyan-600 text-white border-cyan-600"
+                        : item.urgent && item.count > 0
+                        ? "bg-white text-amber-800 border-amber-300 hover:bg-amber-100"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                      isActive
+                        ? "bg-white/20 text-white"
+                        : item.urgent && item.count > 0
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-slate-100 text-slate-600"
+                    }`}>
+                      {item.count}
+                    </span>
+                  </button>
+                );
+              })}
+              {upcomingWindow !== "all" && (
+                <button
+                  onClick={() => selectUpcomingWindow("all")}
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 flex items-center gap-1"
+                >
+                  <X size={12} /> Clear Window
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 flex-1 max-w-sm">
@@ -221,12 +375,73 @@ export default function OperationsPage() {
             <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by ID, customer, destination..." className="bg-transparent border-none outline-none text-sm w-full" />
           </div>
           <div className="flex flex-wrap items-center gap-2 mt-2 lg:mt-0">
-            <button onClick={() => setHasPendingPayment(!hasPendingPayment)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${hasPendingPayment ? "bg-amber-100 text-amber-700 border-amber-200 border" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+            {/* Sort By */}
+            <div className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 border transition-colors ${
+              sortBy !== "created-desc"
+                ? "bg-cyan-50 border-cyan-300 text-cyan-900"
+                : "bg-white border-slate-200 text-slate-700"
+            }`}>
+              <ArrowUpDown size={13} className={sortBy !== "created-desc" ? "text-cyan-600" : "text-slate-400"} />
+              <span className="text-xs font-semibold">Sort:</span>
+              <select
+                value={sortBy}
+                onChange={(e) => { setSortBy(e.target.value as "created-desc" | "travel-asc" | "travel-desc"); setPage(1); }}
+                className="bg-transparent border-none text-slate-800 text-xs font-semibold focus:outline-none cursor-pointer"
+              >
+                <option value="travel-asc">Start Date (Soonest First)</option>
+                <option value="travel-desc">Start Date (Latest First)</option>
+                <option value="created-desc">Recently Created</option>
+              </select>
+            </div>
+
+            {/* Custom Travel Date Range */}
+            <div className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 border transition-colors ${
+              upcomingWindow === "custom" && (startFrom || startTo)
+                ? "bg-cyan-50 border-cyan-300 text-cyan-900"
+                : "bg-white border-slate-200 text-slate-700"
+            }`}>
+              <Calendar size={13} className={upcomingWindow === "custom" ? "text-cyan-600" : "text-slate-400"} />
+              <span className="text-[11px] font-semibold text-slate-500">From</span>
+              <input
+                type="date"
+                value={startFrom}
+                onChange={(e) => {
+                  setStartFrom(e.target.value);
+                  setUpcomingWindow(e.target.value || startTo ? "custom" : "all");
+                  if (e.target.value) setSortBy("travel-asc");
+                  setPage(1);
+                }}
+                className="bg-transparent border-none text-xs font-medium text-slate-700 focus:outline-none"
+              />
+              <span className="text-[11px] font-semibold text-slate-500">To</span>
+              <input
+                type="date"
+                value={startTo}
+                onChange={(e) => {
+                  setStartTo(e.target.value);
+                  setUpcomingWindow(startFrom || e.target.value ? "custom" : "all");
+                  if (e.target.value) setSortBy("travel-asc");
+                  setPage(1);
+                }}
+                className="bg-transparent border-none text-xs font-medium text-slate-700 focus:outline-none"
+              />
+              {(startFrom || startTo) && (
+                <button
+                  onClick={() => { setStartFrom(""); setStartTo(""); setUpcomingWindow("all"); setPage(1); }}
+                  className="text-slate-400 hover:text-slate-600"
+                  title="Clear custom date range"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            <button onClick={() => { setHasPendingPayment(!hasPendingPayment); setPage(1); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${hasPendingPayment ? "bg-amber-100 text-amber-700 border-amber-200 border" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
               {hasPendingPayment ? "Clear Unpaid" : "Show Unpaid"}
             </button>
             {isAdmin && (
               <button 
-                onClick={() => { setPendingIncentivesOnly(!pendingIncentivesOnly); if(!pendingIncentivesOnly) setStatusFilter("all"); }} 
+                onClick={() => { setPendingIncentivesOnly(!pendingIncentivesOnly); if(!pendingIncentivesOnly) setStatusFilter("all"); setPage(1); }} 
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${pendingIncentivesOnly ? "bg-indigo-100 text-indigo-700 border-indigo-200 border" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
               >
                 {pendingIncentivesOnly ? "Clear Incentives Filter" : "Pending Incentives"}
@@ -245,7 +460,7 @@ export default function OperationsPage() {
                 <span className="text-xs font-semibold">Ops:</span>
                 <select
                   value={assignedFilter}
-                  onChange={(e) => setAssignedFilter(e.target.value)}
+                  onChange={(e) => { setAssignedFilter(e.target.value); setPage(1); }}
                   className="bg-transparent border-none text-slate-800 text-xs font-semibold focus:outline-none cursor-pointer"
                 >
                   <option value="all">All Ops</option>
@@ -256,7 +471,7 @@ export default function OperationsPage() {
                   ))}
                 </select>
                 {assignedFilter !== "all" && (
-                  <button onClick={() => setAssignedFilter("all")} className="text-slate-400 hover:text-slate-600">
+                  <button onClick={() => { setAssignedFilter("all"); setPage(1); }} className="text-slate-400 hover:text-slate-600">
                     <X size={12} />
                   </button>
                 )}
@@ -274,7 +489,7 @@ export default function OperationsPage() {
                 <span className="text-xs font-semibold">Sale:</span>
                 <select
                   value={salespersonFilter}
-                  onChange={(e) => setSalespersonFilter(e.target.value)}
+                  onChange={(e) => { setSalespersonFilter(e.target.value); setPage(1); }}
                   className="bg-transparent border-none text-slate-800 text-xs font-semibold focus:outline-none cursor-pointer"
                 >
                   <option value="all">All Sales</option>
@@ -285,7 +500,7 @@ export default function OperationsPage() {
                   ))}
                 </select>
                 {salespersonFilter !== "all" && (
-                  <button onClick={() => setSalespersonFilter("all")} className="text-slate-400 hover:text-slate-600">
+                  <button onClick={() => { setSalespersonFilter("all"); setPage(1); }} className="text-slate-400 hover:text-slate-600">
                     <X size={12} />
                   </button>
                 )}
@@ -294,7 +509,7 @@ export default function OperationsPage() {
 
             <Filter size={14} className="text-slate-400" />
             {["all", "planning", "booked", "vendor-confirmed", "in-progress", "completed"].map((s) => (
-              <button key={s} onClick={() => { setStatusFilter(s); setPendingIncentivesOnly(false); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors ${statusFilter === s && !pendingIncentivesOnly ? "bg-cyan-600 text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+              <button key={s} onClick={() => { setStatusFilter(s); setPendingIncentivesOnly(false); setPage(1); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors ${statusFilter === s && !pendingIncentivesOnly ? "bg-cyan-600 text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
                 {s === "all" ? "All" : s.replace("-", " ")}
               </button>
             ))}
@@ -323,12 +538,14 @@ export default function OperationsPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={10} className="px-5 py-12 text-center text-sm text-slate-400">Loading operations...</td></tr>
+                  <tr><td colSpan={12} className="px-5 py-12 text-center text-sm text-slate-400">Loading operations...</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={10} className="px-5 py-12 text-center text-sm text-slate-400">No operations found. Confirm a booking to auto-create one.</td></tr>
+                  <tr><td colSpan={12} className="px-5 py-12 text-center text-sm text-slate-400">No operations found for the selected filters.</td></tr>
                 ) : (
-                  filtered.map((op) => (
-                    <tr key={op._id} className="hover:bg-slate-50">
+                  filtered.map((op) => {
+                    const urgency = getDepartureUrgency(op);
+                    return (
+                    <tr key={op._id} className={`hover:bg-slate-50 ${urgency?.isUrgent ? "bg-amber-50/30" : ""}`}>
                       <td className="px-5 py-4">
                         <p className="text-sm font-bold text-cyan-700">{op.operationId}</p>
                         <p className="text-[10px] text-slate-400">{formatDate(op.createdAt)}</p>
@@ -372,7 +589,15 @@ export default function OperationsPage() {
                         )}
                       </td>
                       <td className="px-5 py-4 text-sm text-slate-600">{op.destination}</td>
-                      <td className="px-5 py-4 text-sm text-slate-500">{op.travelDates?.start ? formatDate(op.travelDates.start) : "—"}</td>
+                      <td className="px-5 py-4 text-sm text-slate-500">
+                        <div className="whitespace-nowrap">{op.travelDates?.start ? formatDate(op.travelDates.start) : "—"}</div>
+                        {urgency && (
+                          <span className={`inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${urgency.tone}`}>
+                            {urgency.isUrgent && <AlertTriangle size={10} />}
+                            {urgency.label}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-5 py-4">
                         <div className="flex flex-col gap-1">
                           {/* Salesperson */}
@@ -457,11 +682,36 @@ export default function OperationsPage() {
                         </div>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
+          {totalOps > 0 && (
+            <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between text-xs text-slate-500">
+              <span>Showing {filtered.length} of {totalOps} operation{totalOps === 1 ? "" : "s"}</span>
+              {totalPages > 1 && (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page <= 1}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold disabled:opacity-40 flex items-center gap-1 hover:bg-slate-50"
+                  >
+                    <ChevronLeft size={13} /> Prev
+                  </button>
+                  <span className="font-semibold text-slate-700">Page {page} of {totalPages}</span>
+                  <button
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={page >= totalPages}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold disabled:opacity-40 flex items-center gap-1 hover:bg-slate-50"
+                  >
+                    Next <ChevronRight size={13} />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </RoleGuard>
