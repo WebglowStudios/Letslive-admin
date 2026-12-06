@@ -4,99 +4,85 @@ import {
   Page,
   Text,
   View,
-  Image,
   StyleSheet,
   pdf,
   Svg,
-  Rect,
   Path,
+  Rect,
+  Link,
 } from "@react-pdf/renderer";
-import { MicroBookingRecord } from "@/components/micro-bookings/mockData";
 import {
-  buildMicroVoucherViewModel,
-  MicroVoucherViewModel,
-} from "@/components/micro-bookings/voucherLayout";
+  MicroBookingRecord,
+  MicroServiceItem,
+  SERVICE_CONFIG,
+  computeMicroFinancials,
+  getServicesList,
+  getTravellersList,
+} from "@/components/micro-bookings/mockData";
 
-// Brand palette mirrored directly from generatePackagePdf.tsx
 const C = {
-  gn: "#004d5e",      // primary dark teal
-  gn2: "#007a96",     // secondary teal
-  gn3: "#00AECC",     // accent cyan-teal
-  cu: "#F5A623",      // amber / gold accent
-  cuLight: "#FEF3DC", // warm amber tint
-  ink: "#0a1a1f",     // primary ink
-  ink2: "#1a3a42",    // body ink
-  ink3: "#4a7a85",    // muted label
-  ink4: "#8ab5be",    // subtle footer/meta
-  iv: "#f0fafa",      // soft ivory-cyan card bg
-  iv2: "#e0f5f7",     // pill / table tint
-  line: "#d4ecf0",    // hairline print border
+  gn: "#004d5e",
+  gn2: "#007a96",
+  gn3: "#00AECC",
+  cu: "#F5A623",
+  cuLight: "#FEF3DC",
+  ink: "#0a1a1f",
+  ink2: "#1a3a42",
+  ink3: "#4a7a85",
+  ink4: "#8ab5be",
+  iv: "#f0fafa",
+  iv2: "#e0f5f7",
+  line: "#d4ecf0",
   white: "#ffffff",
 };
 
-const styles = StyleSheet.create({
-  page: {
-    backgroundColor: C.white,
-    padding: 0,
-    fontFamily: "Helvetica",
-    color: C.ink,
-  },
-  heroContainer: {
-    height: 205,
-    position: "relative",
-    backgroundColor: "#08151a",
-    overflow: "hidden",
-  },
-  heroImage: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    width: "100%",
-    height: 205,
-    objectFit: "cover",
-    opacity: 0.68,
-  },
-  heroTopBar: {
-    position: "absolute",
-    top: 20,
-    left: 32,
-    right: 32,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  heroBottomOverlay: {
-    position: "absolute",
-    bottom: 16,
-    left: 32,
-    right: 32,
-  },
-  body: {
-    paddingHorizontal: 32,
-    paddingTop: 14,
-    paddingBottom: 18,
-    backgroundColor: C.white,
-  },
-  sectionHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    marginBottom: 7,
-  },
-  sectionGoldBar: {
-    width: 18,
-    height: 3,
-    backgroundColor: C.cu,
-    borderRadius: 2,
-  },
-  sectionEyebrow: {
-    fontSize: 8.5,
-    fontFamily: "Helvetica-Bold",
-    color: C.gn,
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-  },
-});
+const ICONS = {
+  flight: "M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z",
+  hotel: "M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z",
+  car: "M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z",
+  bus: "M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z",
+  train: "M12 2c-4 0-8 .5-8 4v9.5C4 17.43 5.57 19 7.5 19L6 20.5v.5h12v-.5L16.5 19c1.93 0 3.5-1.57 3.5-3.5V6c0-3.5-4-4-8-4zM7.5 17c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm3.5-7H6V6h5v4zm4 0h-5V6h5v4zm1.5 7c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z",
+  boat: "M20 21c-1.39 0-2.78-.47-4-1.32-2.44 1.71-5.56 1.71-8 0C6.78 20.53 5.39 21 4 21H2v2h2c1.38 0 2.74-.35 4-.99 2.52 1.29 5.48 1.29 8 0 1.26.65 2.62.99 4 .99h2v-2h-2zM3.95 19H4c1.6 0 3.02-.88 4-2 .98 1.12 2.4 2 4 2s3.02-.88 4-2c.98 1.12 2.4 2 4 2h.05l1.89-6.68c.08-.26.06-.54-.06-.78s-.34-.42-.6-.5L20 10.93V7c0-1.1-.9-2-2-2h-3V3h-2v2h-2V3H9v2H6c-1.1 0-2 .9-2 2v3.93l-1.28.11c-.26.08-.48.26-.6.5s-.14.52-.06.78L3.95 19zM6 7h12v4.22l-6-1.5-6 1.5V7z",
+  activity: "M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z",
+  people: "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z",
+  check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+  arrowForward: "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z",
+  location: "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z",
+};
+
+const Icon = ({ d, color = C.gn3, size = 12 }: { d: string; color?: string; size?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Path d={d} fill={color} />
+  </Svg>
+);
+
+export function getTransportIconPath(mode?: string, vehicle?: string): string {
+  const txt = `${mode || ""} ${vehicle || ""}`.toLowerCase();
+  if (txt.includes("ferry") || txt.includes("boat") || txt.includes("cruise") || txt.includes("catamaran")) {
+    return ICONS.boat;
+  }
+  if (txt.includes("bus") || txt.includes("volvo") || txt.includes("coach") || txt.includes("shuttle") || txt.includes("traveller") || txt.includes("shared")) {
+    return ICONS.bus;
+  }
+  if (txt.includes("train") || txt.includes("rail")) return ICONS.train;
+  if (txt.includes("flight") || txt.includes("air")) return ICONS.flight;
+  return ICONS.car;
+}
+
+const formatDateSafe = (d?: string) => {
+  if (!d) return "—";
+  try {
+    const dt = new Date(d);
+    if (isNaN(dt.getTime())) return d;
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(dt);
+  } catch {
+    return d;
+  }
+};
 
 const PdfQrMatrix = ({ seed, size = 50 }: { seed: string; size?: number }) => {
   let hash = 0;
@@ -144,327 +130,637 @@ const PdfBarcode = ({ seed }: { seed: string }) => {
   const totalW = Math.ceil(x);
   return (
     <View style={{ backgroundColor: C.white, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 4, borderWidth: 1, borderColor: C.line }}>
-      <Svg width={totalW} height={18} viewBox={`0 0 ${totalW} 18`}>
+      <Svg width={totalW} height={16} viewBox={`0 0 ${totalW} 16`}>
         {bars.map((b, i) => (
-          <Rect key={i} x={b.x} y={1} width={b.w} height={16} fill={C.ink} />
+          <Rect key={i} x={b.x} y={1} width={b.w} height={14} fill={C.ink} />
         ))}
       </Svg>
     </View>
   );
 };
 
-const StarRow = ({ count = 5 }: { count?: number }) => (
-  <View style={{ flexDirection: "row", gap: 2, marginTop: 4 }}>
-    {Array.from({ length: count }).map((_, i) => (
-      <Svg key={i} width={8} height={8} viewBox="0 0 24 24">
-        <Path
-          d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"
-          fill={C.cu}
-        />
-      </Svg>
-    ))}
-  </View>
-);
+const s = StyleSheet.create({
+  page: {
+    backgroundColor: C.white,
+    fontFamily: "Helvetica",
+    paddingTop: 50,
+    paddingBottom: 56,
+    paddingHorizontal: 0,
+  },
+  pageHeader: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 30,
+    paddingTop: 14,
+  },
+  headerLine: {
+    height: 2.5,
+    backgroundColor: C.gn,
+    marginBottom: 6,
+    borderRadius: 2,
+  },
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  headerBrand: { fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.gn2, letterSpacing: 2.5 },
+  headerSection: { fontSize: 7, fontFamily: "Helvetica-Bold", color: C.ink3, letterSpacing: 0.8 },
 
-const MicroPosterVoucherDoc = ({
+  headerBlock: {
+    backgroundColor: C.gn,
+    paddingTop: 28,
+    paddingBottom: 58,
+    paddingHorizontal: 30,
+    marginTop: -50,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
+  brandTitle: { fontSize: 20, fontFamily: "Helvetica-Bold", color: C.white, letterSpacing: 3.5 },
+  tagline: { fontSize: 7.5, color: C.iv2, letterSpacing: 2.5, marginTop: 3 },
+  voucherSubtitle: { fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.cu, letterSpacing: 1.8, marginTop: 10 },
+
+  cardWrapper: { paddingHorizontal: 30, marginTop: -36, marginBottom: 14 },
+  mainCard: {
+    backgroundColor: C.white,
+    borderRadius: 8,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: C.line,
+  },
+  bookingTitle: { fontSize: 15, fontFamily: "Helvetica-Bold", color: C.gn, lineHeight: 1.25, marginBottom: 8 },
+  cardDivider: { height: 1, backgroundColor: C.line, marginVertical: 11 },
+  cardRow: { flexDirection: "row", justifyContent: "space-between", gap: 10 },
+  cardCol: { flex: 1 },
+  cardLabel: { fontSize: 7, fontFamily: "Helvetica-Bold", color: C.ink3, letterSpacing: 0.9, marginBottom: 3, textTransform: "uppercase" },
+  cardValue: { fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.ink2 },
+
+  sectionWrapper: { paddingHorizontal: 30, marginTop: 16 },
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 9 },
+  sectionTitle: { fontSize: 10.5, fontFamily: "Helvetica-Bold", color: C.gn, textTransform: "uppercase", letterSpacing: 0.9 },
+
+  table: { width: "100%", borderTopWidth: 1, borderTopColor: C.line },
+  tableHeaderRow: { flexDirection: "row", backgroundColor: C.iv, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 6.5, paddingHorizontal: 4, alignItems: "center" },
+  tableRow: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 7.5, paddingHorizontal: 4, alignItems: "center" },
+  th: { fontSize: 6.8, fontFamily: "Helvetica-Bold", color: C.ink, textTransform: "uppercase", letterSpacing: 0.6, paddingRight: 5 },
+  td: { fontSize: 7.8, color: C.ink2, paddingRight: 5, lineHeight: 1.3 },
+
+  serviceCard: {
+    backgroundColor: C.white,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderLeftWidth: 3,
+    borderLeftColor: C.cu,
+    borderRadius: 6,
+    padding: 11,
+    marginBottom: 8,
+  },
+  badgeChip: {
+    backgroundColor: C.iv2,
+    borderRadius: 4,
+    paddingVertical: 2.5,
+    paddingHorizontal: 7,
+    borderWidth: 1,
+    borderColor: C.line,
+  },
+  badgeChipText: { fontSize: 7, fontFamily: "Helvetica-Bold", color: C.gn, textTransform: "uppercase", letterSpacing: 0.5 },
+
+  routeRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, marginBottom: 5 },
+  fromBox: { flex: 1, backgroundColor: C.iv, borderRadius: 4, padding: 6, borderWidth: 1, borderColor: C.line },
+  toBox: { flex: 1, backgroundColor: C.cuLight, borderRadius: 4, padding: 6, borderWidth: 1, borderColor: "#f5e3c8" },
+  routeLbl: { fontSize: 5.5, fontFamily: "Helvetica-Bold", color: C.ink3, letterSpacing: 0.9, marginBottom: 1.5, textTransform: "uppercase" },
+  routeVal: { fontSize: 8, fontFamily: "Helvetica-Bold", color: C.gn },
+
+  footer: {
+    position: "absolute",
+    bottom: 16,
+    left: 30,
+    right: 30,
+    borderTopWidth: 1,
+    borderTopColor: C.line,
+    paddingTop: 8,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+});
+
+const MicroServiceVoucherDocument = ({
   booking,
-  vm,
-  heroDataUri,
+  scopedServices,
 }: {
   booking: MicroBookingRecord;
-  vm: MicroVoucherViewModel;
-  heroDataUri: string | null;
-}) => (
-  <Document>
-    <Page size="A4" style={styles.page}>
-      {/* BAND 1: Scenic Hero Banner (matches Package PDF Cover aesthetic) */}
-      <View style={styles.heroContainer}>
-        {heroDataUri ? <Image src={heroDataUri} style={styles.heroImage} /> : null}
-        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(8, 21, 26, 0.42)" }} />
-        <View style={{ position: "absolute", top: 105, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0, 48, 60, 0.58)" }} />
+  scopedServices: MicroServiceItem[];
+}) => {
+  const travellers = getTravellersList(booking);
+  const fin = computeMicroFinancials(booking);
+  const isSingleSubVoucher = scopedServices.length === 1 && fin.isCombo;
 
-        {/* Gold Accent Bar across Bottom of Hero */}
-        <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 3, backgroundColor: C.cu }} />
+  const flights = scopedServices.filter((x) => x.serviceType === "flight");
+  const trains = scopedServices.filter((x) => x.serviceType === "train");
+  const hotels = scopedServices.filter((x) => x.serviceType === "hotel");
+  const transports = scopedServices.filter((x) => x.serviceType === "cab");
+  const activities = scopedServices.filter((x) => x.serviceType === "activity");
 
-        {/* Top Brand + QR */}
-        <View style={styles.heroTopBar}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View style={{ backgroundColor: "rgba(8,21,26,0.65)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.2)" }}>
-              <Text style={{ fontSize: 10, fontFamily: "Helvetica-Bold", color: C.white, letterSpacing: 1.8 }}>
-                LET&apos;S LIVE <Text style={{ color: C.cu }}>TOURS</Text>
-              </Text>
-            </View>
-            <View style={{ backgroundColor: C.cu, borderRadius: 20, paddingVertical: 3.5, paddingHorizontal: 9 }}>
-              <Text style={{ fontSize: 6.5, fontFamily: "Helvetica-Bold", color: C.ink, letterSpacing: 0.8 }}>
-                PREVIEW VOUCHER
-              </Text>
-            </View>
+  const docTitle = isSingleSubVoucher ? scopedServices[0].title : booking.title;
+  const displayAmount = isSingleSubVoucher ? scopedServices[0].sellingPrice : fin.sellingTotal;
+
+  const adultCount = travellers.filter((t) => t.type === "adult").length;
+  const childCount = travellers.filter((t) => t.type === "child").length;
+  const infantCount = travellers.filter((t) => t.type === "infant").length;
+  const paxSummaryParts = [
+    adultCount ? `${adultCount} Adult${adultCount > 1 ? "s" : ""}` : "",
+    childCount ? `${childCount} Child${childCount > 1 ? "ren" : ""}` : "",
+    infantCount ? `${infantCount} Infant${infantCount > 1 ? "s" : ""}` : "",
+  ].filter(Boolean);
+  const paxSummary = paxSummaryParts.length > 0 ? paxSummaryParts.join(", ") : `${travellers.length} Person(s)`;
+
+  return (
+    <Document>
+      <Page size="A4" style={s.page}>
+        {/* Page 2+ Running Header */}
+        <View
+          fixed
+          style={s.pageHeader}
+          render={({ pageNumber }) =>
+            pageNumber > 1 ? (
+              <View>
+                <View style={s.headerLine} />
+                <View style={s.headerRow}>
+                  <Text style={s.headerBrand}>LETS LIVE TOURS</Text>
+                  <Text style={s.headerSection}>
+                    SERVICE VOUCHER #{booking.id} — {booking.guestName.toUpperCase()}
+                  </Text>
+                </View>
+              </View>
+            ) : null
+          }
+        />
+
+        {/* Teal Brand Header Block */}
+        <View style={s.headerBlock}>
+          <View style={{ flex: 1, paddingRight: 16 }}>
+            <Text style={s.brandTitle}>LETS LIVE TOURS</Text>
+            <Text style={s.tagline}>EXPLORE THE UNEXPLORED</Text>
+            <Text style={s.voucherSubtitle}>
+              {isSingleSubVoucher
+                ? `${SERVICE_CONFIG[scopedServices[0].serviceType].label.toUpperCase()} VOUCHER`
+                : fin.isCombo
+                ? "MULTI-SERVICE CONFIRMATION VOUCHER"
+                : "OFFICIAL SERVICE CONFIRMATION VOUCHER"}
+            </Text>
           </View>
-          <PdfQrMatrix seed={vm.qrSeed} size={46} />
+          <View style={{ alignItems: "flex-end", gap: 4 }}>
+            <PdfQrMatrix seed={`${booking.id}-${fin.primaryRef}`} size={46} />
+            <Text style={{ fontSize: 6.5, color: C.iv2, fontFamily: "Helvetica-Bold" }}>
+              PREVIEW · DO NOT ISSUE LIVE
+            </Text>
+          </View>
         </View>
 
-        {/* Bottom Hero Title Block */}
-        <View style={styles.heroBottomOverlay}>
-          <View
-            style={{
-              alignSelf: "flex-start",
-              borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.35)",
-              backgroundColor: "rgba(8,21,26,0.55)",
-              paddingHorizontal: 10,
-              paddingVertical: 3.5,
-              borderRadius: 20,
-              marginBottom: 8,
-            }}
-          >
-            <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.white, letterSpacing: 1 }}>
-              {vm.badgeText}
-            </Text>
-          </View>
-          <Text style={{ fontSize: 21, fontFamily: "Helvetica-Bold", color: C.white, lineHeight: 1.15 }}>
-            {vm.headline}
-          </Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-            <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: C.gn3 }} />
-            <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.gn3 }}>
-              {vm.subtitle}
-            </Text>
-          </View>
-        </View>
-      </View>
+        {/* Overlapping White Master Card */}
+        <View style={s.cardWrapper}>
+          <View style={s.mainCard}>
+            <Text style={s.bookingTitle}>{docTitle}</Text>
 
-      <View style={styles.body}>
-        {/* BAND 2: Price Hero Row + Right Stacked Reference Pills */}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14, gap: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: C.line }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink3, letterSpacing: 1.5, textTransform: "uppercase", marginBottom: 2 }}>
-              Confirmed Service Total
-            </Text>
-            <Text style={{ fontSize: 25, fontFamily: "Helvetica-Bold", color: C.gn }}>
-              {vm.priceText}
-            </Text>
-            <Text style={{ fontSize: 8.2, color: C.ink2, marginTop: 3 }}>
-              {vm.priceSubline}
-            </Text>
-          </View>
+            {/* Service Badges Strip */}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 4 }}>
+              {flights.length > 0 && (
+                <View style={s.badgeChip}>
+                  <Text style={s.badgeChipText}>FLIGHTS ({flights.length})</Text>
+                </View>
+              )}
+              {trains.length > 0 && (
+                <View style={s.badgeChip}>
+                  <Text style={s.badgeChipText}>TRAINS ({trains.length})</Text>
+                </View>
+              )}
+              {hotels.length > 0 && (
+                <View style={s.badgeChip}>
+                  <Text style={s.badgeChipText}>HOTELS ({hotels.length})</Text>
+                </View>
+              )}
+              {transports.length > 0 && (
+                <View style={s.badgeChip}>
+                  <Text style={s.badgeChipText}>TRANSPORT &amp; TRANSFERS ({transports.length})</Text>
+                </View>
+              )}
+              {activities.length > 0 && (
+                <View style={s.badgeChip}>
+                  <Text style={s.badgeChipText}>ACTIVITIES ({activities.length})</Text>
+                </View>
+              )}
+            </View>
 
-          <View style={{ gap: 5, minWidth: 168 }}>
-            {vm.rightPills.map((pill, idx) => (
-              <View
-                key={idx}
-                style={{
-                  backgroundColor: C.iv,
-                  borderWidth: 1,
-                  borderColor: C.line,
-                  borderLeftWidth: 3,
-                  borderLeftColor: idx === 0 ? C.cu : C.gn3,
-                  borderRadius: 6,
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 8,
-                }}
-              >
-                <Text style={{ fontSize: 7.2, fontFamily: "Helvetica-Bold", color: C.ink3, textTransform: "uppercase" }}>
-                  {pill.label}
-                </Text>
-                <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn }}>
-                  {pill.value}
+            <View style={s.cardDivider} />
+
+            {/* Core Booking Metadata */}
+            <View style={s.cardRow}>
+              <View style={s.cardCol}>
+                <Text style={s.cardLabel}>Lead Guest</Text>
+                <Text style={s.cardValue}>{booking.guestName}</Text>
+                <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 2 }}>{booking.guestPhone}</Text>
+              </View>
+              <View style={s.cardCol}>
+                <Text style={s.cardLabel}>Travellers</Text>
+                <Text style={s.cardValue}>{paxSummary}</Text>
+                <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 2 }}>{travellers.length} Total Guest(s)</Text>
+              </View>
+              <View style={s.cardCol}>
+                <Text style={s.cardLabel}>Booking Reference</Text>
+                <Text style={[s.cardValue, { color: C.gn }]}>{booking.id}</Text>
+                <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 2 }}>
+                  {booking.status.replace("-", " ").toUpperCase()}
                 </Text>
               </View>
-            ))}
+              <View style={s.cardCol}>
+                <Text style={s.cardLabel}>Service Period</Text>
+                <Text style={s.cardValue}>
+                  {formatDateSafe(booking.serviceDate)}
+                  {booking.endDate ? ` – ${formatDateSafe(booking.endDate)}` : ""}
+                </Text>
+              </View>
+            </View>
+
+            <View style={s.cardDivider} />
+
+            {/* Payment Row */}
+            <View style={s.cardRow}>
+              <View style={s.cardCol}>
+                <Text style={s.cardLabel}>{isSingleSubVoucher ? "Service Amount" : "Total Amount"}</Text>
+                <Text style={s.cardValue}>Rs. {Math.round(displayAmount).toLocaleString("en-IN")}</Text>
+              </View>
+              {!isSingleSubVoucher && (
+                <>
+                  <View style={s.cardCol}>
+                    <Text style={s.cardLabel}>Paid Amount</Text>
+                    <Text style={[s.cardValue, { color: C.gn2 }]}>
+                      Rs. {Math.round(fin.paid).toLocaleString("en-IN")}
+                    </Text>
+                  </View>
+                  <View style={s.cardCol}>
+                    <Text style={s.cardLabel}>Pending Balance</Text>
+                    <Text style={[s.cardValue, { color: fin.pending > 0 ? C.cu : C.gn }]}>
+                      {fin.pending > 0 ? `Rs. ${Math.round(fin.pending).toLocaleString("en-IN")}` : "Nil"}
+                    </Text>
+                  </View>
+                </>
+              )}
+              <View style={s.cardCol}>
+                <Text style={s.cardLabel}>Payment Status</Text>
+                <Text
+                  style={[
+                    s.cardValue,
+                    { color: fin.paymentState === "paid" ? C.gn : C.cu },
+                  ]}
+                >
+                  {fin.paymentState === "paid" ? "FULLY PAID" : fin.paymentState.toUpperCase()}
+                </Text>
+              </View>
+            </View>
           </View>
         </View>
 
-        {/* BAND 3: 4-Column Glance Spec Grid */}
-        <View style={{ flexDirection: "row", gap: 8, marginBottom: 15 }}>
-          {vm.specs4.map((spec, idx) => (
-            <View
-              key={idx}
-              style={{
-                flex: 1,
-                backgroundColor: C.iv,
-                borderWidth: 1,
-                borderColor: C.line,
-                borderLeftWidth: 3,
-                borderLeftColor: C.gn3,
-                borderRadius: 7,
-                paddingHorizontal: 9,
-                paddingVertical: 8,
-              }}
-            >
-              <Text style={{ fontSize: 7, fontFamily: "Helvetica-Bold", color: C.ink3, textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 3 }}>
-                {spec.label}
-              </Text>
-              <Text style={{ fontSize: 9, fontFamily: "Helvetica-Bold", color: C.gn, lineHeight: 1.25 }}>
-                {spec.value}
+        {/* PASSENGER DETAILS TABLE */}
+        {travellers.length > 0 && (
+          <View style={s.sectionWrapper} wrap={false}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.people} color={C.gn3} size={13} />
+              <Text style={s.sectionTitle}>PASSENGER &amp; GUEST ROSTER ({travellers.length})</Text>
+            </View>
+            <View style={s.table}>
+              <View style={s.tableHeaderRow}>
+                <Text style={[s.th, { width: "7%" }]}>#</Text>
+                <Text style={[s.th, { width: "35%" }]}>Passenger Name</Text>
+                <Text style={[s.th, { width: "16%" }]}>Category</Text>
+                <Text style={[s.th, { width: "14%" }]}>Age</Text>
+                <Text style={[s.th, { width: "28%" }]}>Passport / Govt. ID</Text>
+              </View>
+              {travellers.map((t, i) => (
+                <View style={s.tableRow} key={t.id || i}>
+                  <Text style={[s.td, { width: "7%", fontFamily: "Helvetica-Bold", color: C.gn2 }]}>{i + 1}.</Text>
+                  <Text style={[s.td, { width: "35%", fontFamily: "Helvetica-Bold" }]}>{t.name}</Text>
+                  <Text style={[s.td, { width: "16%", textTransform: "capitalize" }]}>{t.type}</Text>
+                  <Text style={[s.td, { width: "14%" }]}>{t.age ? `${t.age} yrs` : "—"}</Text>
+                  <Text style={[s.td, { width: "28%" }]}>{t.idNumber || t.phone || "Carry Govt. ID"}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* FLIGHTS SECTION */}
+        {flights.length > 0 && (
+          <View style={s.sectionWrapper} wrap={false}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.flight} color={C.gn3} size={13} />
+              <Text style={s.sectionTitle}>FLIGHT SCHEDULE &amp; E-TICKETS</Text>
+            </View>
+            <View style={s.table}>
+              <View style={s.tableHeaderRow}>
+                <Text style={[s.th, { width: "17%" }]}>Airline / No.</Text>
+                <Text style={[s.th, { width: "12%" }]}>PNR</Text>
+                <Text style={[s.th, { width: "25%" }]}>Sector</Text>
+                <Text style={[s.th, { width: "23%" }]}>Schedule</Text>
+                <Text style={[s.th, { width: "23%" }]}>Baggage &amp; Seats</Text>
+              </View>
+              {flights.map((srv) => {
+                const d = srv.details || {};
+                return (
+                  <View style={s.tableRow} key={srv.id}>
+                    <Text style={[s.td, { width: "17%", fontFamily: "Helvetica-Bold" }]}>
+                      {d.airline || ""} {d.flightNumber || ""}
+                    </Text>
+                    <Text style={[s.td, { width: "12%", fontFamily: "Helvetica-Bold", color: C.gn2 }]}>
+                      {d.pnr || srv.referenceCode}
+                    </Text>
+                    <Text style={[s.td, { width: "25%" }]}>
+                      {d.from || "—"} to {d.to || "—"}
+                    </Text>
+                    <Text style={[s.td, { width: "23%" }]}>{d.schedule || formatDateSafe(srv.serviceDate)}</Text>
+                    <Text style={[s.td, { width: "23%" }]}>
+                      {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).join(" · ") || "—"}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* TRAINS SECTION */}
+        {trains.length > 0 && (
+          <View style={s.sectionWrapper} wrap={false}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.train} color={C.cu} size={13} />
+              <Text style={s.sectionTitle}>RAILWAY SCHEDULE &amp; COACH / BERTHS</Text>
+            </View>
+            <View style={s.table}>
+              <View style={s.tableHeaderRow}>
+                <Text style={[s.th, { width: "22%" }]}>Train Name &amp; No.</Text>
+                <Text style={[s.th, { width: "13%" }]}>IRCTC PNR</Text>
+                <Text style={[s.th, { width: "22%" }]}>Route</Text>
+                <Text style={[s.th, { width: "20%" }]}>Schedule</Text>
+                <Text style={[s.th, { width: "23%" }]}>Class &amp; Coach/Berth</Text>
+              </View>
+              {trains.map((srv) => {
+                const d = srv.details || {};
+                return (
+                  <View style={s.tableRow} key={srv.id}>
+                    <Text style={[s.td, { width: "22%", fontFamily: "Helvetica-Bold" }]}>{d.trainNameNo || srv.title}</Text>
+                    <Text style={[s.td, { width: "13%", fontFamily: "Helvetica-Bold", color: C.cu }]}>
+                      {d.pnr || srv.referenceCode}
+                    </Text>
+                    <Text style={[s.td, { width: "22%" }]}>
+                      {d.from || "—"} to {d.to || "—"}
+                    </Text>
+                    <Text style={[s.td, { width: "20%" }]}>{d.schedule || formatDateSafe(srv.serviceDate)}</Text>
+                    <Text style={[s.td, { width: "23%" }]}>
+                      {[d.travelClass, d.coachBerth].filter(Boolean).join(" · ") || "—"}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* HOTELS / ACCOMMODATION SECTION */}
+        {hotels.length > 0 && (
+          <View style={s.sectionWrapper} wrap={false}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.hotel} color={C.gn3} size={13} />
+              <Text style={s.sectionTitle}>ACCOMMODATION &amp; HOTEL RESERVATIONS</Text>
+            </View>
+            <View style={s.table}>
+              <View style={s.tableHeaderRow}>
+                <Text style={[s.th, { width: "24%" }]}>Hotel &amp; City</Text>
+                <Text style={[s.th, { width: "14%" }]}>Conf. #</Text>
+                <Text style={[s.th, { width: "18%" }]}>Check-In</Text>
+                <Text style={[s.th, { width: "18%" }]}>Check-Out</Text>
+                <Text style={[s.th, { width: "26%" }]}>Rooms &amp; Meal Plan</Text>
+              </View>
+              {hotels.map((srv) => {
+                const d = srv.details || {};
+                return (
+                  <View style={s.tableRow} key={srv.id}>
+                    <Text style={[s.td, { width: "24%", fontFamily: "Helvetica-Bold" }]}>
+                      {d.hotelName || srv.title}
+                      {d.city ? `\n${d.city}` : ""}
+                    </Text>
+                    <Text style={[s.td, { width: "14%", fontFamily: "Helvetica-Bold", color: C.gn2 }]}>
+                      {d.confirmationNo || srv.referenceCode}
+                    </Text>
+                    <Text style={[s.td, { width: "18%" }]}>{d.checkIn || formatDateSafe(srv.serviceDate)}</Text>
+                    <Text style={[s.td, { width: "18%" }]}>{d.checkOut || "—"}</Text>
+                    <Text style={[s.td, { width: "26%" }]}>
+                      {[d.roomCategories, d.mealPlan, d.nights].filter(Boolean).join("\n") || "—"}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* TRANSFERS & LOCAL TRANSPORT SECTION (Bus / Car / Ferry / Shared Vehicle / Etc.) */}
+        {transports.length > 0 && (
+          <View style={s.sectionWrapper}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.bus} color={C.gn3} size={13} />
+              <Text style={s.sectionTitle}>
+                TRANSFERS &amp; TRANSPORT (CAR / BUS / FERRY / SHARED VEHICLES)
               </Text>
             </View>
-          ))}
-        </View>
+            {transports.map((srv) => {
+              const d = srv.details || {};
+              const modeLabel = d.transportMode || "Transport";
+              const iconPath = getTransportIconPath(modeLabel, d.vehicleType);
+              return (
+                <View style={s.serviceCard} key={srv.id} wrap={false}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+                      <Icon d={iconPath} color={C.gn} size={13} />
+                      <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.gn }}>
+                        {srv.title}
+                      </Text>
+                    </View>
+                    <View style={s.badgeChip}>
+                      <Text style={s.badgeChipText}>
+                        {modeLabel}{d.sharingType ? ` · ${d.sharingType}` : ""}
+                      </Text>
+                    </View>
+                  </View>
 
-        {/* BAND 4: Primary Highlight Cards (2-Column Grid) */}
-        <View style={{ marginBottom: 14 }}>
-          <View style={styles.sectionHeaderRow}>
-            <View style={styles.sectionGoldBar} />
-            <Text style={styles.sectionEyebrow}>{vm.primarySectionTitle}</Text>
-          </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {vm.primaryCards.map((card, idx) => (
-              <View
-                key={idx}
-                style={{
-                  width: "48.8%",
-                  backgroundColor: C.white,
-                  borderWidth: 1,
-                  borderColor: C.line,
-                  borderLeftWidth: 3,
-                  borderLeftColor: C.cu,
-                  borderRadius: 8,
-                  padding: 10,
-                }}
-              >
-                <Text style={{ fontSize: 6.8, fontFamily: "Helvetica-Bold", color: C.gn2, letterSpacing: 0.7, marginBottom: 3 }}>
-                  {card.eyebrow}
-                </Text>
-                <Text style={{ fontSize: 10, fontFamily: "Helvetica-Bold", color: C.gn, lineHeight: 1.25 }}>
-                  {card.title}
-                </Text>
-                <Text style={{ fontSize: 7.8, color: C.ink3, marginTop: 2.5, lineHeight: 1.3 }}>
-                  {card.subtitle}
-                </Text>
-                {card.stars ? <StarRow count={card.stars} /> : null}
-              </View>
-            ))}
-          </View>
-        </View>
+                  <View style={s.routeRow}>
+                    <View style={s.fromBox}>
+                      <Text style={s.routeLbl}>Pickup / Boarding Point</Text>
+                      <Text style={s.routeVal}>{d.pickup || "—"}</Text>
+                    </View>
+                    <Icon d={ICONS.arrowForward} color={C.cu} size={11} />
+                    <View style={s.toBox}>
+                      <Text style={s.routeLbl}>Drop / Arrival Point</Text>
+                      <Text style={s.routeVal}>{d.drop || "—"}</Text>
+                    </View>
+                  </View>
 
-        {/* BAND 5: Wrapped Highlight Pill Chips */}
-        <View style={{ marginBottom: 14 }}>
-          <View style={styles.sectionHeaderRow}>
-            <View style={styles.sectionGoldBar} />
-            <Text style={styles.sectionEyebrow}>{vm.chipsSectionTitle}</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 2 }}>
+                    <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                      <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>SCHEDULE: </Text>
+                      {d.dateTime || formatDateSafe(srv.serviceDate)}
+                    </Text>
+                    <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                      <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>VEHICLE / VESSEL: </Text>
+                      {d.vehicleType || "—"}
+                    </Text>
+                    {d.seatOrTicket && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>SEAT / DECK: </Text>
+                        {d.seatOrTicket}
+                      </Text>
+                    )}
+                    <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                      <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>REF: </Text>
+                      {srv.referenceCode}
+                    </Text>
+                    {(d.driverName || d.driverPhone || d.vehicleNumber) && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>DRIVER / OPERATOR: </Text>
+                        {[d.driverName, d.driverPhone, d.vehicleNumber ? `No: ${d.vehicleNumber}` : ""]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
           </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            {vm.chips.map((chip, idx) => (
-              <View
-                key={idx}
-                style={{
-                  backgroundColor: C.iv2,
-                  borderWidth: 1,
-                  borderColor: C.line,
-                  borderRadius: 6,
-                  paddingHorizontal: 9,
-                  paddingVertical: 4.5,
-                }}
-              >
-                <Text style={{ fontSize: 7.8, fontFamily: "Helvetica-Bold", color: C.gn }}>{chip}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
+        )}
 
-        {/* BAND 6: 2-Column Bulleted Terms Card + Footer & Barcode */}
-        <View>
-          <View style={styles.sectionHeaderRow}>
-            <View style={styles.sectionGoldBar} />
-            <Text style={styles.sectionEyebrow}>{vm.bulletsSectionTitle}</Text>
+        {/* ACTIVITIES & SIGHTSEEING SECTION */}
+        {activities.length > 0 && (
+          <View style={s.sectionWrapper}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.activity} color={C.cu} size={13} />
+              <Text style={s.sectionTitle}>ACTIVITIES, EXCURSIONS &amp; ENTRY PASSES</Text>
+            </View>
+            {activities.map((srv) => {
+              const d = srv.details || {};
+              return (
+                <View style={[s.serviceCard, { borderLeftColor: C.gn3 }]} key={srv.id} wrap={false}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.gn, flex: 1 }}>
+                      {d.activityName || srv.title}
+                    </Text>
+                    <View style={s.badgeChip}>
+                      <Text style={s.badgeChipText}>PASS REF: {d.ticketCode || srv.referenceCode}</Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 5 }}>
+                    <Text style={{ fontSize: 7.8, color: C.ink2 }}>
+                      <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>DATE &amp; SLOT: </Text>
+                      {d.date || formatDateSafe(srv.serviceDate)} · {d.timeSlot || "Timed Entry"}
+                    </Text>
+                    <Text style={{ fontSize: 7.8, color: C.ink2 }}>
+                      <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>VENUE: </Text>
+                      {d.venue || "—"}
+                    </Text>
+                  </View>
+                  {d.inclusions && (
+                    <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 4, lineHeight: 1.35 }}>
+                      <Text style={{ fontFamily: "Helvetica-Bold", color: C.gn2 }}>Inclusions: </Text>
+                      {d.inclusions}
+                    </Text>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        {/* IMPORTANT NOTES & 24/7 CONCIERGE */}
+        <View style={s.sectionWrapper} wrap={false}>
+          <View style={s.sectionHeader}>
+            <Icon d={ICONS.check} color={C.gn3} size={13} />
+            <Text style={s.sectionTitle}>IMPORTANT NOTES &amp; 24/7 ON-TRIP CONCIERGE</Text>
           </View>
           <View
             style={{
               backgroundColor: C.iv,
+              borderRadius: 6,
               borderWidth: 1,
               borderColor: C.line,
-              borderRadius: 9,
               padding: 12,
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 12,
             }}
           >
-            <View style={{ flexDirection: "row", gap: 14 }}>
-              <View style={{ flex: 1, gap: 5 }}>
-                {vm.bulletsLeft.map((item, idx) => (
-                  <View key={idx} style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-                    <View style={{ width: 4.5, height: 4.5, borderRadius: 2.5, backgroundColor: C.cu, marginTop: 3.5 }} />
-                    <Text style={{ flex: 1, fontSize: 8, color: C.ink2, lineHeight: 1.35 }}>{item}</Text>
-                  </View>
-                ))}
-              </View>
-              <View style={{ flex: 1, gap: 5 }}>
-                {vm.bulletsRight.map((item, idx) => (
-                  <View key={idx} style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-                    <View style={{ width: 4.5, height: 4.5, borderRadius: 2.5, backgroundColor: C.gn3, marginTop: 3.5 }} />
-                    <Text style={{ flex: 1, fontSize: 8, color: C.ink2, lineHeight: 1.35 }}>{item}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-
-            <View
-              style={{
-                marginTop: 10,
-                paddingTop: 8,
-                borderTopWidth: 1,
-                borderTopColor: C.line,
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <Text style={{ fontSize: 7.5, color: C.ink3 }}>
-                www.letslivetours.com · info@letslivetours.com · Pass: letslivetours.com/{booking.shortCode}
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={{ fontSize: 7.8, color: C.ink2 }}>
+                • Carry original valid Government Photo ID / Passport for all {travellers.length} passenger(s) at boarding &amp; check-in.
               </Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.gn }}>
-                  {booking.id}
-                </Text>
-                <PdfBarcode seed={vm.refCode} />
-              </View>
+              <Text style={{ fontSize: 7.8, color: C.ink2 }}>
+                • Online Pass &amp; Live Updates:{" "}
+                <Link src={`https://letslivetours.com/${booking.shortCode}`} style={{ color: C.gn2, textDecoration: "none" }}>
+                  letslivetours.com/{booking.shortCode}
+                </Link>
+              </Text>
+              {booking.notes && (
+                <Text style={{ fontSize: 7.8, color: C.ink2 }}>• Note: {booking.notes}</Text>
+              )}
+              <Text style={{ fontSize: 7.8, fontFamily: "Helvetica-Bold", color: C.gn, marginTop: 2 }}>
+                24/7 Support: +91 77700 88466 · info@letslivetours.com
+              </Text>
+            </View>
+            <View style={{ alignItems: "flex-end", gap: 3 }}>
+              <PdfBarcode seed={fin.primaryRef} />
+              <Text style={{ fontSize: 6.8, color: C.ink3 }}>{booking.id}</Text>
             </View>
           </View>
         </View>
-      </View>
-    </Page>
-  </Document>
-);
 
-async function fetchImageAsDataUri(url: string): Promise<string | null> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    const res = await fetch(url, { mode: "cors", signal: controller.signal });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    return await new Promise<string | null>((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : null);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    });
-  } catch {
-    return null;
-  }
-}
+        {/* Fixed Page Footer */}
+        <View style={s.footer} fixed>
+          <Text style={{ fontSize: 7, color: C.ink3 }}>
+            Lets Live Tours · www.letslivetours.com · Official Booking Voucher (Preview)
+          </Text>
+          <Text
+            style={{ fontSize: 7, fontFamily: "Helvetica-Bold", color: C.ink3 }}
+            render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`}
+          />
+        </View>
+      </Page>
+    </Document>
+  );
+};
 
 export async function generateMicroVoucherPdf(
   booking: MicroBookingRecord,
   serviceId?: string
 ): Promise<void> {
-  const vm = buildMicroVoucherViewModel(booking, serviceId);
-  const heroDataUri = await fetchImageAsDataUri(vm.heroImage);
+  const allServices = getServicesList(booking);
+  const scopedServices = serviceId
+    ? allServices.filter((srv) => srv.id === serviceId)
+    : allServices;
+  const resolved = scopedServices.length > 0 ? scopedServices : allServices;
 
   const blob = await pdf(
-    <MicroPosterVoucherDoc booking={booking} vm={vm} heroDataUri={heroDataUri} />
+    <MicroServiceVoucherDocument booking={booking} scopedServices={resolved} />
   ).toBlob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   const suffix = serviceId
     ? serviceId
-    : booking.services && booking.services.length > 1
+    : resolved.length > 1
     ? "combo"
-    : booking.serviceType;
+    : resolved[0].serviceType;
   a.download = `Voucher_${booking.id}_${suffix}.pdf`;
   document.body.appendChild(a);
   a.click();

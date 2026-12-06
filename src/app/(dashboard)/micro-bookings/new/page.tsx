@@ -19,7 +19,7 @@ import {
 
 const DYNAMIC_FIELDS: Record<
   MicroServiceType,
-  { key: string; label: string; placeholder: string; required?: boolean }[]
+  { key: string; label: string; placeholder: string; required?: boolean; options?: string[] }[]
 > = {
   flight: [
     { key: "airline", label: "Airline Name", placeholder: "e.g. Emirates / IndiGo", required: true },
@@ -59,13 +59,28 @@ const DYNAMIC_FIELDS: Record<
     { key: "coachBerth", label: "Coach & Berth / Seat", placeholder: "e.g. Coach E1 · Seats 12, 13", required: true },
   ],
   cab: [
-    { key: "pickup", label: "Pickup Location", placeholder: "e.g. Dubai Airport (DXB) Arrivals", required: true },
-    { key: "drop", label: "Drop Location", placeholder: "e.g. JW Marriott Marquis", required: true },
-    { key: "dateTime", label: "Pickup Date & Time", placeholder: "e.g. 27 Dec 2026 · 07:30 AM", required: true },
-    { key: "vehicleType", label: "Vehicle Type", placeholder: "e.g. Private AC Minivan (7-Seater)", required: true },
-    { key: "driverName", label: "Driver Name", placeholder: "e.g. Tariq Al Mansoor" },
-    { key: "driverPhone", label: "Driver Phone", placeholder: "e.g. +971 50 441 8892" },
-    { key: "vehicleNumber", label: "Vehicle Plate / Dispatch Ref", placeholder: "e.g. DXB-88210" },
+    {
+      key: "transportMode",
+      label: "Transport Mode",
+      placeholder: "Select mode...",
+      required: true,
+      options: [
+        "Private Car / SUV",
+        "AC Bus / Volvo Coach",
+        "Ferry / Speed Boat",
+        "Shared Vehicle (SIC)",
+        "Tempo Traveller / Minibus",
+      ],
+    },
+    { key: "vehicleType", label: "Vehicle / Vessel / Coach Name", placeholder: "e.g. Innova Crysta / Makruzz Ferry / Volvo B11R", required: true },
+    { key: "sharingType", label: "Allocation Type", placeholder: "e.g. Private / Shared SIC / Reserved Seats" },
+    { key: "pickup", label: "Pickup / Boarding Point", placeholder: "e.g. Haddo Jetty / Dubai Airport T3", required: true },
+    { key: "drop", label: "Drop-off / Arrival Point", placeholder: "e.g. Havelock Jetty / Hotel Lobby", required: true },
+    { key: "dateTime", label: "Schedule (Date & Time)", placeholder: "e.g. 21 Dec 2026 · 08:00 AM → 09:30 AM", required: true },
+    { key: "seatOrTicket", label: "Seat / Deck / Cabin (Bus / Ferry)", placeholder: "e.g. Deck P14–P16 / Bus Seats 12, 13" },
+    { key: "driverName", label: "Driver / Operator Desk", placeholder: "e.g. Rajesh Patil / Makruzz Desk" },
+    { key: "driverPhone", label: "Driver / Helpline Phone", placeholder: "e.g. +91 98210 11223" },
+    { key: "vehicleNumber", label: "Plate / Ticket Ref", placeholder: "e.g. MKZ-77412 / MH-01-XY-9081" },
   ],
 };
 
@@ -167,7 +182,7 @@ export default function NewMicroBookingPage() {
     if (type === "train") {
       return `${resolvedDetails.trainNameNo} · ${resolvedDetails.from} → ${resolvedDetails.to}`;
     }
-    return `${resolvedDetails.pickup} → ${resolvedDetails.drop}`;
+    return `${resolvedDetails.transportMode ? resolvedDetails.transportMode + " · " : ""}${resolvedDetails.pickup} → ${resolvedDetails.drop}`;
   }
 
   function handleSubmit(e: FormEvent) {
@@ -188,8 +203,8 @@ export default function NewMicroBookingPage() {
     const builtServices: MicroServiceItem[] = services.map((row, idx) => {
       const resolvedDetails: Record<string, string> = {};
       DYNAMIC_FIELDS[row.serviceType].forEach((f) => {
-        resolvedDetails[f.key] =
-          (row.details[f.key] || "").trim() || f.placeholder.replace(/^e\.g\.\s*/i, "");
+        const raw = (row.details[f.key] || "").trim();
+        resolvedDetails[f.key] = raw || (f.options ? f.options[0] : f.placeholder.replace(/^e\.g\.\s*/i, ""));
       });
       const referenceCode =
         resolvedDetails.pnr ||
@@ -606,14 +621,29 @@ export default function NewMicroBookingPage() {
                       <label className="block text-xs font-medium text-slate-600 mb-1">
                         {field.label} {field.required ? "*" : ""}
                       </label>
-                      <input
-                        required={field.required}
-                        type="text"
-                        value={row.details[field.key] || ""}
-                        onChange={(e) => updateServiceDetail(idx, field.key, e.target.value)}
-                        placeholder={field.placeholder}
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                      />
+                      {field.options ? (
+                        <select
+                          required={field.required}
+                          value={row.details[field.key] || field.options[0]}
+                          onChange={(e) => updateServiceDetail(idx, field.key, e.target.value)}
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        >
+                          {field.options.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          required={field.required}
+                          type="text"
+                          value={row.details[field.key] || ""}
+                          onChange={(e) => updateServiceDetail(idx, field.key, e.target.value)}
+                          placeholder={field.placeholder}
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        />
+                      )}
                     </div>
                   ))}
                 </div>
