@@ -25,6 +25,9 @@ import {
   Info,
   Image,
   CheckCircle,
+  Ticket,
+  PlusCircle,
+  Layers,
 } from "lucide-react";
 
 import { getInitials } from "@/lib/utils";
@@ -35,9 +38,10 @@ interface NavItem {
   href: string;
   icon: React.ReactNode;
   permission?: string;
+  badge?: string;
 }
 
-const navSections: { title: string; items: NavItem[] }[] = [
+const navSections: { title: string; sectionBadge?: string; items: NavItem[] }[] = [
   {
     title: "Overview",
     items: [
@@ -54,6 +58,15 @@ const navSections: { title: string; items: NavItem[] }[] = [
       { label: "Custom Itineraries", href: "/itineraries", icon: <MapPin size={20} />, permission: "packages.view" },
       { label: "Post-Sales Ops", href: "/operations", icon: <TrendingUp size={20} />, permission: "bookings.view" },
       { label: "Finance Approvals", href: "/finance-approvals", icon: <BadgeDollarSign size={20} />, permission: "finance.approve" },
+    ],
+  },
+  {
+    title: "Micro Bookings",
+    sectionBadge: "TESTING",
+    items: [
+      { label: "Micro Bookings", href: "/micro-bookings", icon: <Ticket size={20} />, badge: "TEST" },
+      { label: "Create Micro", href: "/micro-bookings/new", icon: <PlusCircle size={20} />, badge: "TEST" },
+      { label: "Micro Ops & P&L", href: "/micro-bookings/ops", icon: <Layers size={20} />, badge: "TEST" },
     ],
   },
   {
@@ -99,6 +112,7 @@ export default function Sidebar() {
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
+    if (href === "/micro-bookings") return pathname === "/micro-bookings";
     return pathname.startsWith(href);
   };
 
@@ -146,9 +160,16 @@ export default function Sidebar() {
           return (
             <div key={section.title}>
               {!collapsed && (
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500 px-3 mb-2">
-                  {section.title}
-                </p>
+                <div className="flex items-center justify-between px-3 mb-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                    {section.title}
+                  </p>
+                  {section.sectionBadge && (
+                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      {section.sectionBadge}
+                    </span>
+                  )}
+                </div>
               )}
               <div className="space-y-1">
                 {visibleItems.map((item) => (
@@ -165,7 +186,12 @@ export default function Sidebar() {
                     <span style={collapsed ? { transform: "scale(1.2)" } : undefined}>
                       {item.icon}
                     </span>
-                    {!collapsed && <span>{item.label}</span>}
+                    {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+                    {!collapsed && item.badge && (
+                      <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">
+                        {item.badge}
+                      </span>
+                    )}
                   </Link>
                 ))}
               </div>

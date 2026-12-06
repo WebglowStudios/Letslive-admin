@@ -22,6 +22,9 @@ const pageTitles: Record<string, string> = {
   "/performance": "Performance & Targets",
   "/operations": "Operations",
   "/finance": "Finance & Installments",
+  "/micro-bookings/ops": "Micro Ops & P&L (Testing)",
+  "/micro-bookings/new": "Create Micro Booking (Testing)",
+  "/micro-bookings": "Micro Bookings (Testing)",
 };
 
 export default function Topbar({ onMenuClick }: { onMenuClick?: () => void }) {
