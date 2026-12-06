@@ -2019,7 +2019,9 @@ const PackageSnapshotPage = ({ pkg }: { pkg: PackageData }) => {
           <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
             <Text style={{ fontSize: 6.8, color: "#491217", marginRight: 4, lineHeight: 1.3 }}>•</Text>
             <Text style={{ fontSize: 6.8, color: "#491217", lineHeight: 1.3, flex: 1 }}>
-              Visa is not included unless explicitly specified; if included, the final decision rests solely with the respective country&apos;s embassy.
+              {pkg.visaIncluded
+                ? "Visa assistance & processing is included in this package; however, final visa approval rests solely with the respective country's embassy."
+                : "Visa is not included unless explicitly specified; if included, the final decision rests solely with the respective country's embassy."}
             </Text>
           </View>
 
