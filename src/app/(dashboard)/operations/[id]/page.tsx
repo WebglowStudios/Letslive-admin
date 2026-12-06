@@ -4704,13 +4704,15 @@ export default function OperationDetailPage() {
             </div>
           </div>
           {customerPayments.length > 0 && (() => {
-            const totalBilled = customerPayments.reduce((s, p) => s + p.amount, 0);
-            const totalPaid = customerPayments.reduce((s, p) => s + p.paidAmount, 0);
+            const totalBilled = customerPayments.reduce((s, p) => s + (p.amount || 0), 0);
+            const totalPaid = customerPayments.reduce((s, p) => s + (p.paidAmount || 0), 0);
+            const netPending = Math.max(0, totalBilled - totalPaid);
+            const excessPaid = Math.max(0, totalPaid - totalBilled);
             const isOutOfSync = op && (op as any).effectiveSelling !== totalBilled && totalBilled > 0;
 
             return (
               <div className="space-y-2">
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center justify-between">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center justify-between flex-wrap gap-3">
                   <div className="text-center">
                     <p className="text-[9px] text-slate-400 uppercase">Total Billed</p>
                     <p className="text-sm font-bold text-slate-800">{formatCurrency(totalBilled)}</p>
@@ -4721,9 +4723,23 @@ export default function OperationDetailPage() {
                   </div>
                   <div className="text-center">
                     <p className="text-[9px] text-slate-400 uppercase">Pending</p>
-                    <p className="text-sm font-bold text-amber-600">{formatCurrency(customerPayments.reduce((s, p) => s + (p.amount - p.paidAmount), 0))}</p>
+                    <p className="text-sm font-bold text-amber-600">{formatCurrency(netPending)}</p>
                   </div>
+                  {excessPaid > 0 && (
+                    <div className="text-center">
+                      <p className="text-[9px] text-red-500 uppercase font-bold">Excess Recorded</p>
+                      <p className="text-sm font-bold text-red-600">+{formatCurrency(excessPaid)}</p>
+                    </div>
+                  )}
                 </div>
+                {excessPaid > 0 && (
+                  <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-xs text-red-800 flex items-start gap-2">
+                    <span className="font-bold shrink-0">⚠️ Excess / Overpaid (+{formatCurrency(excessPaid)}):</span>
+                    <span>
+                      Total recorded <strong>Paid Received ({formatCurrency(totalPaid)})</strong> exceeds Total Billed ({formatCurrency(totalBilled)}). Check the cards below marked <strong>&quot;Paid &gt; Billed&quot;</strong> (switch to <em>Manual / Offline</em> tab on the card) for duplicate credits or a reduced card amount.
+                    </span>
+                  </div>
+                )}
 
           {/* PRICING & PERSON QUANTITY CONFIGURATION BAR */}
           <div className="bg-gradient-to-r from-slate-50 via-sky-50/40 to-indigo-50/30 border border-slate-200 rounded-xl p-4 shadow-xs">
@@ -5387,8 +5403,8 @@ export default function OperationDetailPage() {
             });
 
               const renderPaymentCard = (p: any, idx: number) => (
-              <div key={p._id} className={`bg-white border rounded-xl p-4 space-y-3 ${p.status==="overdue"?"border-red-300 bg-red-50/30":"border-slate-200"}`}>
-                <div className="flex items-center justify-between"><span className="text-xs font-bold text-cyan-700">#{idx+1} {p.status==="paid"&&<span className="ml-1 bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-[9px]">PAID</span>}{p.category === "flight" && (() => { const mLower = (p.milestone || "").toLowerCase(); const badgeIsTrain = mLower.includes("train") || (isTrainOnlyTransport && !mLower.includes("flight")); return <span className={`ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeIsTrain ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-sky-100 text-sky-800 border-sky-200"}`}>{badgeIsTrain ? "🚆 TRAIN" : hasTrainTransports && !mLower.includes("flight") ? "✈️🚆 FLIGHT / TRAIN" : "✈️ FLIGHT"}</span>; })()}{p.category === "hotel" && <span className="ml-1 bg-indigo-100 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏨 HOTEL</span>}{p.category === "land" && <span className="ml-1 bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🚗 LAND</span>}{p.category === "visa" && <span className="ml-1 bg-purple-100 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛂 VISA</span>}{p.category === "insurance" && <span className="ml-1 bg-teal-100 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛡️ INSURANCE</span>}{p.category === "misc" && <span className="ml-1 bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏷️ MISC</span>}{p.status==="partial"&&<span className="ml-1 bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded text-[9px]">PARTIAL</span>}{p.status==="overdue"&&<span className="ml-1 bg-red-100 text-red-700 px-1.5 py-0.5 rounded text-[9px]">OVERDUE</span>}{p.paymentMode==="razorpay"&&p.status==="paid"&&<span className="ml-1 bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded text-[9px]">VIA LINK</span>}{(p as any).splitFrom&&<span className="ml-1 bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded text-[9px]">SPLIT</span>}</span><div className="flex gap-2"><button onClick={() => sendReminder(p._id)} className="flex items-center gap-1 px-2 py-1 bg-amber-50 text-amber-700 rounded text-[10px] font-bold hover:bg-amber-100 transition-colors"><Bell size={10}/> Remind</button><button onClick={() => generateInvoicePdf({ mode: "single", operationId: op.operationId, customer: op.customers?.[0] || op.customer || {name: 'Unknown', email: '', phone: '', pax: 0}, destination: op.destination, travelDates: op.travelDates, dateChangeHistory: op.booking?.dateChangeHistory || op.bookings?.[0]?.dateChangeHistory, milestone: p.milestone, amount: p.amount, dueDate: p.dueDate, paidAmount: p.paidAmount, status: p.status, paymentLink: p.paymentLinkEnabled ? p.paymentLink : undefined, sellingPrice: op.sellingPrice, allPayments: customerPayments.map(cp => ({ milestone: cp.milestone, amount: cp.amount, paidAmount: cp.paidAmount, status: cp.status })) })} className="flex items-center gap-1 px-2 py-1 bg-cyan-50 text-cyan-700 rounded text-[10px] font-bold"><Download size={10}/> Invoice</button><button onClick={() => saveItem("customer-payments", p._id, customerPayments[idx])} disabled={saving === p._id} className="flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-700 rounded text-[10px] font-bold disabled:opacity-50"><Check size={10}/> {saving === p._id ? "Saving..." : "Save"}</button><button onClick={() => {
+              <div key={p._id} className={`bg-white border rounded-xl p-4 space-y-3 ${(p.paidAmount || 0) > (p.amount || 0) ? "border-red-300 bg-red-50/20" : p.status==="overdue"?"border-red-300 bg-red-50/30":"border-slate-200"}`}>
+                <div className="flex items-center justify-between"><span className="text-xs font-bold text-cyan-700">#{idx+1} {p.status==="paid"&&<span className="ml-1 bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-[9px]">PAID</span>}{(p.paidAmount || 0) > (p.amount || 0) && <span className="ml-1 bg-red-100 text-red-700 border border-red-200 px-1.5 py-0.5 rounded text-[9px] font-bold">⚠️ Paid {formatCurrency(p.paidAmount)} &gt; Billed {formatCurrency(p.amount)}</span>}{!p._isManual && (p.paidAmount || 0) > 0 && <span className="ml-1 bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[9px]">Received: {formatCurrency(p.paidAmount)}</span>}{p.category === "flight" && (() => { const mLower = (p.milestone || "").toLowerCase(); const badgeIsTrain = mLower.includes("train") || (isTrainOnlyTransport && !mLower.includes("flight")); return <span className={`ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeIsTrain ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-sky-100 text-sky-800 border-sky-200"}`}>{badgeIsTrain ? "🚆 TRAIN" : hasTrainTransports && !mLower.includes("flight") ? "✈️🚆 FLIGHT / TRAIN" : "✈️ FLIGHT"}</span>; })()}{p.category === "hotel" && <span className="ml-1 bg-indigo-100 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏨 HOTEL</span>}{p.category === "land" && <span className="ml-1 bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🚗 LAND</span>}{p.category === "visa" && <span className="ml-1 bg-purple-100 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛂 VISA</span>}{p.category === "insurance" && <span className="ml-1 bg-teal-100 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛡️ INSURANCE</span>}{p.category === "misc" && <span className="ml-1 bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏷️ MISC</span>}{p.status==="partial"&&<span className="ml-1 bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded text-[9px]">PARTIAL</span>}{p.status==="overdue"&&<span className="ml-1 bg-red-100 text-red-700 px-1.5 py-0.5 rounded text-[9px]">OVERDUE</span>}{p.paymentMode==="razorpay"&&p.status==="paid"&&<span className="ml-1 bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded text-[9px]">VIA LINK</span>}{(p as any).splitFrom&&<span className="ml-1 bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded text-[9px]">SPLIT</span>}</span><div className="flex gap-2"><button onClick={() => sendReminder(p._id)} className="flex items-center gap-1 px-2 py-1 bg-amber-50 text-amber-700 rounded text-[10px] font-bold hover:bg-amber-100 transition-colors"><Bell size={10}/> Remind</button><button onClick={() => generateInvoicePdf({ mode: "single", operationId: op.operationId, customer: op.customers?.[0] || op.customer || {name: 'Unknown', email: '', phone: '', pax: 0}, destination: op.destination, travelDates: op.travelDates, dateChangeHistory: op.booking?.dateChangeHistory || op.bookings?.[0]?.dateChangeHistory, milestone: p.milestone, amount: p.amount, dueDate: p.dueDate, paidAmount: p.paidAmount, status: p.status, paymentLink: p.paymentLinkEnabled ? p.paymentLink : undefined, sellingPrice: op.sellingPrice, allPayments: customerPayments.map(cp => ({ milestone: cp.milestone, amount: cp.amount, paidAmount: cp.paidAmount, status: cp.status })) })} className="flex items-center gap-1 px-2 py-1 bg-cyan-50 text-cyan-700 rounded text-[10px] font-bold"><Download size={10}/> Invoice</button><button onClick={() => saveItem("customer-payments", p._id, customerPayments[idx])} disabled={saving === p._id} className="flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-700 rounded text-[10px] font-bold disabled:opacity-50"><Check size={10}/> {saving === p._id ? "Saving..." : "Save"}</button><button onClick={() => {
                   // If it's a split child and unpaid, show the special modal
                   if ((p as any).splitFrom && (p.paidAmount || 0) === 0) {
                     setDeleteSplitModal({ paymentId: p._id, amount: p.amount, milestone: p.milestone });
@@ -5450,7 +5466,10 @@ export default function OperationDetailPage() {
                       <div className="bg-indigo-100/50 px-4 py-3 border-b border-indigo-100 flex justify-between items-center">
                         <span className="text-xs font-bold text-indigo-800">{cName}'s Payments <span className="font-normal text-[10px] ml-2 bg-white px-1.5 py-0.5 rounded text-indigo-600 border border-indigo-200 uppercase">ID: {bInfo?.bookingId || bookingId}</span></span>
                         <div className="text-[10px] text-indigo-600 font-bold bg-white px-2 py-1 rounded-md border border-indigo-100">
-                          Total: {formatCurrency(payments.reduce((s,p)=>s+p.amount,0))} | Pending: <span className="text-amber-600">{formatCurrency(payments.reduce((s,p)=>s+(p.amount-p.paidAmount),0))}</span>
+                          Total: {formatCurrency(payments.reduce((s,p)=>s+(p.amount||0),0))} | Pending: <span className="text-amber-600">{formatCurrency(Math.max(0, payments.reduce((s,p)=>s+((p.amount||0)-(p.paidAmount||0)),0)))}</span>
+                          {payments.reduce((s,p)=>s+(p.paidAmount||0),0) > payments.reduce((s,p)=>s+(p.amount||0),0) && (
+                            <span className="ml-1.5 text-red-600">(+{formatCurrency(payments.reduce((s,p)=>s+(p.paidAmount||0),0) - payments.reduce((s,p)=>s+(p.amount||0),0))} excess)</span>
+                          )}
                         </div>
                       </div>
                       <div className="p-4 space-y-3">
