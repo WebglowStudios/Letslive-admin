@@ -837,6 +837,12 @@ export default function OperationDetailPage() {
         },
       };
     }
+    if (endpoint === "customer-payments" && !data?._isManual) {
+      // On Razorpay Link tab, only send link/metadata edits so stale local paidAmount/transactionId
+      // never overwrites an online payment received in the background.
+      const { paidAmount: _pa, paymentMode: _pm, transactionId: _tx, paidDate: _pd, financeStatus: _fs, ...safeFields } = data || {};
+      return safeFields;
+    }
     return data;
   };
 
@@ -1487,21 +1493,29 @@ export default function OperationDetailPage() {
       const baseUrl = getWebsiteBaseUrl(op?.booking?.brand, op?.booking?.bookingId, op?.operationId);
       const customLink = `${baseUrl}/pay-installment/${cp._id}`;
       
-      const u = [...customerPayments];
-      // Instantly save everything (amount, milestone, and new link)
-      const updatedPayment = { 
-        ...u[idx], 
-        paymentLink: customLink, 
-        paymentLinkEnabled: true 
+      // Send only link + metadata so a stale tab cannot overwrite an online payment just received
+      const linkPatch = {
+        milestone: cp.milestone,
+        amount: cp.amount,
+        dueDate: cp.dueDate,
+        category: cp.category || "all",
+        paymentLink: customLink,
+        paymentLinkEnabled: true,
       };
-      u[idx] = updatedPayment;
-      setCustomerPayments(u);
-      
-      // Auto-save the whole card to DB
+      let savedCp: any = { ...cp, paymentLink: customLink, paymentLinkEnabled: true };
       try {
-        await api.put(`/operations/${op?._id}/customer-payments/${cp._id}`, updatedPayment);
-      } catch(err) {
+        const res = await api.put(`/operations/${op?._id}/customer-payments/${cp._id}`, linkPatch);
+        if (res?.data) savedCp = res.data;
+      } catch (err) {
         console.error("Auto-save failed", err);
+      }
+
+      applySavedDocsToSection("customer-payments", [savedCp]);
+      await refreshOperationTotals();
+
+      if (savedCp.status === "paid" || (savedCp.amount > 0 && (savedCp.paidAmount || 0) >= savedCp.amount)) {
+        alert("This installment was already paid online! The card has been refreshed to Paid.");
+        return;
       }
 
       navigator.clipboard.writeText(customLink).catch(() => {});
