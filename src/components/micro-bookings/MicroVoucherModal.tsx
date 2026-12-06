@@ -119,15 +119,18 @@ export function MicroVoucherPreviewCard({
 
   return (
     <div
-      className="rounded-2xl overflow-hidden shadow-xl border border-teal-900/50 text-white"
-      style={{ backgroundColor: "#0c2422" }}
+      className="rounded-2xl overflow-hidden shadow-lg border bg-white"
+      style={{ borderColor: "#d4ecf0", color: "#0a1a1f" }}
     >
-      {/* BAND 1: Atmospheric Hero Backdrop fading smoothly into #0c2422 */}
-      <div className="relative h-64 sm:h-72 overflow-hidden bg-[#10322f]">
+      {/* BAND 1: Scenic Hero Banner (matches Package PDF Cover aesthetic) */}
+      <div
+        className="relative h-56 sm:h-64 overflow-hidden bg-[#08151a]"
+        style={{ borderBottom: "4px solid #F5A623" }}
+      >
         <img
           src={vm.heroImage}
           alt={vm.headline}
-          className="absolute inset-0 w-full h-full object-cover opacity-80"
+          className="absolute inset-0 w-full h-full object-cover opacity-70"
           onError={(e) => {
             (e.currentTarget as HTMLImageElement).style.display = "none";
           }}
@@ -136,49 +139,64 @@ export function MicroVoucherPreviewCard({
           className="absolute inset-0"
           style={{
             background:
-              "linear-gradient(to bottom, rgba(12,36,34,0.22) 0%, rgba(12,36,34,0.52) 52%, #0c2422 96%)",
+              "linear-gradient(to bottom, rgba(8,21,26,0.35) 0%, rgba(0,48,60,0.72) 100%)",
           }}
         />
 
         {/* Top Brand Row + QR */}
         <div className="relative z-10 px-6 pt-5 flex items-start justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-xl font-extrabold tracking-tight text-white">
-              LetsLive<span style={{ color: "#F5A623" }}> Tours</span>
-            </span>
-            <span className="px-2 py-0.5 rounded bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-bold uppercase tracking-wider">
-              Testing Preview
+            <div
+              className="px-3 py-1 rounded-md border text-xs font-extrabold tracking-widest uppercase text-white"
+              style={{ backgroundColor: "rgba(8,21,26,0.65)", borderColor: "rgba(255,255,255,0.2)" }}
+            >
+              LET&apos;S LIVE <span style={{ color: "#F5A623" }}>TOURS</span>
+            </div>
+            <span
+              className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+              style={{ backgroundColor: "#F5A623", color: "#0a1a1f" }}
+            >
+              Preview Voucher
             </span>
           </div>
-          <QrSvgBlock seed={vm.qrSeed} size={62} />
+          <QrSvgBlock seed={vm.qrSeed} size={58} />
         </div>
 
         {/* Lower Hero Title Overlay */}
         <div className="absolute bottom-4 left-6 right-6 z-10">
           <span
-            className="inline-block px-3 py-1 rounded border text-[11px] font-bold uppercase tracking-wider text-white mb-2.5"
+            className="inline-block px-3 py-1 rounded-full border text-[10px] font-bold uppercase tracking-wider text-white mb-2"
             style={{
-              borderColor: "rgba(255,255,255,0.3)",
-              backgroundColor: "rgba(12,36,34,0.65)",
+              borderColor: "rgba(255,255,255,0.35)",
+              backgroundColor: "rgba(8,21,26,0.55)",
             }}
           >
             {vm.badgeText}
           </span>
-          <h3 className="text-2xl sm:text-3xl font-extrabold text-white leading-tight">
+          <h3 className="text-xl sm:text-2xl font-extrabold text-white leading-tight">
             {vm.headline}
           </h3>
-          <p className="text-xs sm:text-sm text-[#cde5e2] mt-1">{vm.subtitle}</p>
+          <p className="text-xs sm:text-sm font-semibold mt-1 flex items-center gap-1.5" style={{ color: "#00AECC" }}>
+            <span className="w-1.5 h-1.5 rounded-full inline-block shrink-0" style={{ backgroundColor: "#00AECC" }} />
+            <span>{vm.subtitle}</span>
+          </p>
         </div>
       </div>
 
-      <div className="px-6 pb-6 pt-2 space-y-5">
-        {/* BAND 2: Bold Mint Price Row + Right Stacked Pills */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="p-6 space-y-5 bg-white">
+        {/* BAND 2: Price Hero Row + Right Stacked Reference Pills */}
+        <div
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4"
+          style={{ borderBottom: "1px solid #d4ecf0" }}
+        >
           <div>
-            <div className="text-3xl font-extrabold tracking-tight" style={{ color: "#2dd4a8" }}>
+            <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: "#4a7a85" }}>
+              Confirmed Service Total
+            </p>
+            <div className="text-3xl font-extrabold tracking-tight mt-0.5" style={{ color: "#004d5e" }}>
               {vm.priceText}
             </div>
-            <p className="text-xs text-[#93bab5] mt-1">{vm.priceSubline}</p>
+            <p className="text-xs mt-1" style={{ color: "#1a3a42" }}>{vm.priceSubline}</p>
           </div>
 
           <div className="flex flex-col gap-2 sm:min-w-[230px]">
@@ -187,56 +205,73 @@ export function MicroVoucherPreviewCard({
                 key={idx}
                 className="flex items-center justify-between gap-4 px-3.5 py-2 rounded-lg text-xs"
                 style={{
-                  backgroundColor: "#12302d",
-                  border: "1px solid #254e49",
+                  backgroundColor: "#f0fafa",
+                  border: "1px solid #d4ecf0",
+                  borderLeft: `3px solid ${idx === 0 ? "#F5A623" : "#00AECC"}`,
                 }}
               >
-                <span className="text-[#7aa8a2]">{pill.label}</span>
-                <span className="font-bold text-white font-mono">{pill.value}</span>
+                <span className="font-bold uppercase text-[10px]" style={{ color: "#4a7a85" }}>
+                  {pill.label}
+                </span>
+                <span className="font-bold font-mono" style={{ color: "#004d5e" }}>
+                  {pill.value}
+                </span>
               </div>
             ))}
           </div>
         </div>
 
-        {/* BAND 3: 4-Column Quick Spec Cards */}
+        {/* BAND 3: 4-Column Quick Spec Cards (Package PDF Glance Cards) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {vm.specs4.map((spec, idx) => (
             <div
               key={idx}
-              className="rounded-xl p-3.5"
+              className="rounded-lg p-3.5"
               style={{
-                backgroundColor: "#12302d",
-                border: "1px solid #254e49",
+                backgroundColor: "#f0fafa",
+                border: "1px solid #d4ecf0",
+                borderLeft: "3px solid #00AECC",
               }}
             >
-              <p className="text-[11px] text-[#7aa8a2]">{spec.label}</p>
-              <p className="text-sm font-bold text-white mt-1 break-words">{spec.value}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "#4a7a85" }}>
+                {spec.label}
+              </p>
+              <p className="text-sm font-bold mt-1 break-words" style={{ color: "#004d5e" }}>
+                {spec.value}
+              </p>
             </div>
           ))}
         </div>
 
         {/* BAND 4: 2-Column Primary Service Cards */}
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-[#93bab5] mb-2.5">
-            {vm.primarySectionTitle}
-          </p>
+          <div className="flex items-center gap-2 mb-2.5">
+            <span className="w-5 h-1 rounded-full inline-block" style={{ backgroundColor: "#F5A623" }} />
+            <p className="text-xs font-bold uppercase tracking-wider" style={{ color: "#004d5e" }}>
+              {vm.primarySectionTitle}
+            </p>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {vm.primaryCards.map((card, idx) => (
               <div
                 key={idx}
-                className="rounded-xl p-4"
+                className="rounded-lg p-4 bg-white"
                 style={{
-                  backgroundColor: "#12302d",
-                  border: "1px solid #254e49",
+                  border: "1px solid #d4ecf0",
+                  borderLeft: "3px solid #F5A623",
                 }}
               >
-                <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "#2dd4a8" }}>
+                <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "#007a96" }}>
                   {card.eyebrow}
                 </p>
-                <p className="text-base font-bold text-white mt-1">{card.title}</p>
-                <p className="text-xs text-[#93bab5] mt-1">{card.subtitle}</p>
+                <p className="text-sm font-bold mt-1" style={{ color: "#004d5e" }}>
+                  {card.title}
+                </p>
+                <p className="text-xs mt-1" style={{ color: "#4a7a85" }}>
+                  {card.subtitle}
+                </p>
                 {card.stars && (
-                  <div className="flex items-center gap-1 mt-2 text-[#93bab5]">
+                  <div className="flex items-center gap-1 mt-2" style={{ color: "#F5A623" }}>
                     {Array.from({ length: card.stars }).map((_, sIdx) => (
                       <Star key={sIdx} size={11} className="fill-current" />
                     ))}
@@ -247,19 +282,23 @@ export function MicroVoucherPreviewCard({
           </div>
         </div>
 
-        {/* BAND 5: Wrapped Inclusion / Highlight Chips */}
+        {/* BAND 5: Wrapped Highlight / Inclusion Chips */}
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-[#93bab5] mb-2.5">
-            {vm.chipsSectionTitle}
-          </p>
+          <div className="flex items-center gap-2 mb-2.5">
+            <span className="w-5 h-1 rounded-full inline-block" style={{ backgroundColor: "#F5A623" }} />
+            <p className="text-xs font-bold uppercase tracking-wider" style={{ color: "#004d5e" }}>
+              {vm.chipsSectionTitle}
+            </p>
+          </div>
           <div className="flex flex-wrap gap-2">
             {vm.chips.map((chip, idx) => (
               <span
                 key={idx}
-                className="px-3 py-1.5 rounded-lg text-xs text-[#dff3f0]"
+                className="px-3 py-1.5 rounded-lg text-xs font-bold"
                 style={{
-                  backgroundColor: "#12302d",
-                  border: "1px solid #254e49",
+                  backgroundColor: "#e0f5f7",
+                  border: "1px solid #d4ecf0",
+                  color: "#004d5e",
                 }}
               >
                 {chip}
@@ -270,21 +309,24 @@ export function MicroVoucherPreviewCard({
 
         {/* BAND 6: 2-Column Bulleted Terms & Barcode Card */}
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-[#93bab5] mb-2.5">
-            {vm.bulletsSectionTitle}
-          </p>
+          <div className="flex items-center gap-2 mb-2.5">
+            <span className="w-5 h-1 rounded-full inline-block" style={{ backgroundColor: "#F5A623" }} />
+            <p className="text-xs font-bold uppercase tracking-wider" style={{ color: "#004d5e" }}>
+              {vm.bulletsSectionTitle}
+            </p>
+          </div>
           <div
             className="rounded-xl p-4 space-y-4"
             style={{
-              backgroundColor: "#102b28",
-              border: "1px solid #254e49",
+              backgroundColor: "#f0fafa",
+              border: "1px solid #d4ecf0",
             }}
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-[#cde5e2]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs" style={{ color: "#1a3a42" }}>
               <ul className="space-y-1.5">
                 {vm.bulletsLeft.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ backgroundColor: "#2dd4a8" }} />
+                    <span className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ backgroundColor: "#F5A623" }} />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -292,19 +334,27 @@ export function MicroVoucherPreviewCard({
               <ul className="space-y-1.5">
                 {vm.bulletsRight.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ backgroundColor: "#2dd4a8" }} />
+                    <span className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ backgroundColor: "#00AECC" }} />
                     <span>{item}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="pt-3 border-t border-[#254e49] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs text-[#93bab5]">
-                Client Confirmation Pass: <span className="font-mono text-white">letslivetours.com/{booking.shortCode}</span>
+            <div
+              className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              style={{ borderTop: "1px solid #d4ecf0" }}
+            >
+              <p className="text-xs" style={{ color: "#4a7a85" }}>
+                www.letslivetours.com · info@letslivetours.com · Pass:{" "}
+                <span className="font-mono font-bold" style={{ color: "#004d5e" }}>
+                  letslivetours.com/{booking.shortCode}
+                </span>
               </p>
               <div className="flex items-center gap-2.5 shrink-0">
-                <span className="text-xs font-mono font-bold text-white">{booking.id}</span>
+                <span className="text-xs font-mono font-bold" style={{ color: "#004d5e" }}>
+                  {booking.id}
+                </span>
                 <BarcodeSvgStrip seed={vm.refCode} />
               </div>
             </div>

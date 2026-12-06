@@ -12,31 +12,39 @@ import {
   Path,
 } from "@react-pdf/renderer";
 import { MicroBookingRecord } from "@/components/micro-bookings/mockData";
-import { buildMicroVoucherViewModel, MicroVoucherViewModel } from "@/components/micro-bookings/voucherLayout";
+import {
+  buildMicroVoucherViewModel,
+  MicroVoucherViewModel,
+} from "@/components/micro-bookings/voucherLayout";
 
-const P = {
-  bg: "#0c2422",
-  card: "#12302d",
-  cardDark: "#102b28",
-  border: "#254e49",
-  mint: "#2dd4a8",
+// Brand palette mirrored directly from generatePackagePdf.tsx
+const C = {
+  gn: "#004d5e",      // primary dark teal
+  gn2: "#007a96",     // secondary teal
+  gn3: "#00AECC",     // accent cyan-teal
+  cu: "#F5A623",      // amber / gold accent
+  cuLight: "#FEF3DC", // warm amber tint
+  ink: "#0a1a1f",     // primary ink
+  ink2: "#1a3a42",    // body ink
+  ink3: "#4a7a85",    // muted label
+  ink4: "#8ab5be",    // subtle footer/meta
+  iv: "#f0fafa",      // soft ivory-cyan card bg
+  iv2: "#e0f5f7",     // pill / table tint
+  line: "#d4ecf0",    // hairline print border
   white: "#ffffff",
-  sage: "#93bab5",
-  muted: "#6ea09a",
-  gold: "#F5A623",
 };
 
 const styles = StyleSheet.create({
   page: {
-    backgroundColor: P.bg,
+    backgroundColor: C.white,
     padding: 0,
     fontFamily: "Helvetica",
-    color: P.white,
+    color: C.ink,
   },
   heroContainer: {
-    height: 215,
+    height: 205,
     position: "relative",
-    backgroundColor: "#10322f",
+    backgroundColor: "#08151a",
     overflow: "hidden",
   },
   heroImage: {
@@ -44,41 +52,53 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     width: "100%",
-    height: 215,
+    height: 205,
     objectFit: "cover",
-    opacity: 0.78,
+    opacity: 0.68,
   },
   heroTopBar: {
     position: "absolute",
-    top: 22,
-    left: 28,
-    right: 28,
+    top: 20,
+    left: 32,
+    right: 32,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
   },
   heroBottomOverlay: {
     position: "absolute",
-    bottom: 14,
-    left: 28,
-    right: 28,
+    bottom: 16,
+    left: 32,
+    right: 32,
   },
   body: {
-    paddingHorizontal: 28,
-    paddingTop: 6,
-    paddingBottom: 22,
+    paddingHorizontal: 32,
+    paddingTop: 14,
+    paddingBottom: 18,
+    backgroundColor: C.white,
+  },
+  sectionHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    marginBottom: 7,
+  },
+  sectionGoldBar: {
+    width: 18,
+    height: 3,
+    backgroundColor: C.cu,
+    borderRadius: 2,
   },
   sectionEyebrow: {
-    fontSize: 7.5,
+    fontSize: 8.5,
     fontFamily: "Helvetica-Bold",
-    color: P.sage,
-    letterSpacing: 1.2,
-    marginBottom: 7,
+    color: C.gn,
+    letterSpacing: 0.8,
     textTransform: "uppercase",
   },
 });
 
-const PdfQrMatrix = ({ seed, size = 54 }: { seed: string; size?: number }) => {
+const PdfQrMatrix = ({ seed, size = 50 }: { seed: string; size?: number }) => {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) {
     hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
@@ -96,14 +116,14 @@ const PdfQrMatrix = ({ seed, size = 54 }: { seed: string; size?: number }) => {
           x: c * cellSize,
           y: r * cellSize,
           w: cellSize - 0.5,
-          fill: isFinder ? "#004d5e" : "#0a1a1f",
+          fill: isFinder ? C.gn : C.ink,
         });
       }
     }
   }
 
   return (
-    <View style={{ backgroundColor: "#ffffff", padding: 4, borderRadius: 6 }}>
+    <View style={{ backgroundColor: C.white, padding: 4, borderRadius: 6, borderWidth: 1, borderColor: C.line }}>
       <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         {rects.map((r, idx) => (
           <Rect key={idx} x={r.x} y={r.y} width={r.w} height={r.w} fill={r.fill} />
@@ -123,10 +143,10 @@ const PdfBarcode = ({ seed }: { seed: string }) => {
   }
   const totalW = Math.ceil(x);
   return (
-    <View style={{ backgroundColor: "#ffffff", paddingHorizontal: 5, paddingVertical: 3, borderRadius: 4 }}>
+    <View style={{ backgroundColor: C.white, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 4, borderWidth: 1, borderColor: C.line }}>
       <Svg width={totalW} height={18} viewBox={`0 0 ${totalW} 18`}>
         {bars.map((b, i) => (
-          <Rect key={i} x={b.x} y={1} width={b.w} height={16} fill="#0a1a1f" />
+          <Rect key={i} x={b.x} y={1} width={b.w} height={16} fill={C.ink} />
         ))}
       </Svg>
     </View>
@@ -139,7 +159,7 @@ const StarRow = ({ count = 5 }: { count?: number }) => (
       <Svg key={i} width={8} height={8} viewBox="0 0 24 24">
         <Path
           d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"
-          fill={P.sage}
+          fill={C.cu}
         />
       </Svg>
     ))}
@@ -157,38 +177,30 @@ const MicroPosterVoucherDoc = ({
 }) => (
   <Document>
     <Page size="A4" style={styles.page}>
-      {/* BAND 1: Scenic Hero Header + Smooth Stepped Fade into #0c2422 */}
+      {/* BAND 1: Scenic Hero Banner (matches Package PDF Cover aesthetic) */}
       <View style={styles.heroContainer}>
         {heroDataUri ? <Image src={heroDataUri} style={styles.heroImage} /> : null}
-        {/* Stepped dark-teal fade bands (since react-pdf has no linear-gradient) */}
-        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(12,36,34,0.22)" }} />
-        <View style={{ position: "absolute", top: 90, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(12,36,34,0.35)" }} />
-        <View style={{ position: "absolute", top: 135, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(12,36,34,0.52)" }} />
-        <View style={{ position: "absolute", top: 170, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(12,36,34,0.78)" }} />
-        <View style={{ position: "absolute", top: 196, left: 0, right: 0, bottom: 0, backgroundColor: P.bg }} />
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(8, 21, 26, 0.42)" }} />
+        <View style={{ position: "absolute", top: 105, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0, 48, 60, 0.58)" }} />
+
+        {/* Gold Accent Bar across Bottom of Hero */}
+        <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 3, backgroundColor: C.cu }} />
 
         {/* Top Brand + QR */}
         <View style={styles.heroTopBar}>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold", color: P.white }}>LetsLive</Text>
-            <Text style={{ fontSize: 16, fontFamily: "Helvetica-Bold", color: P.gold }}> Tours</Text>
-            <View
-              style={{
-                marginLeft: 8,
-                paddingHorizontal: 6,
-                paddingVertical: 2,
-                borderRadius: 4,
-                backgroundColor: "rgba(245,166,35,0.22)",
-                borderWidth: 1,
-                borderColor: "rgba(245,166,35,0.5)",
-              }}
-            >
-              <Text style={{ fontSize: 6.5, fontFamily: "Helvetica-Bold", color: P.gold }}>
-                TESTING PREVIEW VOUCHER
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ backgroundColor: "rgba(8,21,26,0.65)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.2)" }}>
+              <Text style={{ fontSize: 10, fontFamily: "Helvetica-Bold", color: C.white, letterSpacing: 1.8 }}>
+                LET&apos;S LIVE <Text style={{ color: C.cu }}>TOURS</Text>
+              </Text>
+            </View>
+            <View style={{ backgroundColor: C.cu, borderRadius: 20, paddingVertical: 3.5, paddingHorizontal: 9 }}>
+              <Text style={{ fontSize: 6.5, fontFamily: "Helvetica-Bold", color: C.ink, letterSpacing: 0.8 }}>
+                PREVIEW VOUCHER
               </Text>
             </View>
           </View>
-          <PdfQrMatrix seed={vm.qrSeed} size={48} />
+          <PdfQrMatrix seed={vm.qrSeed} size={46} />
         </View>
 
         {/* Bottom Hero Title Block */}
@@ -197,47 +209,55 @@ const MicroPosterVoucherDoc = ({
             style={{
               alignSelf: "flex-start",
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.3)",
-              backgroundColor: "rgba(12,36,34,0.68)",
-              paddingHorizontal: 9,
+              borderColor: "rgba(255,255,255,0.35)",
+              backgroundColor: "rgba(8,21,26,0.55)",
+              paddingHorizontal: 10,
               paddingVertical: 3.5,
-              borderRadius: 4,
+              borderRadius: 20,
               marginBottom: 8,
             }}
           >
-            <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: P.white, letterSpacing: 1 }}>
+            <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.white, letterSpacing: 1 }}>
               {vm.badgeText}
             </Text>
           </View>
-          <Text style={{ fontSize: 22, fontFamily: "Helvetica-Bold", color: P.white, lineHeight: 1.15 }}>
+          <Text style={{ fontSize: 21, fontFamily: "Helvetica-Bold", color: C.white, lineHeight: 1.15 }}>
             {vm.headline}
           </Text>
-          <Text style={{ fontSize: 9.5, color: "#cde5e2", marginTop: 4 }}>
-            {vm.subtitle}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+            <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: C.gn3 }} />
+            <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.gn3 }}>
+              {vm.subtitle}
+            </Text>
+          </View>
         </View>
       </View>
 
       <View style={styles.body}>
-        {/* BAND 2: Large Mint Price + Right Stacked Meta Pills */}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14, gap: 12 }}>
+        {/* BAND 2: Price Hero Row + Right Stacked Reference Pills */}
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14, gap: 12, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: C.line }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 26, fontFamily: "Helvetica-Bold", color: P.mint }}>
+            <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink3, letterSpacing: 1.5, textTransform: "uppercase", marginBottom: 2 }}>
+              Confirmed Service Total
+            </Text>
+            <Text style={{ fontSize: 25, fontFamily: "Helvetica-Bold", color: C.gn }}>
               {vm.priceText}
             </Text>
-            <Text style={{ fontSize: 8, color: P.sage, marginTop: 2 }}>
+            <Text style={{ fontSize: 8.2, color: C.ink2, marginTop: 3 }}>
               {vm.priceSubline}
             </Text>
           </View>
 
-          <View style={{ gap: 5, minWidth: 155 }}>
+          <View style={{ gap: 5, minWidth: 168 }}>
             {vm.rightPills.map((pill, idx) => (
               <View
                 key={idx}
                 style={{
-                  backgroundColor: P.card,
+                  backgroundColor: C.iv,
                   borderWidth: 1,
-                  borderColor: P.border,
+                  borderColor: C.line,
+                  borderLeftWidth: 3,
+                  borderLeftColor: idx === 0 ? C.cu : C.gn3,
                   borderRadius: 6,
                   paddingHorizontal: 10,
                   paddingVertical: 5,
@@ -247,8 +267,10 @@ const MicroPosterVoucherDoc = ({
                   gap: 8,
                 }}
               >
-                <Text style={{ fontSize: 7.5, color: P.muted }}>{pill.label}</Text>
-                <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: P.white }}>
+                <Text style={{ fontSize: 7.2, fontFamily: "Helvetica-Bold", color: C.ink3, textTransform: "uppercase" }}>
+                  {pill.label}
+                </Text>
+                <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn }}>
                   {pill.value}
                 </Text>
               </View>
@@ -256,52 +278,61 @@ const MicroPosterVoucherDoc = ({
           </View>
         </View>
 
-        {/* BAND 3: 4-Column Quick Spec Strip */}
-        <View style={{ flexDirection: "row", gap: 8, marginBottom: 16 }}>
+        {/* BAND 3: 4-Column Glance Spec Grid */}
+        <View style={{ flexDirection: "row", gap: 8, marginBottom: 15 }}>
           {vm.specs4.map((spec, idx) => (
             <View
               key={idx}
               style={{
                 flex: 1,
-                backgroundColor: P.card,
+                backgroundColor: C.iv,
                 borderWidth: 1,
-                borderColor: P.border,
-                borderRadius: 8,
-                paddingHorizontal: 10,
+                borderColor: C.line,
+                borderLeftWidth: 3,
+                borderLeftColor: C.gn3,
+                borderRadius: 7,
+                paddingHorizontal: 9,
                 paddingVertical: 8,
               }}
             >
-              <Text style={{ fontSize: 7.2, color: P.muted, marginBottom: 3 }}>{spec.label}</Text>
-              <Text style={{ fontSize: 9, fontFamily: "Helvetica-Bold", color: P.white, lineHeight: 1.3 }}>
+              <Text style={{ fontSize: 7, fontFamily: "Helvetica-Bold", color: C.ink3, textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 3 }}>
+                {spec.label}
+              </Text>
+              <Text style={{ fontSize: 9, fontFamily: "Helvetica-Bold", color: C.gn, lineHeight: 1.25 }}>
                 {spec.value}
               </Text>
             </View>
           ))}
         </View>
 
-        {/* BAND 4: Primary Highlight Cards (2-column grid supporting 2 or 4+ cards) */}
+        {/* BAND 4: Primary Highlight Cards (2-Column Grid) */}
         <View style={{ marginBottom: 14 }}>
-          <Text style={styles.sectionEyebrow}>{vm.primarySectionTitle}</Text>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.sectionGoldBar} />
+            <Text style={styles.sectionEyebrow}>{vm.primarySectionTitle}</Text>
+          </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {vm.primaryCards.map((card, idx) => (
               <View
                 key={idx}
                 style={{
                   width: "48.8%",
-                  backgroundColor: P.card,
+                  backgroundColor: C.white,
                   borderWidth: 1,
-                  borderColor: P.border,
-                  borderRadius: 9,
+                  borderColor: C.line,
+                  borderLeftWidth: 3,
+                  borderLeftColor: C.cu,
+                  borderRadius: 8,
                   padding: 10,
                 }}
               >
-                <Text style={{ fontSize: 6.8, fontFamily: "Helvetica-Bold", color: P.mint, letterSpacing: 0.6, marginBottom: 3 }}>
+                <Text style={{ fontSize: 6.8, fontFamily: "Helvetica-Bold", color: C.gn2, letterSpacing: 0.7, marginBottom: 3 }}>
                   {card.eyebrow}
                 </Text>
-                <Text style={{ fontSize: 10, fontFamily: "Helvetica-Bold", color: P.white, lineHeight: 1.25 }}>
+                <Text style={{ fontSize: 10, fontFamily: "Helvetica-Bold", color: C.gn, lineHeight: 1.25 }}>
                   {card.title}
                 </Text>
-                <Text style={{ fontSize: 7.8, color: P.sage, marginTop: 2.5, lineHeight: 1.3 }}>
+                <Text style={{ fontSize: 7.8, color: C.ink3, marginTop: 2.5, lineHeight: 1.3 }}>
                   {card.subtitle}
                 </Text>
                 {card.stars ? <StarRow count={card.stars} /> : null}
@@ -310,54 +341,60 @@ const MicroPosterVoucherDoc = ({
           </View>
         </View>
 
-        {/* BAND 5: Wrapped Pill Chips */}
-        <View style={{ marginBottom: 16 }}>
-          <Text style={styles.sectionEyebrow}>{vm.chipsSectionTitle}</Text>
+        {/* BAND 5: Wrapped Highlight Pill Chips */}
+        <View style={{ marginBottom: 14 }}>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.sectionGoldBar} />
+            <Text style={styles.sectionEyebrow}>{vm.chipsSectionTitle}</Text>
+          </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {vm.chips.map((chip, idx) => (
               <View
                 key={idx}
                 style={{
-                  backgroundColor: P.card,
+                  backgroundColor: C.iv2,
                   borderWidth: 1,
-                  borderColor: P.border,
+                  borderColor: C.line,
                   borderRadius: 6,
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
+                  paddingHorizontal: 9,
+                  paddingVertical: 4.5,
                 }}
               >
-                <Text style={{ fontSize: 8, color: "#dff3f0" }}>{chip}</Text>
+                <Text style={{ fontSize: 7.8, fontFamily: "Helvetica-Bold", color: C.gn }}>{chip}</Text>
               </View>
             ))}
           </View>
         </View>
 
-        {/* BAND 6: 2-Column Bulleted Terms Card + Barcode */}
+        {/* BAND 6: 2-Column Bulleted Terms Card + Footer & Barcode */}
         <View>
-          <Text style={styles.sectionEyebrow}>{vm.bulletsSectionTitle}</Text>
+          <View style={styles.sectionHeaderRow}>
+            <View style={styles.sectionGoldBar} />
+            <Text style={styles.sectionEyebrow}>{vm.bulletsSectionTitle}</Text>
+          </View>
           <View
             style={{
-              backgroundColor: P.cardDark,
+              backgroundColor: C.iv,
               borderWidth: 1,
-              borderColor: P.border,
-              borderRadius: 10,
-              padding: 13,
+              borderColor: C.line,
+              borderRadius: 9,
+              padding: 12,
             }}
           >
-            <View style={{ flexDirection: "row", gap: 16 }}>
+            <View style={{ flexDirection: "row", gap: 14 }}>
               <View style={{ flex: 1, gap: 5 }}>
                 {vm.bulletsLeft.map((item, idx) => (
                   <View key={idx} style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-                    <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: P.mint, marginTop: 4 }} />
-                    <Text style={{ flex: 1, fontSize: 8.2, color: "#cde5e2", lineHeight: 1.35 }}>{item}</Text>
+                    <View style={{ width: 4.5, height: 4.5, borderRadius: 2.5, backgroundColor: C.cu, marginTop: 3.5 }} />
+                    <Text style={{ flex: 1, fontSize: 8, color: C.ink2, lineHeight: 1.35 }}>{item}</Text>
                   </View>
                 ))}
               </View>
               <View style={{ flex: 1, gap: 5 }}>
                 {vm.bulletsRight.map((item, idx) => (
                   <View key={idx} style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-                    <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: P.mint, marginTop: 4 }} />
-                    <Text style={{ flex: 1, fontSize: 8.2, color: "#cde5e2", lineHeight: 1.35 }}>{item}</Text>
+                    <View style={{ width: 4.5, height: 4.5, borderRadius: 2.5, backgroundColor: C.gn3, marginTop: 3.5 }} />
+                    <Text style={{ flex: 1, fontSize: 8, color: C.ink2, lineHeight: 1.35 }}>{item}</Text>
                   </View>
                 ))}
               </View>
@@ -366,19 +403,19 @@ const MicroPosterVoucherDoc = ({
             <View
               style={{
                 marginTop: 10,
-                paddingTop: 9,
+                paddingTop: 8,
                 borderTopWidth: 1,
-                borderTopColor: P.border,
+                borderTopColor: C.line,
                 flexDirection: "row",
                 justifyContent: "space-between",
                 alignItems: "center",
               }}
             >
-              <Text style={{ fontSize: 7.5, color: P.sage }}>
-                Issued by LetsLive Tours · Client Pass: letslivetours.com/{booking.shortCode}
+              <Text style={{ fontSize: 7.5, color: C.ink3 }}>
+                www.letslivetours.com · info@letslivetours.com · Pass: letslivetours.com/{booking.shortCode}
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: P.white }}>
+                <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.gn }}>
                   {booking.id}
                 </Text>
                 <PdfBarcode seed={vm.refCode} />
