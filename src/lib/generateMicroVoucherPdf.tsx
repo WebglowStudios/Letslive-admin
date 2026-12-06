@@ -4,6 +4,7 @@ import {
   Page,
   Text,
   View,
+  Image,
   StyleSheet,
   pdf,
   Svg,
@@ -119,24 +120,11 @@ const PdfQrMatrix = ({ seed, size = 50 }: { seed: string; size?: number }) => {
   );
 };
 
-const PdfBarcode = ({ seed }: { seed: string }) => {
-  const bars: { x: number; w: number }[] = [];
-  let x = 1;
-  for (let i = 0; i < 28; i++) {
-    const w = ((seed.charCodeAt(i % seed.length) + i) % 3) + 1.1;
-    bars.push({ x, w });
-    x += w + 2.0;
+const getLogoImg = (file = "logo.png") => {
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return `${window.location.origin}/${file}`;
   }
-  const totalW = Math.ceil(x);
-  return (
-    <View style={{ backgroundColor: C.white, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 4, borderWidth: 1, borderColor: C.line }}>
-      <Svg width={totalW} height={16} viewBox={`0 0 ${totalW} 16`}>
-        {bars.map((b, i) => (
-          <Rect key={i} x={b.x} y={1} width={b.w} height={14} fill={C.ink} />
-        ))}
-      </Svg>
-    </View>
-  );
+  return `/${file}`;
 };
 
 const s = StyleSheet.create({
@@ -718,9 +706,14 @@ const MicroServiceVoucherDocument = ({
                 24/7 Support: +91 77700 88466 · info@letslivetours.com
               </Text>
             </View>
-            <View style={{ alignItems: "flex-end", gap: 3 }}>
-              <PdfBarcode seed={fin.primaryRef} />
-              <Text style={{ fontSize: 6.8, color: C.ink3 }}>{booking.id}</Text>
+            <View style={{ alignItems: "flex-end", justifyContent: "center", gap: 4 }}>
+              <Image
+                src={getLogoImg("logo.png")}
+                style={{ width: 82, height: 64, objectFit: "contain" }}
+              />
+              <Text style={{ fontSize: 6.8, fontFamily: "Helvetica-Bold", color: C.ink3 }}>
+                {booking.id}
+              </Text>
             </View>
           </View>
         </View>

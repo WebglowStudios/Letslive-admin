@@ -93,24 +93,6 @@ export function QrSvgBlock({ seed, size = 76 }: { seed: string; size?: number })
   );
 }
 
-export function BarcodeSvgStrip({ seed }: { seed: string }) {
-  const bars: { x: number; w: number }[] = [];
-  let x = 2;
-  for (let i = 0; i < 32; i++) {
-    const w = ((seed.charCodeAt(i % seed.length) + i) % 3) + 1.2;
-    bars.push({ x, w });
-    x += w + 2.2;
-  }
-  const totalW = Math.ceil(x);
-  return (
-    <svg width={totalW} height={28} viewBox={`0 0 ${totalW} 28`} className="bg-white px-1 rounded">
-      {bars.map((b, i) => (
-        <rect key={i} x={b.x} y={2} width={b.w} height={24} fill="#0f172a" />
-      ))}
-    </svg>
-  );
-}
-
 function TransportModeBadgeIcon({ mode, vehicle }: { mode?: string; vehicle?: string }) {
   const txt = `${mode || ""} ${vehicle || ""}`.toLowerCase();
   if (txt.includes("ferry") || txt.includes("boat") || txt.includes("cruise") || txt.includes("catamaran")) {
@@ -732,8 +714,12 @@ export function MicroVoucherPreviewCard({
                 24/7 Support: +91 77700 88466 · info@letslivetours.com
               </p>
             </div>
-            <div className="flex flex-col items-end gap-1 shrink-0">
-              <BarcodeSvgStrip seed={fin.primaryRef} />
+            <div className="flex flex-col items-end gap-1.5 shrink-0">
+              <img
+                src="/logo.png"
+                alt="LetsLive Tours"
+                className="h-14 w-auto object-contain"
+              />
               <span className="text-[10px] font-mono font-bold" style={{ color: "#4a7a85" }}>
                 {booking.id}
               </span>
