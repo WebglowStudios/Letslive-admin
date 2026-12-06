@@ -279,29 +279,29 @@ const MicroPosterVoucherDoc = ({
           ))}
         </View>
 
-        {/* BAND 4: 2-Column Primary Highlight Cards */}
-        <View style={{ marginBottom: 16 }}>
+        {/* BAND 4: Primary Highlight Cards (2-column grid supporting 2 or 4+ cards) */}
+        <View style={{ marginBottom: 14 }}>
           <Text style={styles.sectionEyebrow}>{vm.primarySectionTitle}</Text>
-          <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {vm.primaryCards.map((card, idx) => (
               <View
                 key={idx}
                 style={{
-                  flex: 1,
+                  width: "48.8%",
                   backgroundColor: P.card,
                   borderWidth: 1,
                   borderColor: P.border,
                   borderRadius: 9,
-                  padding: 12,
+                  padding: 10,
                 }}
               >
-                <Text style={{ fontSize: 7.2, fontFamily: "Helvetica-Bold", color: P.mint, letterSpacing: 0.7, marginBottom: 4 }}>
+                <Text style={{ fontSize: 6.8, fontFamily: "Helvetica-Bold", color: P.mint, letterSpacing: 0.6, marginBottom: 3 }}>
                   {card.eyebrow}
                 </Text>
-                <Text style={{ fontSize: 11, fontFamily: "Helvetica-Bold", color: P.white, lineHeight: 1.3 }}>
+                <Text style={{ fontSize: 10, fontFamily: "Helvetica-Bold", color: P.white, lineHeight: 1.25 }}>
                   {card.title}
                 </Text>
-                <Text style={{ fontSize: 8.2, color: P.sage, marginTop: 3, lineHeight: 1.35 }}>
+                <Text style={{ fontSize: 7.8, color: P.sage, marginTop: 2.5, lineHeight: 1.3 }}>
                   {card.subtitle}
                 </Text>
                 {card.stars ? <StarRow count={card.stars} /> : null}
@@ -410,8 +410,11 @@ async function fetchImageAsDataUri(url: string): Promise<string | null> {
   }
 }
 
-export async function generateMicroVoucherPdf(booking: MicroBookingRecord): Promise<void> {
-  const vm = buildMicroVoucherViewModel(booking);
+export async function generateMicroVoucherPdf(
+  booking: MicroBookingRecord,
+  serviceId?: string
+): Promise<void> {
+  const vm = buildMicroVoucherViewModel(booking, serviceId);
   const heroDataUri = await fetchImageAsDataUri(vm.heroImage);
 
   const blob = await pdf(
@@ -420,7 +423,12 @@ export async function generateMicroVoucherPdf(booking: MicroBookingRecord): Prom
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `Voucher_${booking.id}_${booking.serviceType}.pdf`;
+  const suffix = serviceId
+    ? serviceId
+    : booking.services && booking.services.length > 1
+    ? "combo"
+    : booking.serviceType;
+  a.download = `Voucher_${booking.id}_${suffix}.pdf`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

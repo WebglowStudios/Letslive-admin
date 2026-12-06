@@ -10,6 +10,8 @@ import {
   MicroBookingRecord,
   SERVICE_CONFIG,
   computeMicroFinancials,
+  getServicesList,
+  getTravellersList,
   loadPreviewMicroBookings,
   resetPreviewMicroBookings,
 } from "@/components/micro-bookings/mockData";
@@ -153,7 +155,8 @@ export default function MicroOpsPage() {
                 </tr>
               ) : (
                 filtered.map((b) => {
-                  const cfg = SERVICE_CONFIG[b.serviceType];
+                  const services = getServicesList(b);
+                  const travellers = getTravellersList(b);
                   const fin = computeMicroFinancials(b);
                   return (
                     <tr key={b.id} className="hover:bg-slate-50">
@@ -164,27 +167,39 @@ export default function MicroOpsPage() {
                         >
                           {b.id}
                         </Link>
-                        <p className="text-[10px] font-mono text-slate-400 mt-0.5">{fin.primaryRef}</p>
+                        <p className="text-[10px] font-mono text-slate-400 mt-0.5">
+                          {fin.isCombo ? `${services.length} services` : fin.primaryRef}
+                        </p>
                       </td>
 
                       <td className="px-5 py-4">
                         <p className="text-sm font-medium text-slate-700 whitespace-nowrap">{b.guestName}</p>
-                        <p className="text-[10px] text-slate-400">{b.pax} pax</p>
+                        <p className="text-[10px] text-slate-400">
+                          {travellers.length} {travellers.length === 1 ? "Guest" : "Guests"}
+                        </p>
                       </td>
 
                       <td className="px-5 py-4">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${cfg.badgeClass}`}
-                          >
-                            <ServiceIcon type={b.serviceType} size={11} />
-                            {cfg.shortLabel}
-                          </span>
-                          <span className="text-xs font-medium text-slate-700 max-w-[180px] truncate">
-                            {b.title}
-                          </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {fin.uniqueServiceTypes.map((st) => {
+                            const sCfg = SERVICE_CONFIG[st];
+                            return (
+                              <span
+                                key={st}
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${sCfg.badgeClass}`}
+                              >
+                                <ServiceIcon type={st} size={11} />
+                                {sCfg.shortLabel}
+                              </span>
+                            );
+                          })}
                         </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5">Vendor: {b.vendorName}</p>
+                        <p className="text-xs font-medium text-slate-700 max-w-[200px] truncate mt-1">
+                          {b.title}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {fin.uniqueVendors.join(", ")}
+                        </p>
                       </td>
 
                       <td className="px-5 py-4 text-sm text-slate-500 whitespace-nowrap">
@@ -205,7 +220,7 @@ export default function MicroOpsPage() {
                       </td>
 
                       <td className="px-5 py-4 text-sm font-semibold text-slate-700 whitespace-nowrap">
-                        {formatCurrency(b.sellingPrice)}
+                        {formatCurrency(fin.sellingTotal)}
                       </td>
 
                       <td className="px-5 py-4 whitespace-nowrap">
@@ -225,10 +240,10 @@ export default function MicroOpsPage() {
                       </td>
 
                       <td className="px-5 py-4 text-sm text-slate-600 whitespace-nowrap">
-                        {formatCurrency(b.vendorCost)}
-                        {b.vendorPaid < b.vendorCost && (
+                        {formatCurrency(fin.vendorCostTotal)}
+                        {fin.vendorPaidTotal < fin.vendorCostTotal && (
                           <p className="text-[10px] text-amber-600 font-semibold">
-                            Due: {formatCurrency(b.vendorCost - b.vendorPaid)}
+                            Due: {formatCurrency(fin.vendorCostTotal - fin.vendorPaidTotal)}
                           </p>
                         )}
                       </td>

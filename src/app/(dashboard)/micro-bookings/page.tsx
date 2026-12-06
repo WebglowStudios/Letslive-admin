@@ -11,6 +11,8 @@ import {
   MicroServiceType,
   SERVICE_CONFIG,
   computeMicroFinancials,
+  getServicesList,
+  getTravellersList,
   loadPreviewMicroBookings,
   resetPreviewMicroBookings,
 } from "@/components/micro-bookings/mockData";
@@ -38,19 +40,23 @@ export default function MicroBookingsPage() {
   }, []);
 
   const filtered = bookings.filter((b) => {
-    if (serviceFilter !== "all" && b.serviceType !== serviceFilter) return false;
+    const services = getServicesList(b);
+    const travellers = getTravellersList(b);
+    if (serviceFilter !== "all" && !services.some((s) => s.serviceType === serviceFilter)) {
+      return false;
+    }
     const fin = computeMicroFinancials(b);
     if (paymentFilter !== "all" && fin.paymentState !== paymentFilter) return false;
     if (search.trim()) {
       const q = search.toLowerCase();
-      const hay = `${b.id} ${b.title} ${b.guestName} ${b.guestPhone} ${b.vendorName} ${JSON.stringify(b.details)}`.toLowerCase();
+      const hay = `${b.id} ${b.title} ${b.guestName} ${b.guestPhone} ${b.vendorName} ${travellers.map((t) => t.name).join(" ")} ${JSON.stringify(services)}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
-  const totalSelling = bookings.reduce((s, b) => s + b.sellingPrice, 0);
-  const totalProfit = bookings.reduce((s, b) => s + (b.sellingPrice - b.vendorCost), 0);
+  const totalSelling = bookings.reduce((s, b) => s + computeMicroFinancials(b).sellingTotal, 0);
+  const totalProfit = bookings.reduce((s, b) => s + computeMicroFinancials(b).profit, 0);
   const totalCollected = bookings.reduce((s, b) => s + computeMicroFinancials(b).paid, 0);
 
   return (
@@ -156,7 +162,7 @@ export default function MicroBookingsPage() {
             const count =
               type === "all"
                 ? bookings.length
-                : bookings.filter((b) => b.serviceType === type).length;
+                : bookings.filter((b) => getServicesList(b).some((s) => s.serviceType === type)).length;
             return (
               <button
                 key={type}
@@ -208,19 +214,26 @@ export default function MicroBookingsPage() {
                 </tr>
               ) : (
                 filtered.map((b) => {
-                  const cfg = SERVICE_CONFIG[b.serviceType];
+                  const services = getServicesList(b);
+                  const travellers = getTravellersList(b);
                   const fin = computeMicroFinancials(b);
+                  const cfg = SERVICE_CONFIG[b.serviceType];
                   return (
                     <tr key={b.id} className="hover:bg-slate-50">
                       <td className="px-5 py-4">
                         <p className="text-sm font-medium text-slate-800">{b.guestName}</p>
                         <p className="text-xs text-slate-400">
-                          {b.guestPhone} · {b.pax} Pax
+                          {b.guestPhone} · {travellers.length} {travellers.length === 1 ? "Guest" : "Guests"}
                         </p>
                         <div className="flex flex-wrap items-center gap-1.5 mt-1">
                           <span className="text-[10px] font-mono text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.5 rounded font-bold">
                             #{b.id}
                           </span>
+                          {fin.isCombo && (
+                            <span className="text-[10px] font-bold text-purple-800 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded">
+                              COMBO ({services.length})
+                            </span>
+                          )}
                           <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
                             PREVIEW
                           </span>
@@ -228,21 +241,33 @@ export default function MicroBookingsPage() {
                       </td>
 
                       <td className="px-5 py-4">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${cfg.badgeClass}`}
-                        >
-                          <ServiceIcon type={b.serviceType} size={12} />
-                          {cfg.shortLabel}
-                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {fin.uniqueServiceTypes.map((st) => {
+                            const sCfg = SERVICE_CONFIG[st];
+                            return (
+                              <span
+                                key={st}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${sCfg.badgeClass}`}
+                              >
+                                <ServiceIcon type={st} size={11} />
+                                {sCfg.shortLabel}
+                              </span>
+                            );
+                          })}
+                        </div>
                         <p className="text-sm font-medium text-slate-700 mt-1 max-w-[230px] truncate" title={b.title}>
                           {b.title}
                         </p>
-                        <p className="text-[11px] text-slate-400">Vendor: {b.vendorName}</p>
+                        <p className="text-[11px] text-slate-400">
+                          Vendors: {fin.uniqueVendors.join(", ")}
+                        </p>
                       </td>
 
                       <td className="px-5 py-4">
                         <p className="text-xs font-mono font-bold text-slate-700">{fin.primaryRef}</p>
-                        <p className="text-[10px] text-slate-400">{cfg.refLabel}</p>
+                        <p className="text-[10px] text-slate-400">
+                          {fin.isCombo ? `${services.length} Service Refs` : cfg.refLabel}
+                        </p>
                       </td>
 
                       <td className="px-5 py-4 text-sm text-slate-600 whitespace-nowrap">
@@ -250,7 +275,7 @@ export default function MicroBookingsPage() {
                       </td>
 
                       <td className="px-5 py-4">
-                        <p className="text-sm font-bold text-slate-800">{formatCurrency(b.sellingPrice)}</p>
+                        <p className="text-sm font-bold text-slate-800">{formatCurrency(fin.sellingTotal)}</p>
                         <p className="text-[11px] font-semibold text-emerald-600">
                           +{formatCurrency(fin.profit)} ({fin.profitMargin}%)
                         </p>

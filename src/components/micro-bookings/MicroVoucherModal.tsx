@@ -22,6 +22,8 @@ import {
   MicroServiceType,
   SERVICE_CONFIG,
   computeMicroFinancials,
+  getServicesList,
+  getTravellersList,
 } from "./mockData";
 import { buildMicroVoucherViewModel } from "./voucherLayout";
 import { generateMicroVoucherPdf } from "@/lib/generateMicroVoucherPdf";
@@ -106,8 +108,14 @@ export function BarcodeSvgStrip({ seed }: { seed: string }) {
   );
 }
 
-export function MicroVoucherPreviewCard({ booking }: { booking: MicroBookingRecord }) {
-  const vm = buildMicroVoucherViewModel(booking);
+export function MicroVoucherPreviewCard({
+  booking,
+  serviceId,
+}: {
+  booking: MicroBookingRecord;
+  serviceId?: string;
+}) {
+  const vm = buildMicroVoucherViewModel(booking, serviceId);
 
   return (
     <div
@@ -310,10 +318,13 @@ export function MicroVoucherPreviewCard({ booking }: { booking: MicroBookingReco
 export function MicroClientMobileCard({ booking }: { booking: MicroBookingRecord }) {
   const cfg = SERVICE_CONFIG[booking.serviceType];
   const fin = computeMicroFinancials(booking);
+  const services = getServicesList(booking);
+  const travellers = getTravellersList(booking);
   const [copied, setCopied] = useState(false);
 
   const shortUrl = `https://letslivetours.com/${booking.shortCode}`;
-  const waText = `Hi ${booking.guestName}, your ${cfg.shortLabel} booking (${booking.id}) is confirmed! View details & download your e-voucher: ${shortUrl}`;
+  const summaryLabel = fin.isCombo ? `Combo (${services.length} services)` : cfg.shortLabel;
+  const waText = `Hi ${booking.guestName}, your ${summaryLabel} booking (${booking.id}) for ${travellers.length} guest(s) is confirmed! View details & download your e-vouchers: ${shortUrl}`;
 
   function handleCopy(text: string) {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -353,25 +364,27 @@ export function MicroClientMobileCard({ booking }: { booking: MicroBookingRecord
         </div>
 
         <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2 text-xs text-slate-600">
-          <p className="font-bold text-slate-800">What guests see on mobile:</p>
+          <p className="font-bold text-slate-800">What guests see on mobile ({travellers.length} Guests · {services.length} Service{services.length > 1 ? "s" : ""}):</p>
           <ul className="list-disc pl-4 space-y-1">
-            <li>Live confirmation status &amp; reference ({fin.primaryRef})</li>
-            <li>Scannable QR ticket / hotel check-in pass</li>
+            <li>Full traveller roster ({travellers.map((t) => t.name).join(", ")})</li>
+            <li>Every bundled flight, hotel, activity, train &amp; cab confirmation code</li>
+            <li>Scannable QR verification pass + consolidated &amp; individual PDF vouchers</li>
             <li>Remaining balance pay button via Razorpay link (if partial)</li>
-            <li>One-tap branded PDF Voucher download</li>
           </ul>
         </div>
       </div>
 
       {/* Mobile Frame */}
       <div className="lg:col-span-6 flex justify-center">
-        <div className="w-full max-w-[330px] rounded-[28px] border-4 border-slate-800 overflow-hidden shadow-lg bg-[#f0fafa]">
+        <div className="w-full max-w-[340px] rounded-[28px] border-4 border-slate-800 overflow-hidden shadow-lg bg-[#f0fafa]">
           <div className="px-4 py-3 text-white flex items-center justify-between" style={{ background: "#004d5e" }}>
             <div>
               <p className="text-[10px] font-bold tracking-wider uppercase" style={{ color: "#F5A623" }}>
                 LetsLive Tours
               </p>
-              <p className="text-xs text-cyan-100">Mobile Travel Pass</p>
+              <p className="text-xs text-cyan-100">
+                {fin.isCombo ? `Multi-Service Pass (${services.length})` : "Mobile Travel Pass"}
+              </p>
             </div>
             <span className="text-[11px] font-mono bg-white/15 px-2 py-0.5 rounded">{booking.id}</span>
           </div>
@@ -386,8 +399,42 @@ export function MicroClientMobileCard({ booking }: { booking: MicroBookingRecord
               </div>
               <p className="text-sm font-bold text-slate-900 leading-snug">{booking.title}</p>
               <p className="text-xs text-slate-500">
-                {booking.guestName} · {booking.pax} Guests · {booking.serviceDate}
+                {travellers.length} Guests · {booking.serviceDate}
               </p>
+              <div className="flex flex-wrap gap-1 pt-1">
+                {travellers.map((t) => (
+                  <span key={t.id} className="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-medium text-slate-700">
+                    {t.name}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Included Services List on Guest Phone */}
+            <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Included Services ({services.length})
+              </p>
+              <div className="space-y-1.5">
+                {services.map((srv) => {
+                  const sCfg = SERVICE_CONFIG[srv.serviceType];
+                  return (
+                    <div key={srv.id} className="p-2 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold text-slate-800 truncate">{srv.title}</p>
+                        <p className="text-[10px] text-slate-500">{sCfg.shortLabel} · Ref: {srv.referenceCode}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => generateMicroVoucherPdf(booking, srv.id)}
+                        className="px-2 py-1 rounded bg-cyan-50 text-cyan-700 text-[10px] font-bold shrink-0 cursor-pointer hover:bg-cyan-100"
+                      >
+                        PDF
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-3">
@@ -397,13 +444,13 @@ export function MicroClientMobileCard({ booking }: { booking: MicroBookingRecord
                 </p>
                 <p className="text-slate-500 mt-0.5">Present at check-in / counter</p>
               </div>
-              <QrSvgBlock seed={booking.id + fin.primaryRef} size={62} />
+              <QrSvgBlock seed={booking.id + fin.primaryRef} size={58} />
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1 text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-500">Service Total</span>
-                <span className="font-bold text-slate-800">{formatCurrency(booking.sellingPrice)}</span>
+                <span className="text-slate-500">Total Quote</span>
+                <span className="font-bold text-slate-800">{formatCurrency(fin.sellingTotal)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Paid</span>
@@ -418,12 +465,14 @@ export function MicroClientMobileCard({ booking }: { booking: MicroBookingRecord
             </div>
 
             <div className="space-y-2">
-              <div
-                className="w-full py-2 rounded-xl text-center text-xs font-bold text-white"
+              <button
+                type="button"
+                onClick={() => generateMicroVoucherPdf(booking)}
+                className="w-full py-2 rounded-xl text-center text-xs font-bold text-white cursor-pointer"
                 style={{ background: "#004d5e" }}
               >
-                Download Branded PDF Voucher
-              </div>
+                Download Consolidated Voucher PDF
+              </button>
               {fin.pending > 0 && (
                 <div
                   className="w-full py-2 rounded-xl text-center text-xs font-bold text-slate-900"
@@ -443,19 +492,23 @@ export function MicroClientMobileCard({ booking }: { booking: MicroBookingRecord
 export function MicroVoucherModal({
   booking,
   initialMode = "voucher",
+  initialServiceId,
   onClose,
 }: {
   booking: MicroBookingRecord;
   initialMode?: "voucher" | "client";
+  initialServiceId?: string;
   onClose: () => void;
 }) {
   const [mode, setMode] = useState<"voucher" | "client">(initialMode);
+  const [selectedServiceId, setSelectedServiceId] = useState<string | undefined>(initialServiceId);
   const [downloading, setDownloading] = useState(false);
+  const services = getServicesList(booking);
 
   async function handleDownloadPdf() {
     setDownloading(true);
     try {
-      await generateMicroVoucherPdf(booking);
+      await generateMicroVoucherPdf(booking, selectedServiceId);
     } finally {
       setDownloading(false);
     }
@@ -464,7 +517,7 @@ export function MicroVoucherModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 sticky top-0 bg-white z-10">
+        <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 sticky top-0 bg-white z-20">
           <div className="flex items-center gap-2">
             <span className="font-mono text-xs font-bold px-2 py-1 rounded bg-slate-100 text-slate-700">
               {booking.id}
@@ -521,9 +574,41 @@ export function MicroVoucherModal({
           </div>
         </div>
 
-        <div className="p-5">
+        <div className="p-5 space-y-4">
+          {mode === "voucher" && services.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 pb-1">
+              <span className="text-xs font-semibold text-slate-500 mr-1">Voucher Scope:</span>
+              <button
+                type="button"
+                onClick={() => setSelectedServiceId(undefined)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  !selectedServiceId
+                    ? "bg-cyan-600 text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Consolidated Combo ({services.length})
+              </button>
+              {services.map((srv) => (
+                <button
+                  key={srv.id}
+                  type="button"
+                  onClick={() => setSelectedServiceId(srv.id)}
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                    selectedServiceId === srv.id
+                      ? "bg-cyan-600 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  <ServiceIcon type={srv.serviceType} size={12} />
+                  <span>{SERVICE_CONFIG[srv.serviceType].shortLabel}: {srv.referenceCode}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {mode === "voucher" ? (
-            <MicroVoucherPreviewCard booking={booking} />
+            <MicroVoucherPreviewCard booking={booking} serviceId={selectedServiceId} />
           ) : (
             <MicroClientMobileCard booking={booking} />
           )}

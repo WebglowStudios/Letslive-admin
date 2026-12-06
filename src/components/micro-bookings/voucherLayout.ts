@@ -1,4 +1,11 @@
-import { MicroBookingRecord, SERVICE_CONFIG, computeMicroFinancials } from "./mockData";
+import {
+  MicroBookingRecord,
+  MicroServiceItem,
+  SERVICE_CONFIG,
+  computeMicroFinancials,
+  getServicesList,
+  getTravellersList,
+} from "./mockData";
 import { formatDate } from "@/lib/utils";
 
 export interface MicroVoucherViewModel {
@@ -29,40 +36,60 @@ const HERO_IMAGES_BY_TYPE: Record<string, string> = {
   cab: "https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=1200&q=80",
 };
 
-export function buildMicroVoucherViewModel(b: MicroBookingRecord): MicroVoucherViewModel {
-  const cfg = SERVICE_CONFIG[b.serviceType];
+function buildSingleServiceModel(
+  b: MicroBookingRecord,
+  srv: MicroServiceItem,
+  isSubVoucher: boolean
+): MicroVoucherViewModel {
+  const cfg = SERVICE_CONFIG[srv.serviceType];
   const fin = computeMicroFinancials(b);
-  const d = b.details || {};
-  const formattedDate = b.serviceDate ? formatDate(b.serviceDate) : "TBD";
-  const priceText = `INR ${Math.round(b.sellingPrice || 0).toLocaleString("en-IN")}`;
+  const travellers = getTravellersList(b);
+  const d = srv.details || {};
+  const formattedDate = srv.serviceDate ? formatDate(srv.serviceDate) : "TBD";
+
+  const amount = isSubVoucher ? srv.sellingPrice : fin.sellingTotal;
+  const priceText = `INR ${Math.round(amount || 0).toLocaleString("en-IN")}`;
   const paidText = `INR ${Math.round(fin.paid).toLocaleString("en-IN")}`;
   const dueText = `INR ${Math.round(fin.pending).toLocaleString("en-IN")}`;
-  const paymentSummary =
-    fin.pending > 0
-      ? `Paid ${paidText} · Balance Due ${dueText}`
-      : `Paid in full (${paidText})`;
+  const paymentSummary = isSubVoucher
+    ? `Part of Booking #${b.id} · Service Ref: ${srv.referenceCode}`
+    : fin.pending > 0
+    ? `Paid ${paidText} · Balance Due ${dueText} · #${b.id}`
+    : `Paid in full (${paidText}) · #${b.id}`;
 
-  const priceSubline = `${b.guestName} · ${b.pax} ${b.pax === 1 ? "Guest" : "Guests"} · ${paymentSummary} · #${b.id}`;
+  const guestNamesShort = travellers
+    .slice(0, 3)
+    .map((t) => t.name)
+    .join(", ") + (travellers.length > 3 ? ` +${travellers.length - 3} more` : "");
+
+  const priceSubline = `${travellers.length} ${travellers.length === 1 ? "Guest" : "Guests"} (${guestNamesShort}) · ${paymentSummary}`;
 
   const rightPills = [
-    { label: cfg.refLabel, value: fin.primaryRef },
+    { label: cfg.refLabel, value: srv.referenceCode || fin.primaryRef },
     { label: "Service Date", value: formattedDate },
   ];
 
+  const travellerBullets = travellers.slice(0, 4).map(
+    (t, i) => `${i + 1}. ${t.name} (${t.type}${t.age ? `, ${t.age}y` : ""})${t.idNumber ? ` · ID: ${t.idNumber}` : ""}`
+  );
+  if (travellers.length > 4) {
+    travellerBullets.push(`+ ${travellers.length - 4} more accompanying guest(s)`);
+  }
+
   const baseRightBullets = [
     `Booking Ref: ${b.id} (${b.status.replace("-", " ").toUpperCase()})`,
-    `Supplier / Partner: ${b.vendorName}`,
-    `24/7 On-Trip Concierge: +91 77700 88466`,
-    `Email Support: info@letslivetours.com`,
-    `Carry valid Govt. Photo ID / Passport`,
+    `Supplier: ${srv.vendorName}`,
+    `24/7 Support: +91 77700 88466`,
+    `Email: info@letslivetours.com`,
+    ...travellerBullets.slice(0, 2),
   ];
 
-  if (b.serviceType === "flight") {
+  if (srv.serviceType === "flight") {
     return {
       heroImage: HERO_IMAGES_BY_TYPE.flight,
-      badgeText: `FLIGHT E-TICKET · ${b.pax} ${b.pax === 1 ? "PASSENGER" : "PASSENGERS"}`,
+      badgeText: `FLIGHT E-TICKET · ${travellers.length} ${travellers.length === 1 ? "PASSENGER" : "PASSENGERS"}`,
       headline: `${d.airline || "Flight"} ${d.flightNumber || ""} · ${d.from || "Origin"} → ${d.to || "Dest"}`.trim(),
-      subtitle: `${d.schedule || formattedDate} · PNR: ${d.pnr || fin.primaryRef}`,
+      subtitle: `${d.schedule || formattedDate} · PNR: ${d.pnr || srv.referenceCode}`,
       priceText,
       priceSubline,
       rightPills,
@@ -80,40 +107,35 @@ export function buildMicroVoucherViewModel(b: MicroBookingRecord): MicroVoucherV
           subtitle: d.schedule || "Confirmed Departure",
         },
         {
-          eyebrow: `ARRIVAL · PNR ${d.pnr || fin.primaryRef}`,
+          eyebrow: `ARRIVAL · PNR ${d.pnr || srv.referenceCode}`,
           title: d.to || "Arrival Airport",
           subtitle: `${d.airline || "Airline"} ${d.flightNumber || ""} · ${d.cabinClass || "Economy"}`,
         },
       ],
-      chipsSectionTitle: "TICKET & BAGGAGE HIGHLIGHTS",
+      chipsSectionTitle: "PASSENGERS & TICKET HIGHLIGHTS",
       chips: [
-        `PNR: ${d.pnr || fin.primaryRef}`,
-        d.baggage || "Check-in Baggage Included",
+        `PNR: ${d.pnr || srv.referenceCode}`,
+        d.baggage || "Check-in Baggage",
         d.seats ? `Seats: ${d.seats}` : "Web Check-in Ready",
-        `${b.pax} Passenger(s)`,
-        "Instant E-Ticket",
-        d.cabinClass || "Economy",
+        ...travellers.map((t) => t.name),
       ],
-      bulletsSectionTitle: "BOARDING & IMPORTANT INFORMATION",
+      bulletsSectionTitle: "PASSENGERS & BOARDING RULES",
       bulletsLeft: [
-        `Lead Passenger: ${b.guestName} (${b.guestPhone})`,
-        "Report at airport 2h (Dom) / 3h (Intl) prior",
-        "Web check-in recommended 24h before departure",
-        b.notes || "Fare rules & changes apply as per airline policy",
-        "Show digital QR voucher & Govt. ID at gate",
-      ],
+        ...travellerBullets,
+        "Report 2h (Dom) / 3h (Intl) before departure",
+      ].slice(0, 5),
       bulletsRight: baseRightBullets,
-      qrSeed: `${b.id}-${fin.primaryRef}`,
-      refCode: fin.primaryRef,
+      qrSeed: `${b.id}-${srv.id}-${srv.referenceCode}`,
+      refCode: srv.referenceCode,
     };
   }
 
-  if (b.serviceType === "hotel") {
+  if (srv.serviceType === "hotel") {
     return {
       heroImage: HERO_IMAGES_BY_TYPE.hotel,
       badgeText: `${(d.nights || "STAY").toUpperCase()} · STANDALONE HOTEL`,
-      headline: d.hotelName || b.title,
-      subtitle: `${d.city || "Hotel Stay"} · ${d.roomCategories || "Confirmed Room"} · Conf: ${d.confirmationNo || fin.primaryRef}`,
+      headline: d.hotelName || srv.title,
+      subtitle: `${d.city || "Hotel Stay"} · ${d.roomCategories || "Confirmed Room"} · Conf: ${d.confirmationNo || srv.referenceCode}`,
       priceText,
       priceSubline,
       rightPills,
@@ -121,14 +143,14 @@ export function buildMicroVoucherViewModel(b: MicroBookingRecord): MicroVoucherV
         { label: "Duration", value: d.nights || "Confirmed Stay" },
         { label: "Meal Plan", value: d.mealPlan || "Room Only" },
         { label: "Rooms", value: d.roomCategories || "Standard Room" },
-        { label: "Confirmation #", value: d.confirmationNo || fin.primaryRef },
+        { label: "Confirmation #", value: d.confirmationNo || srv.referenceCode },
       ],
       primarySectionTitle: "ACCOMMODATION & STAY DATES",
       primaryCards: [
         {
           eyebrow: "CHECK-IN DETAILS",
           title: d.checkIn || formattedDate,
-          subtitle: `${d.hotelName || b.title} · ${d.city || ""}`,
+          subtitle: `${d.hotelName || srv.title} · ${d.city || ""}`,
           stars: 5,
         },
         {
@@ -138,30 +160,26 @@ export function buildMicroVoucherViewModel(b: MicroBookingRecord): MicroVoucherV
           stars: 5,
         },
       ],
-      chipsSectionTitle: "STAY INCLUSIONS & AMENITIES",
+      chipsSectionTitle: "GUESTS & STAY INCLUSIONS",
       chips: [
         d.roomCategories || "Reserved Room",
         d.mealPlan || "Breakfast Plan",
         d.nights || "Confirmed Nights",
-        `Conf: ${d.confirmationNo || fin.primaryRef}`,
-        `${b.pax} Guests`,
-        "Guaranteed Reservation",
+        `Conf: ${d.confirmationNo || srv.referenceCode}`,
+        ...travellers.map((t) => t.name),
       ],
-      bulletsSectionTitle: "CHECK-IN TERMS & SUPPORT",
+      bulletsSectionTitle: "CHECK-IN TERMS & REGISTERED GUESTS",
       bulletsLeft: [
-        `Primary Guest: ${b.guestName} (${b.guestPhone})`,
+        ...travellerBullets,
         "Original Photo ID required for all guests at check-in",
-        "Early check-in / late check-out subject to availability",
-        b.notes || "Hotel incidental deposit payable directly at reception",
-        `Meal Plan: ${d.mealPlan || "As per booking"}`,
-      ],
+      ].slice(0, 5),
       bulletsRight: baseRightBullets,
-      qrSeed: `${b.id}-${fin.primaryRef}`,
-      refCode: fin.primaryRef,
+      qrSeed: `${b.id}-${srv.id}-${srv.referenceCode}`,
+      refCode: srv.referenceCode,
     };
   }
 
-  if (b.serviceType === "activity") {
+  if (srv.serviceType === "activity") {
     const inclusionChips = (d.inclusions || "Priority Entry, Guided Experience")
       .split(/[,·•]/)
       .map((s) => s.trim())
@@ -169,8 +187,8 @@ export function buildMicroVoucherViewModel(b: MicroBookingRecord): MicroVoucherV
 
     return {
       heroImage: HERO_IMAGES_BY_TYPE.activity,
-      badgeText: `SINGLE ACTIVITY · ${b.pax} ${b.pax === 1 ? "PASS" : "PASSES"}`,
-      headline: d.activityName || b.title,
+      badgeText: `SINGLE ACTIVITY · ${travellers.length} ${travellers.length === 1 ? "PASS" : "PASSES"}`,
+      headline: d.activityName || srv.title,
       subtitle: `${d.venue || "Attraction Venue"} · ${d.date || formattedDate} · ${d.timeSlot || "Timed Slot"}`,
       priceText,
       priceSubline,
@@ -178,52 +196,49 @@ export function buildMicroVoucherViewModel(b: MicroBookingRecord): MicroVoucherV
       specs4: [
         { label: "Event Date", value: d.date || formattedDate },
         { label: "Time Slot", value: d.timeSlot || "Confirmed Slot" },
-        { label: "Guests", value: `${b.pax} ${b.pax === 1 ? "Guest" : "Guests"}` },
-        { label: "Ticket / QR Code", value: d.ticketCode || fin.primaryRef },
+        { label: "Guests", value: `${travellers.length} ${travellers.length === 1 ? "Guest" : "Guests"}` },
+        { label: "Ticket / QR Code", value: d.ticketCode || srv.referenceCode },
       ],
       primarySectionTitle: "VENUE & ENTRY TIMINGS",
       primaryCards: [
         {
           eyebrow: "EXPERIENCE & VENUE",
           title: d.venue || "Activity Venue",
-          subtitle: d.activityName || b.title,
+          subtitle: d.activityName || srv.title,
         },
         {
           eyebrow: "TIMED ENTRY & PASS CODE",
           title: d.timeSlot || formattedDate,
-          subtitle: `Ticket Code: ${d.ticketCode || fin.primaryRef} · ${b.pax} Entry Pass(es)`,
+          subtitle: `Ticket Code: ${d.ticketCode || srv.referenceCode} · ${travellers.length} Pass(es)`,
         },
       ],
-      chipsSectionTitle: "EXPERIENCE INCLUSIONS",
-      chips: [...inclusionChips, `QR: ${d.ticketCode || fin.primaryRef}`, `${b.pax} Passes`],
+      chipsSectionTitle: "EXPERIENCE INCLUSIONS & PASS HOLDERS",
+      chips: [...inclusionChips, `QR: ${d.ticketCode || srv.referenceCode}`, ...travellers.map((t) => t.name)],
       bulletsSectionTitle: "REPORTING & PASS TERMS",
       bulletsLeft: [
-        `Ticket Holder: ${b.guestName} (${b.guestPhone})`,
-        "Arrive 20 mins before slot time with QR pass",
-        "Entry ticket is non-transferable & date/slot specific",
-        b.notes || "Present digital barcode/QR at attraction turnstile",
-        "Weather/operational advisories managed by concierge",
-      ],
+        ...travellerBullets,
+        "Arrive 20 mins prior to slot with digital QR pass",
+      ].slice(0, 5),
       bulletsRight: baseRightBullets,
-      qrSeed: `${b.id}-${fin.primaryRef}`,
-      refCode: fin.primaryRef,
+      qrSeed: `${b.id}-${srv.id}-${srv.referenceCode}`,
+      refCode: srv.referenceCode,
     };
   }
 
-  if (b.serviceType === "train") {
+  if (srv.serviceType === "train") {
     return {
       heroImage: HERO_IMAGES_BY_TYPE.train,
       badgeText: `RAIL E-TICKET · ${d.travelClass || "RESERVED"}`,
-      headline: d.trainNameNo || b.title,
-      subtitle: `${d.from || "Origin"} → ${d.to || "Destination"} · IRCTC PNR: ${d.pnr || fin.primaryRef}`,
+      headline: d.trainNameNo || srv.title,
+      subtitle: `${d.from || "Origin"} → ${d.to || "Destination"} · IRCTC PNR: ${d.pnr || srv.referenceCode}`,
       priceText,
       priceSubline,
       rightPills,
       specs4: [
-        { label: "IRCTC PNR", value: d.pnr || fin.primaryRef },
+        { label: "IRCTC PNR", value: d.pnr || srv.referenceCode },
         { label: "Travel Class", value: d.travelClass || "Reserved" },
         { label: "Coach & Berth", value: d.coachBerth || "Confirmed" },
-        { label: "Passengers", value: `${b.pax} Passenger(s)` },
+        { label: "Passengers", value: `${travellers.length} Passenger(s)` },
       ],
       primarySectionTitle: "RAILWAY SECTOR & BERTH DETAILS",
       primaryCards: [
@@ -233,34 +248,29 @@ export function buildMicroVoucherViewModel(b: MicroBookingRecord): MicroVoucherV
           subtitle: d.schedule || "Confirmed Train Timing",
         },
         {
-          eyebrow: `COACH & SEATS · PNR ${d.pnr || fin.primaryRef}`,
+          eyebrow: `COACH & SEATS · PNR ${d.pnr || srv.referenceCode}`,
           title: d.to || "Destination Station",
           subtitle: `${d.coachBerth || "Coach/Berth Confirmed"} · ${d.travelClass || ""}`,
         },
       ],
-      chipsSectionTitle: "TICKET & COACH HIGHLIGHTS",
+      chipsSectionTitle: "PASSENGERS & COACH HIGHLIGHTS",
       chips: [
-        `PNR: ${d.pnr || fin.primaryRef}`,
+        `PNR: ${d.pnr || srv.referenceCode}`,
         d.travelClass || "Reserved Class",
         d.coachBerth || "Confirmed Berths",
-        `${b.pax} Passenger(s)`,
-        "IRCTC Authorized E-Ticket",
+        ...travellers.map((t) => t.name),
       ],
-      bulletsSectionTitle: "BOARDING RULES & SUPPORT",
+      bulletsSectionTitle: "BOARDING RULES & PASSENGERS",
       bulletsLeft: [
-        `Primary Passenger: ${b.guestName} (${b.guestPhone})`,
-        "Carry original Govt. ID proof during train journey",
-        "Reach boarding station at least 30 mins before departure",
-        b.notes || "Standard Indian Railways cancellation rules apply",
-        "Digital E-Ticket + SMS valid for TTE inspection",
-      ],
+        ...travellerBullets,
+        "Carry original Govt. Photo ID for TTE verification",
+      ].slice(0, 5),
       bulletsRight: baseRightBullets,
-      qrSeed: `${b.id}-${fin.primaryRef}`,
-      refCode: fin.primaryRef,
+      qrSeed: `${b.id}-${srv.id}-${srv.referenceCode}`,
+      refCode: srv.referenceCode,
     };
   }
 
-  // Cab & Transfer
   return {
     heroImage: HERO_IMAGES_BY_TYPE.cab,
     badgeText: `PRIVATE TRANSFER · ${d.vehicleType || "DISPATCHED"}`,
@@ -273,7 +283,7 @@ export function buildMicroVoucherViewModel(b: MicroBookingRecord): MicroVoucherV
       { label: "Vehicle Type", value: d.vehicleType || "AC Private Cab" },
       { label: "Driver Name", value: d.driverName || "Assigned" },
       { label: "Driver Contact", value: d.driverPhone || "Shared on Link" },
-      { label: "Vehicle Plate", value: d.vehicleNumber || fin.primaryRef },
+      { label: "Vehicle Plate", value: d.vehicleNumber || srv.referenceCode },
     ],
     primarySectionTitle: "PICKUP, DROP & CHAUFFEUR DETAILS",
     primaryCards: [
@@ -288,25 +298,139 @@ export function buildMicroVoucherViewModel(b: MicroBookingRecord): MicroVoucherV
         subtitle: `${d.vehicleType || "AC Vehicle"} · Driver: ${d.driverName || "Assigned"}`,
       },
     ],
-    chipsSectionTitle: "TRANSFER INCLUSIONS",
+    chipsSectionTitle: "TRANSFER INCLUSIONS & PASSENGERS",
     chips: [
       d.vehicleType || "Private AC Cab",
       `Driver: ${d.driverName || "Confirmed"}`,
       d.vehicleNumber ? `Plate: ${d.vehicleNumber}` : "GPS Tracked",
-      `${b.pax} Passengers`,
       "Fuel, Tolls & Parking Included",
-      "Airport / Hotel Meet & Greet",
+      ...travellers.map((t) => t.name),
     ],
-    bulletsSectionTitle: "CHAUFFEUR DISPATCH & SUPPORT",
+    bulletsSectionTitle: "CHAUFFEUR DISPATCH & GUEST ROSTER",
     bulletsLeft: [
-      `Lead Guest: ${b.guestName} (${b.guestPhone})`,
-      `Driver Contact: ${d.driverName || "Chauffeur"} (${d.driverPhone || "+91 77700 88466"})`,
-      "Chauffeur waits up to 60 mins for flight arrivals",
-      b.notes || "Placard meet-and-greet at designated arrival gate",
-      "Direct point-to-point transfer as per schedule",
-    ],
+      ...travellerBullets,
+      `Driver: ${d.driverName || "Chauffeur"} (${d.driverPhone || "+91 77700 88466"})`,
+    ].slice(0, 5),
     bulletsRight: baseRightBullets,
-    qrSeed: `${b.id}-${fin.primaryRef}`,
-    refCode: fin.primaryRef,
+    qrSeed: `${b.id}-${srv.id}-${srv.referenceCode}`,
+    refCode: srv.referenceCode,
+  };
+}
+
+export function buildMicroVoucherViewModel(
+  b: MicroBookingRecord,
+  serviceId?: string
+): MicroVoucherViewModel {
+  const services = getServicesList(b);
+  const travellers = getTravellersList(b);
+  const fin = computeMicroFinancials(b);
+
+  if (serviceId) {
+    const target = services.find((s) => s.id === serviceId);
+    if (target) {
+      return buildSingleServiceModel(b, target, services.length > 1);
+    }
+  }
+
+  if (services.length <= 1) {
+    return buildSingleServiceModel(b, services[0], false);
+  }
+
+  // COMBO / MIX-AND-MATCH CONSOLIDATED POSTER VOUCHER
+  const primaryHeroType =
+    services.find((s) => s.serviceType === "hotel")?.serviceType ||
+    services.find((s) => s.serviceType === "activity")?.serviceType ||
+    services[0].serviceType;
+
+  const typeLabels = fin.uniqueServiceTypes.map((t) => SERVICE_CONFIG[t].shortLabel.toUpperCase());
+  const formattedStart = b.serviceDate ? formatDate(b.serviceDate) : "TBD";
+  const formattedEnd = b.endDate ? ` – ${formatDate(b.endDate)}` : "";
+  const priceText = `INR ${Math.round(fin.sellingTotal).toLocaleString("en-IN")}`;
+  const paidText = `INR ${Math.round(fin.paid).toLocaleString("en-IN")}`;
+  const dueText = `INR ${Math.round(fin.pending).toLocaleString("en-IN")}`;
+
+  const hotelSrv = services.find((s) => s.serviceType === "hotel");
+  const flightSrv = services.find((s) => s.serviceType === "flight");
+  const actCount = services.filter((s) => s.serviceType === "activity").length;
+  const cabOrTrainCount = services.filter((s) => s.serviceType === "cab" || s.serviceType === "train").length;
+
+  const primaryCards = services.slice(0, 4).map((srv) => {
+    const cfg = SERVICE_CONFIG[srv.serviceType];
+    const d = srv.details || {};
+    let sub = `${formatDate(srv.serviceDate)} · Ref: ${srv.referenceCode}`;
+    if (srv.serviceType === "flight") {
+      sub = `${d.schedule || formatDate(srv.serviceDate)} · PNR: ${srv.referenceCode}`;
+    } else if (srv.serviceType === "hotel") {
+      sub = `${d.roomCategories || "Confirmed Room"} · ${d.mealPlan || ""} · Conf: ${srv.referenceCode}`;
+    } else if (srv.serviceType === "activity") {
+      sub = `${d.date || formatDate(srv.serviceDate)} · ${d.timeSlot || ""} · QR: ${srv.referenceCode}`;
+    }
+    return {
+      eyebrow: `${cfg.shortLabel.toUpperCase()} · ${srv.vendorName.toUpperCase()}`,
+      title: srv.title,
+      subtitle: sub,
+      stars: srv.serviceType === "hotel" ? 5 : undefined,
+    };
+  });
+
+  const chips = [
+    ...services.map((s) => `${SERVICE_CONFIG[s.serviceType].shortLabel}: ${s.referenceCode}`),
+    ...(hotelSrv?.details.mealPlan ? [hotelSrv.details.mealPlan] : []),
+    ...(flightSrv?.details.baggage ? [flightSrv.details.baggage] : []),
+  ];
+
+  const travellerLines = travellers.slice(0, 4).map(
+    (t, i) =>
+      `${i + 1}. ${t.name} (${t.type}${t.age ? `, ${t.age}y` : ""})${t.idNumber ? ` · ID: ${t.idNumber}` : ""}`
+  );
+  if (travellers.length > 4) {
+    travellerLines.push(`+ ${travellers.length - 4} more traveller(s)`);
+  }
+
+  return {
+    heroImage: HERO_IMAGES_BY_TYPE[primaryHeroType],
+    badgeText: `MIX & MATCH COMBO · ${typeLabels.join(" + ")}`,
+    headline: b.title,
+    subtitle: `${travellers.length} Guests · ${services.length} Confirmed Services · ${formattedStart}${formattedEnd}`,
+    priceText,
+    priceSubline: `${b.guestName} · ${fin.pending > 0 ? `Paid ${paidText} · Due ${dueText}` : `Paid in full (${paidText})`} · #${b.id}`,
+    rightPills: [
+      { label: "Master Ref", value: b.id },
+      { label: "Travel Dates", value: `${formattedStart}${formattedEnd}` },
+    ],
+    specs4: [
+      { label: "Total Services", value: `${services.length} Booked Items` },
+      { label: "Travellers", value: `${travellers.length} Guests` },
+      {
+        label: "Stay / Flights",
+        value: hotelSrv
+          ? hotelSrv.details.nights || "Hotel Included"
+          : flightSrv
+          ? flightSrv.details.pnr
+          : "Standalone",
+      },
+      {
+        label: "Activities / Transit",
+        value: `${actCount} Activity${actCount === 1 ? "" : "ies"}${cabOrTrainCount ? ` · ${cabOrTrainCount} Transit` : ""}`,
+      },
+    ],
+    primarySectionTitle: "INCLUDED SERVICES & CONFIRMATION CODES",
+    primaryCards,
+    chipsSectionTitle: "TICKET REFS, MEALS & BAGGAGE",
+    chips,
+    bulletsSectionTitle: "TRAVELLER ROSTER & 24/7 CONCIERGE",
+    bulletsLeft: [
+      ...travellerLines,
+      b.notes || "Carry valid Photo ID / Passport for all travellers",
+    ].slice(0, 5),
+    bulletsRight: [
+      `Lead Contact: ${b.guestName} (${b.guestPhone})`,
+      `Vendors Coordinated: ${fin.uniqueVendors.join(", ")}`,
+      "Separate single-service vouchers also downloadable",
+      "24/7 On-Trip Support: +91 77700 88466",
+      "Support Email: info@letslivetours.com",
+    ],
+    qrSeed: `${b.id}-COMBO-${services.length}`,
+    refCode: b.id,
   };
 }
