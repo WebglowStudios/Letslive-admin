@@ -10,6 +10,7 @@ import {
   Smartphone,
   CreditCard,
   CheckCircle2,
+  Download,
   Printer,
   Copy,
   Check,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { MicroTestingBanner } from "@/components/micro-bookings/MicroTestingBanner";
+import { generateMicroVoucherPdf } from "@/lib/generateMicroVoucherPdf";
 import {
   MicroClientMobileCard,
   MicroVoucherPreviewCard,
@@ -40,6 +42,7 @@ export default function MicroOpDetailPage() {
   const [allBookings, setAllBookings] = useState<MicroBookingRecord[]>([]);
   const [tab, setTab] = useState<TabId>("overview");
   const [copiedLink, setCopiedLink] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   useEffect(() => {
     setAllBookings(loadPreviewMicroBookings());
@@ -429,17 +432,34 @@ export default function MicroOpDetailPage() {
 
       {tab === "voucher" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500">
-              Dedicated branded 1-page PDF voucher preview for {cfg.label}
+              Single-booking poster voucher layout for {cfg.label}
             </p>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold hover:bg-cyan-700 cursor-pointer"
-            >
-              <Printer size={14} /> Print / Save Sample PDF
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={downloadingPdf}
+                onClick={async () => {
+                  setDownloadingPdf(true);
+                  try {
+                    await generateMicroVoucherPdf(booking);
+                  } finally {
+                    setDownloadingPdf(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold hover:bg-cyan-700 disabled:opacity-60 cursor-pointer"
+              >
+                <Download size={14} /> {downloadingPdf ? "Generating PDF..." : "Download Voucher PDF"}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+              >
+                <Printer size={14} /> Print
+              </button>
+            </div>
           </div>
           <MicroVoucherPreviewCard booking={booking} />
         </div>
