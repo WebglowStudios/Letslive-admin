@@ -352,6 +352,8 @@ export default function VendorsPage() {
     switch (type) {
       case "flight":
         return "bg-blue-50 text-blue-700 border-blue-200";
+      case "train":
+        return "bg-orange-50 text-orange-700 border-orange-200";
       case "hotel":
         return "bg-amber-50 text-amber-700 border-amber-200";
       case "vehicle":
@@ -513,7 +515,7 @@ export default function VendorsPage() {
         <div className="flex flex-wrap items-center gap-2">
           {/* Category Filter */}
           <div className="flex items-center bg-slate-100 p-1 rounded-lg text-xs font-medium text-slate-600">
-            {["all", "hotel", "flight", "vehicle", "activity", "mixed"].map((t) => (
+            {["all", "hotel", "flight", "train", "vehicle", "activity", "mixed"].map((t) => (
               <button
                 key={t}
                 onClick={() => setTypeFilter(t)}
@@ -588,6 +590,7 @@ export default function VendorsPage() {
                           className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
                         >
                           <option value="flight">Flight</option>
+                          <option value="train">Train</option>
                           <option value="hotel">Hotel</option>
                           <option value="vehicle">Vehicle</option>
                           <option value="activity">Activity</option>

@@ -2968,7 +2968,7 @@ export default function OperationDetailPage() {
                               });
                             }}
                             vendors={vendorList}
-                            filterType="flight"
+                            filterType={t.type === "train" ? "train" : "flight"}
                             placeholder="e.g. IRCTC, MakeMyTrip, TBO, Ravi Travels..."
                           />
                         </div>
@@ -3280,7 +3280,7 @@ export default function OperationDetailPage() {
                                       });
                                     }}
                                     vendors={vendorList}
-                                    filterType="flight"
+                                    filterType={t.type === "train" ? "train" : "flight"}
                                     placeholder="e.g. Ravi Travels, IndiGo..."
                                   />
                                 </div>
