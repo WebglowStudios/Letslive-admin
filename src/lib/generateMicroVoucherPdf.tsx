@@ -9,7 +9,6 @@ import {
   pdf,
   Svg,
   Path,
-  Rect,
   Link,
 } from "@react-pdf/renderer";
 import {
@@ -83,41 +82,6 @@ const formatDateSafe = (d?: string) => {
   } catch {
     return d;
   }
-};
-
-const PdfQrMatrix = ({ seed, size = 50 }: { seed: string; size?: number }) => {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
-  }
-  const cells = 9;
-  const cellSize = size / cells;
-  const rects: { x: number; y: number; w: number; fill: string }[] = [];
-
-  for (let r = 0; r < cells; r++) {
-    for (let c = 0; c < cells; c++) {
-      const isFinder = (r < 3 && c < 3) || (r < 3 && c >= cells - 3) || (r >= cells - 3 && c < 3);
-      const bit = ((hash >> ((r * 3 + c) % 28)) ^ (r * 7 + c * 13)) & 1;
-      if (isFinder || bit) {
-        rects.push({
-          x: c * cellSize,
-          y: r * cellSize,
-          w: cellSize - 0.5,
-          fill: isFinder ? C.gn : C.ink,
-        });
-      }
-    }
-  }
-
-  return (
-    <View style={{ backgroundColor: C.white, padding: 4, borderRadius: 6, borderWidth: 1, borderColor: C.line }}>
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        {rects.map((r, idx) => (
-          <Rect key={idx} x={r.x} y={r.y} width={r.w} height={r.w} fill={r.fill} />
-        ))}
-      </Svg>
-    </View>
-  );
 };
 
 const getLogoImg = (file = "logo.png") => {
@@ -302,8 +266,23 @@ const MicroServiceVoucherDocument = ({
             </Text>
           </View>
           <View style={{ alignItems: "flex-end", gap: 4 }}>
-            <PdfQrMatrix seed={`${booking.id}-${fin.primaryRef}`} size={46} />
-            <Text style={{ fontSize: 6.5, color: C.iv2, fontFamily: "Helvetica-Bold" }}>
+            <View
+              style={{
+                backgroundColor: "rgba(255,255,255,0.12)",
+                borderWidth: 1,
+                borderColor: "rgba(255,255,255,0.25)",
+                borderRadius: 6,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                alignItems: "flex-end",
+              }}
+            >
+              <Text style={{ fontSize: 6.5, color: C.iv2, letterSpacing: 1 }}>BOOKING REF</Text>
+              <Text style={{ fontSize: 10, color: C.white, fontFamily: "Helvetica-Bold", marginTop: 1 }}>
+                {booking.id}
+              </Text>
+            </View>
+            <Text style={{ fontSize: 6.5, color: C.cu, fontFamily: "Helvetica-Bold", letterSpacing: 0.6 }}>
               PREVIEW · DO NOT ISSUE LIVE
             </Text>
           </View>

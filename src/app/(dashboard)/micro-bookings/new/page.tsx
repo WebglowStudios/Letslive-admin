@@ -47,7 +47,7 @@ const DYNAMIC_FIELDS: Record<
     { key: "date", label: "Activity Date", placeholder: "e.g. 28 Dec 2026", required: true },
     { key: "timeSlot", label: "Time Slot", placeholder: "e.g. 05:30 PM – 07:00 PM", required: true },
     { key: "inclusions", label: "Inclusions", placeholder: "e.g. Fast-track entry, Level 124 & 125, Wi-Fi" },
-    { key: "ticketCode", label: "QR / E-Ticket Code", placeholder: "e.g. EMAAR-992841-DXB", required: true },
+    { key: "ticketCode", label: "E-Ticket / Pass Code", placeholder: "e.g. EMAAR-992841-DXB", required: true },
   ],
   train: [
     { key: "trainNameNo", label: "Train Name & Number", placeholder: "e.g. 20643 Vande Bharat Exp", required: true },

@@ -8,7 +8,7 @@ import {
   User,
   Users,
   FileText,
-  Smartphone,
+  Globe,
   CreditCard,
   CheckCircle2,
   Download,
@@ -22,7 +22,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { MicroTestingBanner } from "@/components/micro-bookings/MicroTestingBanner";
 import { generateMicroVoucherPdf } from "@/lib/generateMicroVoucherPdf";
 import {
-  MicroClientMobileCard,
+  MicroClientWebViewCard,
   MicroVoucherPreviewCard,
   ServiceIcon,
 } from "@/components/micro-bookings/MicroVoucherModal";
@@ -234,7 +234,7 @@ export default function MicroOpDetailPage() {
             }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold hover:bg-cyan-700 cursor-pointer"
           >
-            <FileText size={14} /> Poster Voucher PDF
+            <FileText size={14} /> Branded Voucher PDF
           </button>
 
           <button
@@ -242,7 +242,7 @@ export default function MicroOpDetailPage() {
             onClick={() => setTab("client")}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 cursor-pointer"
           >
-            <Smartphone size={14} className="text-emerald-600" /> Client Link
+            <Globe size={14} className="text-emerald-600" /> Client Web View
           </button>
         </div>
       </div>
@@ -322,7 +322,7 @@ export default function MicroOpDetailPage() {
           { id: "payments", label: `Customer Payments (${booking.customerPayments.length})` },
           { id: "vendor", label: `Vendor P&L (${fin.uniqueVendors.length})` },
           { id: "voucher", label: "Branded PDF Voucher" },
-          { id: "client", label: "Client Mobile Link" },
+          { id: "client", label: "Client Web View" },
         ].map((item) => (
           <button
             key={item.id}
@@ -725,7 +725,7 @@ export default function MicroOpDetailPage() {
 
       {tab === "client" && (
         <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <MicroClientMobileCard booking={booking} />
+          <MicroClientWebViewCard booking={booking} />
         </div>
       )}
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   Plane,
   Building2,
@@ -14,11 +15,14 @@ import {
   ArrowRight,
   X,
   Printer,
-  Smartphone,
+  Globe,
+  ExternalLink,
+  Calendar,
+  MapPin,
+  ShieldCheck,
   FileText,
   Copy,
   Check,
-  QrCode,
   Download,
 } from "lucide-react";
 import {
@@ -45,52 +49,6 @@ export function ServiceIcon({ type, size = 16 }: { type: MicroServiceType; size?
     case "cab":
       return <Car size={size} />;
   }
-}
-
-export function QrSvgBlock({ seed, size = 76 }: { seed: string; size?: number }) {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
-  }
-  const cells = 9;
-  const cellSize = size / cells;
-  const rects: { x: number; y: number; w: number; fill: string }[] = [];
-
-  for (let r = 0; r < cells; r++) {
-    for (let c = 0; c < cells; c++) {
-      const isFinder = (r < 3 && c < 3) || (r < 3 && c >= cells - 3) || (r >= cells - 3 && c < 3);
-      const bit = ((hash >> ((r * 3 + c) % 28)) ^ (r * 7 + c * 13)) & 1;
-      if (isFinder || bit) {
-        rects.push({
-          x: c * cellSize,
-          y: r * cellSize,
-          w: cellSize - 0.6,
-          fill: isFinder ? "#004d5e" : "#0f172a",
-        });
-      }
-    }
-  }
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
-      className="bg-white p-1.5 rounded-lg border border-slate-200 shrink-0"
-    >
-      {rects.map((rect, idx) => (
-        <rect
-          key={idx}
-          x={rect.x}
-          y={rect.y}
-          width={rect.w}
-          height={rect.w}
-          rx={1}
-          fill={rect.fill}
-        />
-      ))}
-    </svg>
-  );
 }
 
 function TransportModeBadgeIcon({ mode, vehicle }: { mode?: string; vehicle?: string }) {
@@ -149,9 +107,6 @@ export function MicroVoucherPreviewCard({
     .join(", ");
 
   const displayAmount = isSingleSubVoucher ? resolved[0].sellingPrice : fin.sellingTotal;
-  const qrSeed = isSingleSubVoucher
-    ? `${booking.id}-${resolved[0].referenceCode}`
-    : `${booking.id}-${fin.primaryRef}`;
 
   return (
     <div
@@ -180,8 +135,19 @@ export function MicroVoucherPreviewCard({
         </div>
 
         <div className="flex flex-col items-end gap-1.5 shrink-0">
-          <QrSvgBlock seed={qrSeed} size={52} />
-          <span className="text-[9px] font-bold tracking-wider uppercase" style={{ color: "#e0f5f7" }}>
+          <div
+            className="px-3 py-1.5 rounded-lg text-right"
+            style={{
+              backgroundColor: "rgba(255,255,255,0.12)",
+              border: "1px solid rgba(255,255,255,0.25)",
+            }}
+          >
+            <p className="text-[9px] uppercase tracking-widest" style={{ color: "#e0f5f7" }}>
+              Booking Ref
+            </p>
+            <p className="text-sm font-mono font-bold text-white">{booking.id}</p>
+          </div>
+          <span className="text-[9px] font-bold tracking-wider uppercase" style={{ color: "#F5A623" }}>
             PREVIEW · DO NOT ISSUE LIVE
           </span>
         </div>
@@ -742,172 +708,492 @@ export function MicroVoucherPreviewCard({
   );
 }
 
-export function MicroClientMobileCard({ booking }: { booking: MicroBookingRecord }) {
+export function MicroClientWebViewCard({
+  booking,
+  fullPage = false,
+}: {
+  booking: MicroBookingRecord;
+  fullPage?: boolean;
+}) {
   const cfg = SERVICE_CONFIG[booking.serviceType];
   const fin = computeMicroFinancials(booking);
   const services = getServicesList(booking);
   const travellers = getTravellersList(booking);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"url" | "wa" | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const shortUrl = `https://letslivetours.com/${booking.shortCode}`;
   const summaryLabel = fin.isCombo ? `Combo (${services.length} services)` : cfg.shortLabel;
   const waText = `Hi ${booking.guestName}, your ${summaryLabel} booking (${booking.id}) for ${travellers.length} guest(s) is confirmed! View details & download your e-vouchers: ${shortUrl}`;
 
-  function handleCopy(text: string) {
+  function handleCopy(text: string, type: "url" | "wa") {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(text).catch(() => {});
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    setCopied(type);
+    setTimeout(() => setCopied(null), 1800);
   }
 
+  async function triggerPdf(serviceId?: string) {
+    const key = serviceId || "all";
+    setDownloadingId(key);
+    try {
+      await generateMicroVoucherPdf(booking, serviceId);
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  const adults = travellers.filter((t) => t.type === "adult").length;
+  const children = travellers.filter((t) => t.type === "child").length;
+  const infants = travellers.filter((t) => t.type === "infant").length;
+  const paxSummary =
+    [
+      adults > 0 ? `${adults} Adult${adults > 1 ? "s" : ""}` : "",
+      children > 0 ? `${children} Child${children > 1 ? "ren" : ""}` : "",
+      infants > 0 ? `${infants} Infant${infants > 1 ? "s" : ""}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ") || `${travellers.length} Guest(s)`;
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <div className="lg:col-span-6 space-y-3">
-        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Short Mobile Client Link (Preview)
-          </p>
-          <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2">
-            <span className="text-xs sm:text-sm font-mono font-semibold text-cyan-700 truncate">
+    <div className="space-y-4">
+      {/* Admin Share Bar (shown when embedded inside Admin Modal or Ops Tab) */}
+      {!fullPage && (
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Client Link:
+            </span>
+            <span className="text-xs sm:text-sm font-mono font-semibold text-cyan-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1 truncate">
               {shortUrl}
             </span>
             <button
               type="button"
-              onClick={() => handleCopy(shortUrl)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-cyan-50 text-cyan-700 text-xs font-semibold hover:bg-cyan-100 cursor-pointer shrink-0"
+              onClick={() => handleCopy(shortUrl, "url")}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-cyan-700 text-xs font-semibold hover:bg-cyan-50 cursor-pointer shrink-0"
             >
-              {copied ? <Check size={13} /> : <Copy size={13} />}
-              {copied ? "Copied" : "Copy"}
+              {copied === "url" ? <Check size={13} /> : <Copy size={13} />}
+              {copied === "url" ? "Copied Link" : "Copy Link"}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCopy(waText, "wa")}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer shrink-0"
+            >
+              {copied === "wa" ? <Check size={13} /> : <Copy size={13} />}
+              {copied === "wa" ? "Copied WhatsApp" : "Copy WhatsApp Msg"}
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => handleCopy(waText)}
-            className="w-full py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors cursor-pointer"
+
+          <Link
+            href={`/micro-booking-preview/${booking.id}`}
+            target="_blank"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 shrink-0"
           >
-            Copy Ready-to-Send WhatsApp Message
-          </button>
+            <ExternalLink size={13} /> Open Fullscreen Page
+          </Link>
         </div>
+      )}
 
-        <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2 text-xs text-slate-600">
-          <p className="font-bold text-slate-800">What guests see on mobile ({travellers.length} Guests · {services.length} Service{services.length > 1 ? "s" : ""}):</p>
-          <ul className="list-disc pl-4 space-y-1">
-            <li>Full traveller roster ({travellers.map((t) => t.name).join(", ")})</li>
-            <li>Every bundled flight, hotel, activity, train &amp; cab confirmation code</li>
-            <li>Scannable QR verification pass + consolidated &amp; individual PDF vouchers</li>
-            <li>Remaining balance pay button via Razorpay link (if partial)</li>
-          </ul>
-        </div>
-      </div>
-
-      {/* Mobile Frame */}
-      <div className="lg:col-span-6 flex justify-center">
-        <div className="w-full max-w-[340px] rounded-[28px] border-4 border-slate-800 overflow-hidden shadow-lg bg-[#f0fafa]">
-          <div className="px-4 py-3 text-white flex items-center justify-between" style={{ background: "#004d5e" }}>
-            <div>
-              <p className="text-[10px] font-bold tracking-wider uppercase" style={{ color: "#F5A623" }}>
-                LetsLive Tours
-              </p>
-              <p className="text-xs text-cyan-100">
-                {fin.isCombo ? `Multi-Service Pass (${services.length})` : "Mobile Travel Pass"}
-              </p>
-            </div>
-            <span className="text-[11px] font-mono bg-white/15 px-2 py-0.5 rounded">{booking.id}</span>
-          </div>
-
-          <div className="p-3.5 space-y-3">
-            <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 text-emerald-700">
-                  {booking.status.replace("-", " ")}
-                </span>
-                <span className="text-xs font-mono font-bold text-cyan-800">{fin.primaryRef}</span>
+      {/* Device-Agnostic Client Frontend Web View (matches letslivetours.com/itinerary/[id]) */}
+      <div
+        className={
+          fullPage
+            ? "bg-white min-h-screen"
+            : "rounded-2xl border border-slate-200 overflow-hidden bg-white shadow-sm"
+        }
+      >
+        {/* Client Navbar Strip */}
+        <div className="border-b border-slate-200 bg-white/95 backdrop-blur sticky top-0 z-10">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <img src="/logo.png" alt="LetsLive Tours" className="h-10 w-auto object-contain" />
+              <div className="hidden sm:block border-l border-slate-200 pl-3">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                  Client Booking Portal
+                </p>
+                <p className="text-xs font-semibold text-slate-700">www.letslivetours.com</p>
               </div>
-              <p className="text-sm font-bold text-slate-900 leading-snug">{booking.title}</p>
-              <p className="text-xs text-slate-500">
-                {travellers.length} Guests · {booking.serviceDate}
-              </p>
-              <div className="flex flex-wrap gap-1 pt-1">
-                {travellers.map((t) => (
-                  <span key={t.id} className="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-medium text-slate-700">
-                    {t.name}
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                {booking.status.replace("-", " ").toUpperCase()}
+              </span>
+              <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                #{booking.id}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Main Responsive Container */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+          {/* Private Dossier Overview Header (mirrors letslivetours.com/itinerary/[id]) */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span
+                  className="text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full border"
+                  style={{
+                    color: "#8a5a2b",
+                    backgroundColor: "rgba(245, 166, 35, 0.1)",
+                    borderColor: "rgba(245, 166, 35, 0.28)",
+                  }}
+                >
+                  CONFIRMED BOOKING DOSSIER
+                </span>
+                <span className="text-xs sm:text-sm text-slate-600">
+                  Booked for <strong className="text-slate-900">{booking.guestName}</strong>
+                </span>
+              </div>
+              <span className="text-xs font-semibold text-slate-500">
+                {booking.guestPhone} · {booking.guestEmail}
+              </span>
+            </div>
+
+            <div>
+              <h2 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 leading-tight">
+                {booking.title}
+              </h2>
+              <div className="flex flex-wrap gap-1.5 mt-2.5">
+                {services.map((srv) => (
+                  <span
+                    key={srv.id}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-cyan-50 text-cyan-800 border border-cyan-100"
+                  >
+                    <ServiceIcon type={srv.serviceType} size={12} />
+                    {SERVICE_CONFIG[srv.serviceType].shortLabel}
                   </span>
                 ))}
               </div>
             </div>
 
-            {/* Included Services List on Guest Phone */}
-            <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Included Services ({services.length})
-              </p>
-              <div className="space-y-1.5">
+            {/* 4-Column Responsive Key Facts Ribbon */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+              <div className="p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                  <Calendar size={12} className="text-amber-600" /> Travel Dates
+                </p>
+                <p className="text-xs sm:text-sm font-bold text-slate-900 mt-1">
+                  {formatDate(booking.serviceDate)}
+                  {booking.endDate ? ` – ${formatDate(booking.endDate)}` : ""}
+                </p>
+              </div>
+              <div className="p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                  <Users size={12} className="text-cyan-600" /> Party &amp; Guests
+                </p>
+                <p className="text-xs sm:text-sm font-bold text-slate-900 mt-1">{paxSummary}</p>
+              </div>
+              <div className="p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Included Services
+                </p>
+                <p className="text-xs sm:text-sm font-bold text-slate-900 mt-1">
+                  {fin.isCombo ? `${services.length} Combined Services` : cfg.label}
+                </p>
+              </div>
+              <div className="p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Primary Reference
+                </p>
+                <p className="text-xs sm:text-sm font-mono font-bold text-cyan-800 mt-1">
+                  {fin.primaryRef}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Responsive 2-Column Content Grid (mirrors letslivetours.com 1fr + 340px layout) */}
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 items-start">
+            {/* Left Main Content */}
+            <div className="space-y-5">
+              {/* Travellers Card */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Users size={16} className="text-cyan-700" />
+                  Confirmed Guests ({travellers.length})
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {travellers.map((t, i) => (
+                    <div
+                      key={t.id || i}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-100"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {i + 1}. {t.name}
+                        </p>
+                        <p className="text-[11px] text-slate-500 capitalize">
+                          {t.type}
+                          {t.age ? ` · ${t.age} yrs` : ""}
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-mono text-slate-600 shrink-0">
+                        {t.idNumber || "Carry Govt. ID"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Service-by-Service Schedule & Confirmation Cards */}
+              <div className="space-y-3.5">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Your Confirmed Services &amp; Vouchers ({services.length})
+                </h3>
+
                 {services.map((srv) => {
                   const sCfg = SERVICE_CONFIG[srv.serviceType];
+                  const d = srv.details || {};
                   return (
-                    <div key={srv.id} className="p-2 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-bold text-slate-800 truncate">{srv.title}</p>
-                        <p className="text-[10px] text-slate-500">{sCfg.shortLabel} · Ref: {srv.referenceCode}</p>
+                    <div
+                      key={srv.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 shadow-2xs"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-700 flex items-center justify-center shrink-0">
+                            {srv.serviceType === "cab" ? (
+                              <TransportModeBadgeIcon mode={d.transportMode} vehicle={d.vehicleType} />
+                            ) : (
+                              <ServiceIcon type={srv.serviceType} size={18} />
+                            )}
+                          </div>
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                                {srv.serviceType === "cab" && d.transportMode
+                                  ? `${d.transportMode}${d.sharingType ? ` · ${d.sharingType}` : ""}`
+                                  : sCfg.shortLabel}
+                              </span>
+                              <span className="text-xs font-mono font-bold text-cyan-700">
+                                Ref: {srv.referenceCode}
+                              </span>
+                            </div>
+                            <h4 className="text-base font-bold text-slate-900 mt-1">{srv.title}</h4>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              Scheduled: {formatDate(srv.serviceDate)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={downloadingId === srv.id}
+                          onClick={() => triggerPdf(srv.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-cyan-50 hover:text-cyan-800 hover:border-cyan-200 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Download size={13} />
+                          {downloadingId === srv.id ? "Preparing..." : "Download E-Voucher"}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => generateMicroVoucherPdf(booking, srv.id)}
-                        className="px-2 py-1 rounded bg-cyan-50 text-cyan-700 text-[10px] font-bold shrink-0 cursor-pointer hover:bg-cyan-100"
-                      >
-                        PDF
-                      </button>
+
+                      {/* Service-Specific Details Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100 text-xs">
+                        {srv.serviceType === "flight" && (
+                          <>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Sector</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">
+                                {d.from || "—"} → {d.to || "—"}
+                              </p>
+                            </div>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Timing</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">{d.schedule || "—"}</p>
+                            </div>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Baggage &amp; Seats</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">
+                                {[d.baggage, d.seats ? `Seats: ${d.seats}` : ""].filter(Boolean).join(" · ") || "As per ticket"}
+                              </p>
+                            </div>
+                          </>
+                        )}
+
+                        {srv.serviceType === "train" && (
+                          <>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Route</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">
+                                {d.from || "—"} → {d.to || "—"}
+                              </p>
+                            </div>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Schedule</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">{d.schedule || "—"}</p>
+                            </div>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Coach / Berth</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">
+                                {[d.travelClass, d.coachBerth].filter(Boolean).join(" · ") || "—"}
+                              </p>
+                            </div>
+                          </>
+                        )}
+
+                        {srv.serviceType === "hotel" && (
+                          <>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Check-In / Out</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">
+                                {d.checkIn || formatDate(srv.serviceDate)} → {d.checkOut || "—"}
+                              </p>
+                            </div>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Room Category</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">{d.roomCategories || "—"}</p>
+                            </div>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Meal Plan</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">{d.mealPlan || "—"}</p>
+                            </div>
+                          </>
+                        )}
+
+                        {srv.serviceType === "cab" && (
+                          <>
+                            <div className="bg-slate-50 rounded-lg p-2.5 sm:col-span-2">
+                              <span className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                                <MapPin size={10} /> Pickup / Boarding → Drop / Arrival
+                              </span>
+                              <p className="font-semibold text-slate-800 mt-0.5">
+                                {d.pickup || "—"} → {d.drop || "—"}
+                              </p>
+                            </div>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">
+                                Vehicle / Vessel &amp; Seat
+                              </span>
+                              <p className="font-semibold text-slate-800 mt-0.5">
+                                {[d.vehicleType, d.seatOrTicket].filter(Boolean).join(" · ") || "—"}
+                              </p>
+                            </div>
+                            {(d.driverName || d.driverPhone || d.vehicleNumber) && (
+                              <div className="bg-slate-50 rounded-lg p-2.5 sm:col-span-3">
+                                <span className="text-[10px] font-bold uppercase text-slate-400">
+                                  Operator / Driver Contact
+                                </span>
+                                <p className="font-semibold text-slate-800 mt-0.5">
+                                  {[d.driverName, d.driverPhone, d.vehicleNumber].filter(Boolean).join(" · ")}
+                                </p>
+                              </div>
+                            )}
+                          </>
+                        )}
+
+                        {srv.serviceType === "activity" && (
+                          <>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Date &amp; Slot</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">
+                                {d.date || formatDate(srv.serviceDate)} · {d.timeSlot || "Timed Entry"}
+                              </p>
+                            </div>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Venue</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">{d.venue || "—"}</p>
+                            </div>
+                            <div className="bg-slate-50 rounded-lg p-2.5">
+                              <span className="text-[10px] font-bold uppercase text-slate-400">Inclusions</span>
+                              <p className="font-semibold text-slate-800 mt-0.5">{d.inclusions || "Standard Entry"}</p>
+                            </div>
+                          </>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
+
+              {booking.notes && (
+                <div className="rounded-2xl border border-slate-200 bg-[#f0fafa] p-4 text-xs text-slate-700">
+                  <strong className="text-slate-900">Important Travel Note: </strong>
+                  {booking.notes}
+                </div>
+              )}
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-3">
-              <div className="text-xs">
-                <p className="font-bold text-slate-800 flex items-center gap-1">
-                  <QrCode size={13} className="text-cyan-700" /> Quick Verification
+            {/* Right Sticky Payment & Voucher Download Card (matches package checkout sidebar) */}
+            <div className="lg:sticky lg:top-20 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Booking Payment Summary
                 </p>
-                <p className="text-slate-500 mt-0.5">Present at check-in / counter</p>
-              </div>
-              <QrSvgBlock seed={booking.id + fin.primaryRef} size={58} />
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-1 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Total Quote</span>
-                <span className="font-bold text-slate-800">{formatCurrency(fin.sellingTotal)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Paid</span>
-                <span className="font-bold text-emerald-700">{formatCurrency(fin.paid)}</span>
-              </div>
-              {fin.pending > 0 && (
-                <div className="flex justify-between pt-1 border-t border-slate-100">
-                  <span className="font-bold text-slate-800">Balance Due</span>
-                  <span className="font-bold text-amber-600">{formatCurrency(fin.pending)}</span>
+                <div className="flex items-baseline justify-between mt-1">
+                  <span className="text-2xl font-extrabold text-slate-900">
+                    {formatCurrency(fin.sellingTotal)}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                      fin.paymentState === "paid"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {fin.paymentState === "paid" ? "Fully Paid" : fin.paymentState}
+                  </span>
                 </div>
-              )}
-            </div>
+              </div>
 
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => generateMicroVoucherPdf(booking)}
-                className="w-full py-2 rounded-xl text-center text-xs font-bold text-white cursor-pointer"
-                style={{ background: "#004d5e" }}
-              >
-                Download Consolidated Voucher PDF
-              </button>
-              {fin.pending > 0 && (
-                <div
-                  className="w-full py-2 rounded-xl text-center text-xs font-bold text-slate-900"
-                  style={{ background: "#F5A623" }}
+              <div className="space-y-2 py-3 border-y border-slate-100 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Paid Received</span>
+                  <span className="font-bold text-emerald-700">{formatCurrency(fin.paid)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Pending Balance</span>
+                  <span className={`font-bold ${fin.pending > 0 ? "text-amber-600" : "text-slate-800"}`}>
+                    {fin.pending > 0 ? formatCurrency(fin.pending) : "Nil"}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Total Travellers</span>
+                  <span className="font-semibold text-slate-800">{travellers.length} Guest(s)</span>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  disabled={downloadingId === "all"}
+                  onClick={() => triggerPdf()}
+                  className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-60"
+                  style={{ backgroundColor: "#004d5e" }}
                 >
-                  Pay Remaining {formatCurrency(fin.pending)}
+                  <Download size={14} />
+                  {downloadingId === "all"
+                    ? "Generating Consolidated PDF..."
+                    : fin.isCombo
+                    ? "Download Consolidated Voucher PDF"
+                    : "Download Official Voucher PDF"}
+                </button>
+
+                {fin.pending > 0 && (
+                  <button
+                    type="button"
+                    className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-slate-950 flex items-center justify-center gap-2 cursor-pointer"
+                    style={{ backgroundColor: "#F5A623" }}
+                  >
+                    Pay Remaining {formatCurrency(fin.pending)} (Preview)
+                  </button>
+                )}
+              </div>
+
+              <div className="pt-2 space-y-2 text-[11px] text-slate-600">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
+                  <span>Carry original Photo ID / Passport at boarding &amp; hotel check-in.</span>
                 </div>
-              )}
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 size={14} className="text-cyan-700 shrink-0" />
+                  <span>24/7 Support: +91 77700 88466 · info@letslivetours.com</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -943,7 +1229,7 @@ export function MicroVoucherModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[90vh] overflow-y-auto">
         <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 sticky top-0 bg-white z-20">
           <div className="flex items-center gap-2">
             <span className="font-mono text-xs font-bold px-2 py-1 rounded bg-slate-100 text-slate-700">
@@ -966,7 +1252,7 @@ export function MicroVoucherModal({
                   mode === "client" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
                 }`}
               >
-                <Smartphone size={13} /> Client Mobile Link
+                <Globe size={13} /> Client Web View
               </button>
             </div>
           </div>
@@ -1037,7 +1323,7 @@ export function MicroVoucherModal({
           {mode === "voucher" ? (
             <MicroVoucherPreviewCard booking={booking} serviceId={selectedServiceId} />
           ) : (
-            <MicroClientMobileCard booking={booking} />
+            <MicroClientWebViewCard booking={booking} />
           )}
         </div>
       </div>

@@ -84,8 +84,8 @@ export const SERVICE_CONFIG: Record<
     shortLabel: "Activity",
     badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
     iconBgClass: "bg-amber-100 text-amber-700",
-    description: "Date, time slot, inclusions & QR/ticket code",
-    refLabel: "Ticket / QR Code",
+    description: "Date, time slot, inclusions & e-ticket code",
+    refLabel: "Ticket / Pass Ref",
   },
   hotel: {
     label: "Standalone Hotel",
@@ -506,7 +506,7 @@ export const INITIAL_MICRO_BOOKINGS: MicroBookingRecord[] = [
         date: "2026-12-06",
       },
     ],
-    notes: "QR entry pass valid 15 mins prior to selected time slot.",
+    notes: "Entry pass valid 15 mins prior to selected time slot.",
   },
   {
     id: "MB-2026-0102",

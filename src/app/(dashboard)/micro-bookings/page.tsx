@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, Filter, Plus, Eye, FileText, Smartphone, TrendingUp } from "lucide-react";
+import { Search, Filter, Plus, Eye, FileText, Globe, TrendingUp } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { MicroTestingBanner } from "@/components/micro-bookings/MicroTestingBanner";
 import { MicroVoucherModal, ServiceIcon } from "@/components/micro-bookings/MicroVoucherModal";
@@ -332,9 +332,9 @@ export default function MicroBookingsPage() {
                             type="button"
                             onClick={() => setModalState({ booking: b, mode: "client" })}
                             className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-emerald-700 transition-colors cursor-pointer"
-                            title="Preview Client Mobile Link"
+                            title="Preview Client Booking Page"
                           >
-                            <Smartphone size={15} />
+                            <Globe size={15} />
                           </button>
                         </div>
                       </td>
