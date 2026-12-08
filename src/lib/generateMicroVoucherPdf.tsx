@@ -447,18 +447,18 @@ const MicroServiceVoucherDocument = ({
                           style={{
                             width: 34,
                             height: 34,
-                            backgroundColor: C.white,
+                            backgroundColor: brand.fullBleed ? brand.primaryColor : C.white,
                             borderRadius: 6,
-                            borderWidth: 1,
+                            borderWidth: brand.fullBleed ? 0 : 0.75,
                             borderColor: C.line,
-                            padding: 2,
+                            overflow: "hidden",
                             justifyContent: "center",
                             alignItems: "center",
                           }}
                         >
                           <Image
                             src={getLogoImg(brand.localImage.replace(/^\//, ""))}
-                            style={{ width: 28, height: 28, objectFit: "contain" }}
+                            style={{ width: 34, height: 34, objectFit: "cover" }}
                           />
                         </View>
                       ) : (

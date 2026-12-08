@@ -8,6 +8,7 @@ export interface AirlineBrandMeta {
   primaryColor: string;
   accentColor: string;
   localImage?: string;
+  fullBleed?: boolean;
   aliases: string[];
 }
 
@@ -18,6 +19,7 @@ export const AIRLINE_CATALOG: AirlineBrandMeta[] = [
     primaryColor: "#001B94",
     accentColor: "#38BDF8",
     localImage: "/brands/airlines/6E.png",
+    fullBleed: true,
     aliases: ["indigo", "6e"],
   },
   {
@@ -26,14 +28,16 @@ export const AIRLINE_CATALOG: AirlineBrandMeta[] = [
     primaryColor: "#D71920",
     accentColor: "#C5A059",
     localImage: "/brands/airlines/EK.png",
+    fullBleed: true,
     aliases: ["emirates", "ek"],
   },
   {
     code: "AI",
     name: "Air India",
-    primaryColor: "#C8102E",
-    accentColor: "#E39E21",
+    primaryColor: "#F9B65B",
+    accentColor: "#C8102E",
     localImage: "/brands/airlines/AI.png",
+    fullBleed: true,
     aliases: ["air india", "airindia", "ai"],
   },
   {
@@ -55,25 +59,28 @@ export const AIRLINE_CATALOG: AirlineBrandMeta[] = [
   {
     code: "SG",
     name: "SpiceJet",
-    primaryColor: "#E31837",
+    primaryColor: "#C0112F",
     accentColor: "#FBBF24",
     localImage: "/brands/airlines/SG.png",
+    fullBleed: true,
     aliases: ["spicejet", "spice jet", "sg"],
   },
   {
     code: "UK",
     name: "Vistara",
-    primaryColor: "#511B4E",
+    primaryColor: "#4F0D3F",
     accentColor: "#C4A46A",
     localImage: "/brands/airlines/UK.png",
+    fullBleed: true,
     aliases: ["vistara", "uk"],
   },
   {
     code: "QR",
     name: "Qatar Airways",
-    primaryColor: "#5C0632",
+    primaryColor: "#5E0430",
     accentColor: "#B08D57",
     localImage: "/brands/airlines/QR.png",
+    fullBleed: true,
     aliases: ["qatar", "qatar airways", "qr"],
   },
   {
@@ -95,17 +102,19 @@ export const AIRLINE_CATALOG: AirlineBrandMeta[] = [
   {
     code: "FZ",
     name: "Flydubai",
-    primaryColor: "#005DAA",
-    accentColor: "#F26522",
+    primaryColor: "#F59032",
+    accentColor: "#005DAA",
     localImage: "/brands/airlines/FZ.png",
+    fullBleed: true,
     aliases: ["flydubai", "fly dubai", "fz"],
   },
   {
     code: "G9",
     name: "Air Arabia",
-    primaryColor: "#D81E05",
+    primaryColor: "#E82B25",
     accentColor: "#334155",
     localImage: "/brands/airlines/G9.png",
+    fullBleed: true,
     aliases: ["air arabia", "airarabia", "g9"],
   },
   {
@@ -143,9 +152,10 @@ export const AIRLINE_CATALOG: AirlineBrandMeta[] = [
   {
     code: "BA",
     name: "British Airways",
-    primaryColor: "#075AAA",
+    primaryColor: "#0B345E",
     accentColor: "#D81E05",
     localImage: "/brands/airlines/BA.png",
+    fullBleed: true,
     aliases: ["british", "british airways", "ba"],
   },
   {
@@ -167,9 +177,10 @@ export const AIRLINE_CATALOG: AirlineBrandMeta[] = [
   {
     code: "CX",
     name: "Cathay Pacific",
-    primaryColor: "#006564",
+    primaryColor: "#005D4F",
     accentColor: "#CBD5E1",
     localImage: "/brands/airlines/CX.png",
+    fullBleed: true,
     aliases: ["cathay", "cathay pacific", "cx"],
   },
 ];
@@ -182,6 +193,7 @@ export interface ResolvedAirlineBrand {
   primaryColor: string;
   accentColor: string;
   localImage?: string;
+  fullBleed?: boolean;
 }
 
 export function resolveAirlineBrand(
@@ -265,14 +277,19 @@ export function AirlineLogoBadge({
     <div className="inline-flex items-center gap-2.5 shrink-0">
       {brand.localImage && !imgFailed ? (
         <div
-          className={`${dimClass} bg-white border border-slate-200 p-[2px] flex items-center justify-center overflow-hidden shadow-xs shrink-0`}
+          className={`${dimClass} relative flex items-center justify-center overflow-hidden shrink-0 ${
+            brand.fullBleed
+              ? "shadow-xs ring-1 ring-inset ring-black/10"
+              : "bg-white border border-slate-200 shadow-xs"
+          }`}
+          style={brand.fullBleed ? { backgroundColor: brand.primaryColor } : undefined}
           title={brand.name}
         >
           <img
             src={brand.localImage}
             alt={brand.name}
             onError={() => setImgFailed(true)}
-            className="w-full h-full object-contain rounded-[6px]"
+            className={`w-full h-full object-cover ${brand.fullBleed ? "scale-[1.06]" : ""}`}
           />
         </div>
       ) : (
