@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { ArrowLeft, Truck, Home, Compass, CreditCard, FileText, TrendingUp, Plus, Trash2, Check, Save, Download, Copy, Link as LinkIcon, Bell, Wand2, X, User, Edit2, RefreshCw, List, Building2, BedDouble, Star } from "lucide-react";
+import { ArrowLeft, Truck, Home, Compass, CreditCard, FileText, TrendingUp, Plus, Trash2, Check, Save, Download, Copy, Link as LinkIcon, Bell, Wand2, X, User, Edit2, RefreshCw, List, Building2, BedDouble, Star, ExternalLink, ArrowRightLeft } from "lucide-react";
 import Link from "next/link";
 import { useRole } from "@/hooks/usePermission";
 import { generateInvoicePdf } from "@/lib/generateInvoicePdf";
@@ -27,7 +27,8 @@ interface Transport {
   paymentDueDate: string;
   isUrgent: boolean;
   remarks: string;
-  legs: { _id?: string; from: string; to: string; date: string; tripDay: string; vehicleType: string; notes: string; pnr?: string; airline?: string; flightNumber?: string; departureTime?: string; arrivalTime?: string; driverName?: string; driverContact?: string; vehicleNumber?: string; duration?: string }[];
+  ticketUrl?: string;
+  legs: { _id?: string; from: string; to: string; date: string; tripDay: string; vehicleType: string; notes: string; pnr?: string; airline?: string; flightNumber?: string; departureTime?: string; arrivalTime?: string; driverName?: string; driverContact?: string; vehicleNumber?: string; duration?: string; ticketUrl?: string }[];
   isGroupMaster?: boolean;
   groupId?: string;
   linkedBooking?: string;
@@ -231,6 +232,7 @@ const ACCOMMODATION_TYPES = [
 const TRANSPORT_TYPES = [
   { v: "flight", l: "Flight" },
   { v: "train", l: "Train" },
+  { v: "bus", l: "Intercity Bus" },
 ];
 const PAY_OPTS = [{ v: "pending", l: "Pending" }, { v: "partial", l: "Partial" }, { v: "paid", l: "Paid" }];
 
@@ -1350,10 +1352,25 @@ export default function OperationDetailPage() {
 
       const mapVoucherLeg = (t: any, leg: any, fallbackLabel: string) => {
         const dayNum = parseVoucherDay(leg.tripDay, leg.date);
+        const otherMode = fallbackLabel === "Flight" ? "train" : "flight";
+        const resolvedAirline = leg.airline || (t as any).airline || (
+          t.title &&
+          !t.title.toLowerCase().includes("transfer") &&
+          !t.title.toLowerCase().includes("group") &&
+          !t.title.toLowerCase().includes(otherMode)
+            ? (fallbackLabel === "Flight" ? t.title.replace(/\s*flight$/i, "").trim() : t.title)
+            : ""
+        ) || fallbackLabel;
         return {
-          airline: leg.airline || (t as any).airline || (t.title && !t.title.toLowerCase().includes("transfer") && !t.title.toLowerCase().includes("group") && !t.title.toLowerCase().includes(fallbackLabel === "Flight" ? "train" : "flight") ? (fallbackLabel === "Flight" ? t.title.replace(/\s*flight$/i, "").trim() : t.title) : "") || fallbackLabel,
+          airline: resolvedAirline,
           flightNumber: leg.flightNumber || (t as any).flightNumber || "",
           pnr: leg.pnr || (t as any).pnr || "",
+          vehicleType: leg.vehicleType || "",
+          vehicleNumber: leg.vehicleNumber || "",
+          driverName: leg.driverName || "",
+          driverContact: leg.driverContact || "",
+          duration: leg.duration || "",
+          ticketUrl: leg.ticketUrl || (t as any).ticketUrl || "",
           day: dayNum,
           tripDay: leg.tripDay || (dayNum ? `Day ${dayNum}` : ""),
           date: resolveVoucherLegDate(leg.date, dayNum),
@@ -1373,6 +1390,10 @@ export default function OperationDetailPage() {
       let pdfTrains: any[] = transports
         .filter(t => t.type === 'train')
         .flatMap(t => t.legs.map(leg => mapVoucherLeg(t, leg, "Railway")));
+
+      const pdfBuses: any[] = transports
+        .filter(t => t.type === 'bus')
+        .flatMap(t => t.legs.map(leg => mapVoucherLeg(t, leg, "Intercity Bus")));
 
       // Fallback: If no flights/trains imported into transports yet, use package flights from custom itinerary
       if (pdfFlights.length === 0 && pdfTrains.length === 0) {
@@ -1400,8 +1421,8 @@ export default function OperationDetailPage() {
         });
       }
 
-      // Road-only transports (exclude flights and trains)
-      const pdfTransports = transports.filter(t => t.type !== 'flight' && t.type !== 'train');
+      // Road-only transports (exclude flights, trains and intercity buses which have dedicated tables)
+      const pdfTransports = transports.filter(t => t.type !== 'flight' && t.type !== 'train' && t.type !== 'bus');
 
       // Multi-layer fallback for Lead Guest Name & Travellers
       const leadCust = (op?.customer?.name && op.customer.name.trim()) 
@@ -1455,6 +1476,7 @@ export default function OperationDetailPage() {
         hideTrainInfo: op?.package?.hideTrainInfo !== undefined ? op?.package?.hideTrainInfo : bkg?.package?.hideTrainInfo,
         flights: pdfFlights,
         trains: pdfTrains,
+        buses: pdfBuses,
         accommodations: accommodations,
         transports: pdfTransports,
         itinerary,
@@ -1672,12 +1694,14 @@ export default function OperationDetailPage() {
   const getPaidVal = (p: any) => (p.paidAmount !== undefined && p.paidAmount !== null && p.paidAmount > 0) ? p.paidAmount : (p.status === 'paid' ? (p.amount || 0) : 0);
 
   // Categorized payments filter helpers
-  const isFlightPayment = (p: any) => p.category === 'flight' || ((!p.category || p.category === 'all') && ((p.milestone || '').toLowerCase().includes('flight') || (p.milestone || '').toLowerCase().includes('train')));
+  const isFlightPayment = (p: any) => p.category === 'flight' || ((!p.category || p.category === 'all') && ((p.milestone || '').toLowerCase().includes('flight') || (p.milestone || '').toLowerCase().includes('train') || (p.milestone || '').toLowerCase().includes('bus')));
   const hasTrainTransports = transports.some((t) => t.type === 'train') || Boolean(pkgData?.trainsIncluded);
+  const hasBusTransports = transports.some((t) => t.type === 'bus');
   const hasFlightTransports = transports.some((t) => t.type === 'flight') || Boolean(pkgData?.flightsIncluded);
-  const isTrainOnlyTransport = hasTrainTransports && !hasFlightTransports;
-  const transportTerm = isTrainOnlyTransport ? "Train" : hasTrainTransports ? "Flight / Train" : "Flight";
-  const transportEmoji = isTrainOnlyTransport ? "🚆" : "✈️";
+  const isTrainOnlyTransport = hasTrainTransports && !hasFlightTransports && !hasBusTransports;
+  const isBusOnlyTransport = hasBusTransports && !hasFlightTransports && !hasTrainTransports;
+  const transportTerm = isTrainOnlyTransport ? "Train" : isBusOnlyTransport ? "Intercity Bus" : ([hasFlightTransports && "Flight", hasTrainTransports && "Train", hasBusTransports && "Bus"].filter(Boolean).join(" / ") || "Flight");
+  const transportEmoji = isTrainOnlyTransport ? "🚆" : isBusOnlyTransport ? "🚌" : "✈️";
   const isHotelPayment = (p: any) => p.category === 'hotel' || ((!p.category || p.category === 'all') && (p.milestone || '').toLowerCase().includes('hotel'));
   const isLandPayment = (p: any) => p.category === 'land' || ((!p.category || p.category === 'all') && (p.milestone || '').toLowerCase().includes('land'));
   const isVisaPayment = (p: any) => p.category === 'visa' || ((!p.category || p.category === 'all') && (p.milestone || '').toLowerCase().includes('visa'));
@@ -1880,7 +1904,7 @@ export default function OperationDetailPage() {
     const m = Math.min(pool, Math.max(0, miscBilled - miscPaid));
 
     const allocations = [
-      { category: 'flight', amount: f, milestone: 'Flights & Trains Payment (Advance Allotment)' },
+      { category: 'flight', amount: f, milestone: 'Flights / Trains / Bus Payment (Advance Allotment)' },
       { category: 'visa', amount: v, milestone: 'Visa Fees Payment (Advance Allotment)' },
       { category: 'insurance', amount: ins, milestone: 'Insurance Payment (Advance Allotment)' },
       ...(isMergedHotelLand ? [{ category: 'land', amount: l, milestone: 'Land & Stay (Advance Allotment)' }] : [
@@ -1910,7 +1934,7 @@ export default function OperationDetailPage() {
     setAllotting(true);
     try {
       const allocations = [
-        { category: 'flight', amount: allotAmounts.flight, milestone: 'Flights & Trains (Allotted from Advance)' },
+        { category: 'flight', amount: allotAmounts.flight, milestone: 'Flights / Trains / Bus (Allotted from Advance)' },
         { category: 'land', amount: allotAmounts.land, milestone: 'Land Package & Activities (Allotted from Advance)' },
         { category: 'hotel', amount: allotAmounts.hotel, milestone: 'Hotel Stay (Allotted from Advance)' },
         { category: 'visa', amount: allotAmounts.visa, milestone: 'Visa Fees (Allotted from Advance)' },
@@ -1948,9 +1972,64 @@ export default function OperationDetailPage() {
     }
   };
 
+  const moveActivityTransferToBus = async (actIdx: number, legIdx: number) => {
+    const act = activities[actIdx];
+    const tr = act?.transfers?.[legIdx];
+    if (!act?._id || !tr) return;
+    if (!confirm(`Move "${tr.from || tr.title || "Transfer"} → ${tr.to || ""}" to the Flights / Trains / Intercity Bus tracker?`)) return;
+    try {
+      const busCost = tr.hasPricing ? Number(tr.vendorCost) || 0 : 0;
+      const busPayStatus = tr.hasPricing ? (tr.paymentStatus || "pending") : "pending";
+      const busPaidAmt = busPayStatus === "paid" ? busCost : busPayStatus === "partial" ? (Number(tr.paidAmount) || 0) : 0;
+      const transportRes = await api.post(`/operations/${id}/transports`, {
+        type: "bus",
+        title: tr.title || (tr.from && tr.to ? `Intercity Bus: ${tr.from} → ${tr.to}` : "Intercity Bus"),
+        airline: tr.driverName || "",
+        flightNumber: tr.vehicleType || "",
+        pnr: "",
+        vendorName: tr.hasPricing ? (tr.vendorName || "") : "",
+        vendorContact: tr.hasPricing ? (tr.vendorContact || "") : "",
+        vendorEmail: "",
+        vendorCost: busCost,
+        paidAmount: busPaidAmt,
+        sellingPrice: tr.hasPricing ? (Number(tr.sellingPrice) || 0) : 0,
+        paymentStatus: busPayStatus,
+        remarks: tr.notes || "",
+        legs: [{
+          from: tr.from || "",
+          to: tr.to || "",
+          date: act.date ? act.date.split("T")[0] : "",
+          tripDay: act.tripDay || "",
+          vehicleType: tr.vehicleType || "Intercity Bus",
+          airline: tr.driverName || "",
+          flightNumber: "",
+          pnr: "",
+          departureTime: tr.departureTime || "",
+          arrivalTime: tr.arrivalTime || "",
+          driverContact: tr.driverContact || "",
+          vehicleNumber: tr.vehicleNumber || "",
+          duration: tr.duration || "",
+          notes: tr.notes || "",
+          ticketUrl: "",
+        }],
+      });
+      if (transportRes?.data) appendCreatedItem("transports", transportRes.data);
+
+      const updatedTransfers = [...(act.transfers || [])];
+      updatedTransfers.splice(legIdx, 1);
+      const updatedActPayload = { ...act, transfers: updatedTransfers };
+      const actRes = await api.put(`/operations/${id}/activities/${act._id}`, updatedActPayload);
+      applySavedDocsToSection("activities", [actRes?.data || updatedActPayload]);
+      await refreshOperationTotals();
+      setTab("transport");
+    } catch (err: any) {
+      alert(err?.response?.data?.message || "Failed to move transfer to Intercity Bus tracker");
+    }
+  };
+
   const tabs = [
     { id: "overview", label: "Overview", icon: <FileText size={14} />, dirtyCount: 0 },
-    { id: "transport", label: `Flights & Trains (${transports.length})`, icon: <Truck size={14} />, dirtyCount: dirtyTransportIds.size },
+    { id: "transport", label: `Flights / Trains / Bus (${transports.length})`, icon: <Truck size={14} />, dirtyCount: dirtyTransportIds.size },
     { id: "accommodation", label: `Stay (${accommodations.length})`, icon: <Home size={14} />, dirtyCount: dirtyAccommodationIds.size },
     { id: "activities", label: `Itinerary Days (${activities.length})`, icon: <Compass size={14} />, dirtyCount: dirtyActivityIds.size },
     { id: "payments", label: `Payments (${customerPayments.length})`, icon: <CreditCard size={14} />, dirtyCount: dirtyPaymentIds.size },
@@ -2821,6 +2900,7 @@ export default function OperationDetailPage() {
           <datalist id="vehicle-type-opts">
             <option value="Car" /><option value="SUV" /><option value="Innova" />
             <option value="Tempo Traveller" /><option value="Bus" /><option value="Mini Bus" />
+            <option value="Sleeper AC Bus" /><option value="VIP Cabin Bus" /><option value="Intercity Bus" />
             <option value="Van" /><option value="Auto Rickshaw" /><option value="Ferry" />
             <option value="Speed Boat" /><option value="Flight" /><option value="Train" />
             <option value="Buggy" /><option value="Bike" /><option value="Other" />
@@ -2835,11 +2915,12 @@ export default function OperationDetailPage() {
             <option value="Batik Air" /><option value="Scoot" /><option value="Gulf Air" /><option value="Oman Air" />
           </datalist>
 
-          <div className="flex justify-between items-center">
-            <p className="text-sm font-semibold text-slate-700">{transports.length} Flight & Train Service(s)</p>
-            <div className="flex gap-2">
+          <div className="flex flex-wrap justify-between items-center gap-2">
+            <p className="text-sm font-semibold text-slate-700">{transports.length} Flight, Train &amp; Intercity Bus Service(s)</p>
+            <div className="flex flex-wrap gap-2">
               {op.package && transports.length > 0 && <button onClick={importFromItinerary} disabled={importing} className="flex items-center gap-1 px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 disabled:opacity-50"><Wand2 size={14} /> {importing ? "..." : "Re-import"}</button>}
-              <button onClick={async () => { const res = await api.post(`/operations/${id}/transports`, { type: "flight", title: "", airline: "", flightNumber: "", pnr: "", vendorName: "", vendorContact: "", vendorEmail: "", vendorCost: 0, sellingPrice: 0, paymentStatus: "pending", remarks: "", legs: [{ from: "", to: "", date: "", tripDay: "", vehicleType: "Flight", airline: "", flightNumber: "", pnr: "", departureTime: "", arrivalTime: "", notes: "" }] }); appendCreatedItem("transports", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Flight / Train</button>
+              <button onClick={async () => { const res = await api.post(`/operations/${id}/transports`, { type: "flight", title: "", airline: "", flightNumber: "", pnr: "", vendorName: "", vendorContact: "", vendorEmail: "", vendorCost: 0, sellingPrice: 0, paymentStatus: "pending", remarks: "", legs: [{ from: "", to: "", date: "", tripDay: "", vehicleType: "Flight", airline: "", flightNumber: "", pnr: "", departureTime: "", arrivalTime: "", notes: "" }] }); appendCreatedItem("transports", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Flight / Train</button>
+              <button onClick={async () => { const res = await api.post(`/operations/${id}/transports`, { type: "bus", title: "Intercity Bus", airline: "", flightNumber: "", pnr: "", vendorName: "", vendorContact: "", vendorEmail: "", vendorCost: 0, sellingPrice: 0, paymentStatus: "pending", remarks: "", legs: [{ from: "", to: "", date: "", tripDay: "", vehicleType: "Sleeper AC Bus", airline: "", flightNumber: "", pnr: "", departureTime: "", arrivalTime: "", vehicleNumber: "", driverContact: "", duration: "", notes: "", ticketUrl: "" }] }); appendCreatedItem("transports", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Intercity Bus</button>
             </div>
           </div>
 
@@ -2904,16 +2985,19 @@ export default function OperationDetailPage() {
                       const prev = u[idx];
                       const updatedLegs = (prev.legs || []).map((leg: any) => {
                         const vt = (leg.vehicleType || "").trim().toLowerCase();
-                        if (newType === "train" && (!vt || vt === "flight")) return { ...leg, vehicleType: "Train" };
-                        if (newType === "flight" && (!vt || vt === "train")) return { ...leg, vehicleType: "Flight" };
+                        if (newType === "train" && (!vt || vt === "flight" || vt === "intercity bus" || vt === "sleeper ac bus")) return { ...leg, vehicleType: "Train" };
+                        if (newType === "bus" && (!vt || vt === "flight" || vt === "train")) return { ...leg, vehicleType: "Intercity Bus" };
+                        if (newType === "flight" && (!vt || vt === "train" || vt === "intercity bus" || vt === "sleeper ac bus")) return { ...leg, vehicleType: "Flight" };
                         return leg;
                       });
                       let updatedTitle = prev.title || "";
                       if (newType === "train") {
-                        if (/^flights?(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "";
-                        else if (/\bflights?\b/i.test(updatedTitle)) updatedTitle = updatedTitle.replace(/\bflights?\b/gi, "Train").replace(/\s+/g, " ").trim();
+                        if (/^(flights?|intercity\s+bus)(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "";
+                        else if (/\b(flights?|bus)\b/i.test(updatedTitle)) updatedTitle = updatedTitle.replace(/\b(flights?|intercity\s+bus|bus)\b/gi, "Train").replace(/\s+/g, " ").trim();
+                      } else if (newType === "bus") {
+                        if (/^(flights?|trains?)(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "Intercity Bus";
                       } else if (newType === "flight") {
-                        if (/^trains?(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "";
+                        if (/^(trains?|intercity\s+bus)(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "";
                         else if (/\btrains?\b/i.test(updatedTitle)) updatedTitle = updatedTitle.replace(/\btrains?\b/gi, "Flight").replace(/\s+/g, " ").trim();
                       }
                       u[idx] = { ...prev, type: newType, title: updatedTitle, legs: updatedLegs };
@@ -2985,8 +3069,8 @@ export default function OperationDetailPage() {
                               });
                             }}
                             vendors={vendorList}
-                            filterType={t.type === "train" ? "train" : "flight"}
-                            placeholder="e.g. IRCTC, MakeMyTrip, TBO, Ravi Travels..."
+                            filterType={t.type === "train" ? "train" : t.type === "bus" ? "vehicle" : "flight"}
+                            placeholder={t.type === "bus" ? "e.g. 12Go Asia, RedBus, VRL..." : "e.g. IRCTC, MakeMyTrip, TBO, Ravi Travels..."}
                           />
                         </div>
                         <div>
@@ -3022,10 +3106,10 @@ export default function OperationDetailPage() {
                     <div>
                       <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Payment</p>
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label><Inp type="number" value={t.vendorCost} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], vendorCost: Number(v) }; return u; }); }} placeholder="0" /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label><Inp type="number" value={t.vendorCost} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) { const costNum = Number(v) || 0; u[idx] = { ...u[idx], vendorCost: costNum, ...(u[idx].paymentStatus?.toLowerCase() === "paid" ? { paidAmount: costNum } : {}) }; } return u; }); }} placeholder="0" /></div>
                         <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label><Inp type="number" value={t.sellingPrice} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], sellingPrice: Number(v) }; return u; }); }} placeholder="0" /></div>
                         <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label><Inp type="date" value={t.paymentDueDate?.split("T")[0] || ""} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], paymentDueDate: v }; return u; }); }} /></div>
-                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], paymentStatus: v }; return u; }); }} options={PAY_OPTS} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) { const nextPaid = v === "paid" ? (Number(u[idx].vendorCost) || 0) : v === "pending" ? 0 : (u[idx].paidAmount || 0); u[idx] = { ...u[idx], paymentStatus: v, paidAmount: nextPaid }; } return u; }); }} options={PAY_OPTS} /></div>
                       </div>
                       {(t.paymentStatus?.toLowerCase() === "partial") && (
                         <PartialPaymentFields
@@ -3163,6 +3247,64 @@ export default function OperationDetailPage() {
                               <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:15 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
                             </>
                           )}
+                          {t.type === "bus" && (
+                            <>
+                              <div>
+                                <label className="text-[8px] text-violet-700 font-bold uppercase block mb-1">🚌 Bus Operator / Company</label>
+                                <input
+                                  type="text"
+                                  value={leg.airline || ""}
+                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], airline: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                  placeholder="e.g. HK Buslines, Futa Bus"
+                                  className="w-full px-2 py-1.5 border border-violet-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-violet-500 bg-white font-medium"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[8px] text-violet-700 font-bold uppercase block mb-1">Bus / Service / Seat No.</label>
+                                <input
+                                  type="text"
+                                  value={leg.flightNumber || ""}
+                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], flightNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                  placeholder="e.g. Cabin 22, Seat A1/A2"
+                                  className="w-full px-2 py-1.5 border border-violet-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-violet-500 bg-white font-medium"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[8px] text-emerald-700 font-bold uppercase block mb-1">Ticket / Booking PNR</label>
+                                <input
+                                  type="text"
+                                  value={leg.pnr || ""}
+                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], pnr: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                  placeholder="e.g. 12GO-984312"
+                                  className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
+                                />
+                              </div>
+                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="11:00 PM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="05:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Bus Reg No. / Plate</label><input type="text" value={leg.vehicleNumber || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], vehicleNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="e.g. 29B-12345" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Operator Contact</label><input type="text" value={leg.driverContact || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], driverContact: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="Hotline / Phone" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Duration</label><input type="text" value={leg.duration || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], duration: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="e.g. 6.5 hrs" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                            </>
+                          )}
+                          {(t.type === "flight" || t.type === "train" || t.type === "bus") && (
+                            <div>
+                              <label className="text-[8px] text-slate-400 uppercase block mb-1 flex items-center justify-between">
+                                <span>Voucher / Ticket Link</span>
+                                {leg.ticketUrl && (
+                                  <a href={leg.ticketUrl} target="_blank" rel="noopener noreferrer" className="text-cyan-600 hover:underline inline-flex items-center gap-0.5 normal-case font-semibold">
+                                    Open <ExternalLink size={9} />
+                                  </a>
+                                )}
+                              </label>
+                              <input
+                                type="url"
+                                value={leg.ticketUrl || ""}
+                                onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], ticketUrl: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                placeholder="https://... (e-ticket / tracking link)"
+                                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                              />
+                            </div>
+                          )}
                           {(t.type === "road" || t.type === "other") && (
                             <>
                               <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Driver Name</label><input type="text" value={leg.driverName || ""} onChange={(e) => { const u = [...transports]; u[idx].legs[li] = { ...u[idx].legs[li], driverName: e.target.value }; setTransports(u); }} placeholder="Driver Name" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
@@ -3297,8 +3439,8 @@ export default function OperationDetailPage() {
                                       });
                                     }}
                                     vendors={vendorList}
-                                    filterType={t.type === "train" ? "train" : "flight"}
-                                    placeholder="e.g. Ravi Travels, IndiGo..."
+                                    filterType={t.type === "train" ? "train" : t.type === "bus" ? "vehicle" : "flight"}
+                                    placeholder={t.type === "bus" ? "e.g. 12Go Asia, RedBus..." : "e.g. Ravi Travels, IndiGo..."}
                                   />
                                 </div>
                                 <div>
@@ -3338,10 +3480,10 @@ export default function OperationDetailPage() {
                             <div className="mb-4">
                               <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Payment</p>
                               <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label><Inp type="number" value={t.vendorCost} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], vendorCost: Number(v) }; return u; }); }} placeholder="0" /></div>
+                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label><Inp type="number" value={t.vendorCost} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; const costNum = Number(v) || 0; u[targetIdx] = { ...u[targetIdx], vendorCost: costNum, ...(u[targetIdx].paymentStatus?.toLowerCase() === "paid" ? { paidAmount: costNum } : {}) }; return u; }); }} placeholder="0" /></div>
                                 <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label><Inp type="number" value={t.sellingPrice} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], sellingPrice: Number(v) }; return u; }); }} placeholder="0" /></div>
                                 <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label><Inp type="date" value={t.paymentDueDate?.split("T")[0] || ""} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], paymentDueDate: v }; return u; }); }} /></div>
-                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], paymentStatus: v }; return u; }); }} options={PAY_OPTS} /></div>
+                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; const nextPaid = v === "paid" ? (Number(u[targetIdx].vendorCost) || 0) : v === "pending" ? 0 : (u[targetIdx].paidAmount || 0); u[targetIdx] = { ...u[targetIdx], paymentStatus: v, paidAmount: nextPaid }; return u; }); }} options={PAY_OPTS} /></div>
                               </div>
                               {(t.paymentStatus?.toLowerCase() === "partial") && (
                                 <PartialPaymentFields
@@ -4002,20 +4144,30 @@ export default function OperationDetailPage() {
                                 </span>
                               )}
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const u = [...activities];
-                                const currentTransfers = [...(u[idx].transfers || [])];
-                                currentTransfers.splice(li, 1);
-                                u[idx] = { ...u[idx], transfers: currentTransfers };
-                                setActivities(u);
-                              }}
-                              className="p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
-                              title="Remove transfer leg"
-                            >
-                              <Trash2 size={13} />
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => moveActivityTransferToBus(idx, li)}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-violet-700 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-md transition-colors"
+                                title="Move this leg to Flights / Trains / Intercity Bus for PNR & voucher tracking"
+                              >
+                                <ArrowRightLeft size={11} /> Track as Intercity Bus
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const u = [...activities];
+                                  const currentTransfers = [...(u[idx].transfers || [])];
+                                  currentTransfers.splice(li, 1);
+                                  u[idx] = { ...u[idx], transfers: currentTransfers };
+                                  setActivities(u);
+                                }}
+                                className="p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
+                                title="Remove transfer leg"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
                           </div>
 
                           {/* Leg Route & Vehicle */}
@@ -5068,9 +5220,9 @@ export default function OperationDetailPage() {
                   {/* Flights */}
                   <tr className="hover:bg-slate-50/50">
                     <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
-                      <span>✈️</span> Flights & Trains
+                      <span>✈️</span> Flights / Trains / Bus
                     </td>
-                    {renderQuotedCell("flight", flightBilled, "Flights & Trains")}
+                    {renderQuotedCell("flight", flightBilled, "Flights / Trains / Bus")}
                     <td className="py-2.5 text-right font-bold text-emerald-600">
                       {flightPaid > 0 ? (
                         <span>{formatCurrency(flightPaid)}</span>
@@ -5737,7 +5889,7 @@ export default function OperationDetailPage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="bg-white rounded-xl border border-slate-200 p-6"><h3 className="text-sm font-bold text-slate-800 mb-4">Profit & Loss</h3><div className="space-y-2">
               <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Selling Price</span><span className="text-sm font-bold">{formatCurrency(op.sellingPrice)}</span></div>
-              <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Flights & Trains ({transports.length})</span><span className="text-sm text-red-600">-{formatCurrency(tCost)}</span></div>
+              <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Flights, Trains &amp; Bus ({transports.length})</span><span className="text-sm text-red-600">-{formatCurrency(tCost)}</span></div>
               <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Accommodation ({accommodations.length})</span><span className="text-sm text-red-600">-{formatCurrency(aCost)}</span></div>
               <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Itinerary Days & Transfers ({activities.length})</span><span className="text-sm text-red-600">-{formatCurrency(actCost)}</span></div>
               {visaCost > 0 && (
@@ -5780,7 +5932,7 @@ export default function OperationDetailPage() {
                 </div>
                 {vendorPaid > 0 && (
                   <div className="mt-1 pl-2 space-y-0.5 text-[11px] text-slate-400">
-                    {tPaid > 0 && <div className="flex justify-between"><span>Flights &amp; Trains Paid</span><span>{formatCurrency(tPaid)}</span></div>}
+                    {tPaid > 0 && <div className="flex justify-between"><span>Flights, Trains &amp; Bus Paid</span><span>{formatCurrency(tPaid)}</span></div>}
                     {aPaid > 0 && <div className="flex justify-between"><span>Accommodation Paid</span><span>{formatCurrency(aPaid)}</span></div>}
                     {actPaid > 0 && <div className="flex justify-between"><span>Days &amp; Separate Transfers Paid</span><span>{formatCurrency(actPaid)}</span></div>}
                     {visaVendorPaid > 0 && <div className="flex justify-between"><span>Visa Paid</span><span>{formatCurrency(visaVendorPaid)}</span></div>}
@@ -6725,7 +6877,7 @@ export default function OperationDetailPage() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm">✈️</span>
-                      <span className="text-xs font-bold text-slate-800">Flights & Trains</span>
+                      <span className="text-xs font-bold text-slate-800">Flights, Trains &amp; Bus</span>
                       <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
                         Quoted: {formatCurrency(flightBilled)} | Paid: {formatCurrency(flightPaid)}
                       </span>

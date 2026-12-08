@@ -77,6 +77,7 @@ export interface VoucherData {
   hideTrainInfo?: boolean;
   flights: any[];   // flight-type entries only
   trains?: any[];   // train-type entries only (optional for backward compat)
+  buses?: any[];    // intercity bus entries only (optional for backward compat)
   accommodations: any[];
   transports: any[];
   itinerary: any[];
@@ -430,12 +431,13 @@ const formatFlightRoute = (from?: string, to?: string, route?: string) => {
 
 // ─── Document Component ─────────────────────────────────────────────────────
 const VoucherDocument = ({ data }: { data: VoucherData }) => {
-  const { operationId, destination, travelDates, customerName, pax, adults, children, paymentStatus, totalAmount, paidAmount, isInternational, visaIncluded, flightsIncluded, trainsIncluded, hideTrainInfo, flights, trains, accommodations, transports, itinerary, activities, transferSummary, travellersDetails } = data;
+  const { operationId, destination, travelDates, customerName, pax, adults, children, paymentStatus, totalAmount, paidAmount, isInternational, visaIncluded, flightsIncluded, trainsIncluded, hideTrainInfo, flights, trains, buses, accommodations, transports, itinerary, activities, transferSummary, travellersDetails } = data;
 
   const sortedItinerary = [...(itinerary || [])].sort((a: any, b: any) => (Number(a.day) || 0) - (Number(b.day) || 0));
   const totalDays = sortedItinerary.length;
   const sortedFlights = sortTransitsChronologically(flights || [], travelDates?.start, totalDays);
   const sortedTrains = sortTransitsChronologically(trains || [], travelDates?.start, totalDays);
+  const sortedBuses = sortTransitsChronologically(buses || [], travelDates?.start, totalDays);
   const sortedAccommodations = [...(accommodations || [])]
     .map((acc, idx) => ({ acc, idx }))
     .sort((a, b) => {
@@ -513,6 +515,28 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
       }
     });
   }
+
+  sortedBuses.forEach((b: any) => {
+    const dayNum = computeTransitDayNum(b, travelDates?.start, totalDays);
+    if (dayNum !== null) {
+      const operator = b.airline || "Intercity Bus";
+      const svc = b.flightNumber || b.flightNo || "";
+      const titleParts = [operator, svc].filter(Boolean);
+      pushDayTransfer(dayNum, {
+        title: titleParts.join(" · "),
+        from: b.from,
+        to: b.to,
+        vehicleType: b.vehicleType || (svc ? `Bus ${svc}` : "Intercity Bus"),
+        departureTime: b.departure || b.departureTime,
+        arrivalTime: b.arrival || b.arrivalTime,
+        pnr: b.pnr,
+        driverContact: b.driverContact,
+        vehicleNumber: b.vehicleNumber,
+        notes: b.notes || "",
+        type: "bus",
+      });
+    }
+  });
 
   // Road transfers from activities (itinerary days)
   activities?.forEach((a: any, idx: number) => {
@@ -773,6 +797,38 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
           </View>
         )}
 
+        {/* INTERCITY BUS SCHEDULE */}
+        {sortedBuses.length > 0 && (
+          <View style={s.sectionWrapper} wrap={false}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.bus} color={C.gn3} size={14} />
+              <Text style={s.sectionTitle}>INTERCITY BUS SCHEDULE</Text>
+            </View>
+            <View style={s.table}>
+              <View style={s.tableHeaderRow}>
+                <Text style={[s.th, { width: "16%" }]}>OPERATOR</Text>
+                <Text style={[s.th, { width: "12%", textAlign: "center" }]}>BUS / SEAT</Text>
+                <Text style={[s.th, { width: "12%", textAlign: "center" }]}>PNR / REF</Text>
+                <Text style={[s.th, { width: "13%" }]}>DATE</Text>
+                <Text style={[s.th, { width: "31%" }]}>ROUTE</Text>
+                <Text style={[s.th, { width: "8%", textAlign: "center", paddingRight: 0 }]}>DEP.</Text>
+                <Text style={[s.th, { width: "8%", textAlign: "center", paddingRight: 0 }]}>ARR.</Text>
+              </View>
+              {sortedBuses.map((b, i) => (
+                <View style={s.tableRow} key={i}>
+                  <Text style={[s.td, { width: "16%", fontFamily: "Helvetica-Bold" }]}>{b.airline || b.name || "\u2014"}</Text>
+                  <Text style={[s.td, { width: "12%", textAlign: "center" }]}>{b.flightNumber || b.flightNo || b.vehicleType || "\u2014"}</Text>
+                  <Text style={[s.td, { width: "12%", textAlign: "center", fontFamily: "Helvetica-Bold", color: C.gn3 }]}>{b.pnr || "\u2014"}</Text>
+                  <Text style={[s.td, { width: "13%" }]}>{b.date ? formatDateSafe(b.date) : (b.day ? `Day ${b.day}` : "\u2014")}</Text>
+                  <Text style={[s.td, { width: "31%" }]}>{formatFlightRoute(b.from, b.to, b.route)}</Text>
+                  <Text style={[s.td, { width: "8%", textAlign: "center", paddingRight: 0 }]}>{b.departure || b.departureTime || "\u2014"}</Text>
+                  <Text style={[s.td, { width: "8%", textAlign: "center", paddingRight: 0 }]}>{b.arrival || b.arrivalTime || "\u2014"}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
         {/* ACCOMMODATION DETAILS */}
         {sortedAccommodations.length > 0 && (() => {
           // Group same-hotel entries (same name + same check-in/out) into one row
@@ -890,15 +946,23 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
                       dayTransfers.sort((a, b) => parseTimeToMinutes(a.departureTime) - parseTimeToMinutes(b.departureTime));
                       const hasFlight = dayTransfers.some((d) => d.type === "flight");
                       const hasTrain = dayTransfers.some((d) => d.type === "train");
-                      const hasRoad = dayTransfers.some((d) => d.type !== "flight" && d.type !== "train");
+                      const hasBus = dayTransfers.some((d) => d.type === "bus");
+                      const hasRoad = dayTransfers.some((d) => d.type !== "flight" && d.type !== "train" && d.type !== "bus");
+                      const modeParts: string[] = [];
+                      if (hasFlight) modeParts.push("FLIGHTS");
+                      if (hasTrain) modeParts.push("TRAINS");
+                      if (hasBus) modeParts.push("INTERCITY BUS");
+                      if (hasRoad) modeParts.push("TRANSFERS");
                       const sectionHeading =
-                        hasFlight && hasTrain
-                          ? (hasRoad ? "FLIGHTS, TRAINS & TRANSFERS" : "FLIGHTS & TRAINS")
+                        modeParts.length > 1
+                          ? `${modeParts.slice(0, -1).join(", ")} & ${modeParts[modeParts.length - 1]}`
                           : hasFlight
-                            ? (hasRoad ? "FLIGHTS & TRANSFERS" : "FLIGHT TRANSITS")
+                            ? "FLIGHT TRANSITS"
                             : hasTrain
-                              ? (hasRoad ? "TRAINS & TRANSFERS" : "TRAIN TRANSITS")
-                              : "TRANSFERS & TRANSPORTATION";
+                              ? "TRAIN TRANSITS"
+                              : hasBus
+                                ? "INTERCITY BUS TRANSITS"
+                                : "TRANSFERS & TRANSPORTATION";
                       const sectionIcon = hasFlight ? ICONS.flight : hasTrain ? ICONS.train : ICONS.bus;
 
                       return (
