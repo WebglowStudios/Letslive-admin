@@ -77,7 +77,7 @@ interface Activity {
   transfers?: ActivityTransfer[];
 }
 interface CPayment { _id: string; milestone: string; category?: 'all' | 'flight' | 'hotel' | 'land' | 'visa' | 'insurance' | 'misc'; amount: number; paidAmount: number; dueDate: string; paidDate: string; status: string; financeStatus: string; paymentLinkEnabled: boolean; paymentLink: string; paymentMode: string; transactionId: string; remarks?: string; _isManual?: boolean; booking?: any; }
-interface OpData { _id: string; operationId: string; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; insuranceCost?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
+interface OpData { _id: string; operationId: string; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
 
 export const getWebsiteBaseUrl = (_brand?: string, _bookingId?: string, _operationId?: string) => {
   const envUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
@@ -5519,7 +5519,11 @@ export default function OperationDetailPage() {
           return s + base + transferCost;
         }, 0);
         const visaCost = op.visaCost || 0;
+        const visaPayStatus = (op.visaPaymentStatus || "pending").toLowerCase();
+        const visaVendorPaid = visaPayStatus === "paid" ? visaCost : visaPayStatus === "partial" ? Math.min(visaCost, op.visaPaidAmount || 0) : 0;
         const insuranceCost = op.insuranceCost || 0;
+        const insurancePayStatus = (op.insurancePaymentStatus || "pending").toLowerCase();
+        const insuranceVendorPaid = insurancePayStatus === "paid" ? insuranceCost : insurancePayStatus === "partial" ? Math.min(insuranceCost, op.insurancePaidAmount || 0) : 0;
         const miscList = op.miscCharges || [];
         const miscTotal = miscList.reduce((s, c) => s + (c.amount || 0), 0);
         const total = tCost+aCost+actCost+visaCost+insuranceCost+miscTotal;
@@ -5533,41 +5537,138 @@ export default function OperationDetailPage() {
           const transferPaid = (a.transfers || []).reduce((ts, tr) => ts + (tr.hasPricing ? (tr.paymentStatus?.toLowerCase() === "paid" ? (tr.vendorCost || 0) : tr.paymentStatus?.toLowerCase() === "partial" ? (tr.paidAmount || 0) : 0) : 0), 0);
           return s + basePaid + transferPaid;
         }, 0);
-        const vendorPaid = tPaid+aPaid+actPaid;
+        const vendorPaid = tPaid+aPaid+actPaid+visaVendorPaid+insuranceVendorPaid;
         return (
           <div className="space-y-4">
             {/* VISA + MISC CHARGES EDITOR */}
             <div className="bg-white rounded-xl border border-slate-200 p-6">
               <h3 className="text-sm font-bold text-slate-800 mb-4">Additional Costs</h3>
               <div className="space-y-4">
-                {/* Visa & Insurance Costs */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <CostInput
-                    label="Visa Cost (₹)"
-                    value={op.visaCost || 0}
-                    subtitle="Total visa/immigration fees"
-                    onSave={async (val) => {
-                      setOp((prev) => (prev ? { ...prev, visaCost: val } : prev));
-                      try {
-                        await api.put(`/operations/${id}`, { visaCost: val });
-                      } catch (err) {
-                        console.error("Failed to update visa cost", err);
-                      }
-                    }}
-                  />
-                  <CostInput
-                    label="Insurance Cost (₹)"
-                    value={op.insuranceCost || 0}
-                    subtitle="Travel insurance charges"
-                    onSave={async (val) => {
-                      setOp((prev) => (prev ? { ...prev, insuranceCost: val } : prev));
-                      try {
-                        await api.put(`/operations/${id}`, { insuranceCost: val });
-                      } catch (err) {
-                        console.error("Failed to update insurance cost", err);
-                      }
-                    }}
-                  />
+                {/* Visa & Insurance Costs with Payment Status */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {/* Visa Cost + Paid/Pending Controls */}
+                  <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-3">
+                    <CostInput
+                      label="Visa Cost (₹)"
+                      value={op.visaCost || 0}
+                      subtitle="Total visa/immigration fees"
+                      onSave={async (val) => {
+                        const nextPaid = visaPayStatus === "paid" ? val : visaPayStatus === "partial" ? Math.min(val, op.visaPaidAmount || 0) : 0;
+                        setOp((prev) => (prev ? { ...prev, visaCost: val, visaPaidAmount: nextPaid } : prev));
+                        try {
+                          await api.put(`/operations/${id}`, { visaCost: val, visaPaidAmount: nextPaid });
+                        } catch (err) {
+                          console.error("Failed to update visa cost", err);
+                        }
+                      }}
+                    />
+                    <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
+                      <div className="flex items-center gap-2">
+                        <label className="text-[10px] font-bold text-slate-500 uppercase">Payment Status</label>
+                        <select
+                          value={visaPayStatus}
+                          onChange={async (e) => {
+                            const nextStatus = e.target.value as "pending" | "partial" | "paid";
+                            const nextPaid = nextStatus === "paid" ? visaCost : nextStatus === "pending" ? 0 : Math.min(visaCost, op.visaPaidAmount || 0);
+                            setOp((prev) => (prev ? { ...prev, visaPaymentStatus: nextStatus, visaPaidAmount: nextPaid } : prev));
+                            try {
+                              await api.put(`/operations/${id}`, { visaPaymentStatus: nextStatus, visaPaidAmount: nextPaid });
+                            } catch (err) {
+                              console.error("Failed to update visa payment status", err);
+                            }
+                          }}
+                          className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        >
+                          {PAY_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                        </select>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        visaPayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
+                        visaPayStatus === "partial" ? "bg-amber-100 text-amber-700" :
+                        "bg-slate-200 text-slate-600"
+                      }`}>
+                        {visaPayStatus === "paid" ? `Paid ${formatCurrency(visaCost)}` : visaPayStatus === "partial" ? `Partial · Due ${formatCurrency(Math.max(0, visaCost - visaVendorPaid))}` : "Unpaid"}
+                      </span>
+                    </div>
+                    {visaPayStatus === "partial" && (
+                      <CostInput
+                        label="Visa Paid (₹)"
+                        value={op.visaPaidAmount || 0}
+                        subtitle={`Remaining: ${formatCurrency(Math.max(0, visaCost - (op.visaPaidAmount || 0)))}`}
+                        onSave={async (val) => {
+                          const clamped = Math.min(visaCost, Math.max(0, val));
+                          setOp((prev) => (prev ? { ...prev, visaPaidAmount: clamped } : prev));
+                          try {
+                            await api.put(`/operations/${id}`, { visaPaidAmount: clamped });
+                          } catch (err) {
+                            console.error("Failed to update visa paid amount", err);
+                          }
+                        }}
+                      />
+                    )}
+                  </div>
+
+                  {/* Insurance Cost + Paid/Pending Controls */}
+                  <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-3">
+                    <CostInput
+                      label="Insurance Cost (₹)"
+                      value={op.insuranceCost || 0}
+                      subtitle="Travel insurance charges"
+                      onSave={async (val) => {
+                        const nextPaid = insurancePayStatus === "paid" ? val : insurancePayStatus === "partial" ? Math.min(val, op.insurancePaidAmount || 0) : 0;
+                        setOp((prev) => (prev ? { ...prev, insuranceCost: val, insurancePaidAmount: nextPaid } : prev));
+                        try {
+                          await api.put(`/operations/${id}`, { insuranceCost: val, insurancePaidAmount: nextPaid });
+                        } catch (err) {
+                          console.error("Failed to update insurance cost", err);
+                        }
+                      }}
+                    />
+                    <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
+                      <div className="flex items-center gap-2">
+                        <label className="text-[10px] font-bold text-slate-500 uppercase">Payment Status</label>
+                        <select
+                          value={insurancePayStatus}
+                          onChange={async (e) => {
+                            const nextStatus = e.target.value as "pending" | "partial" | "paid";
+                            const nextPaid = nextStatus === "paid" ? insuranceCost : nextStatus === "pending" ? 0 : Math.min(insuranceCost, op.insurancePaidAmount || 0);
+                            setOp((prev) => (prev ? { ...prev, insurancePaymentStatus: nextStatus, insurancePaidAmount: nextPaid } : prev));
+                            try {
+                              await api.put(`/operations/${id}`, { insurancePaymentStatus: nextStatus, insurancePaidAmount: nextPaid });
+                            } catch (err) {
+                              console.error("Failed to update insurance payment status", err);
+                            }
+                          }}
+                          className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        >
+                          {PAY_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                        </select>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        insurancePayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
+                        insurancePayStatus === "partial" ? "bg-amber-100 text-amber-700" :
+                        "bg-slate-200 text-slate-600"
+                      }`}>
+                        {insurancePayStatus === "paid" ? `Paid ${formatCurrency(insuranceCost)}` : insurancePayStatus === "partial" ? `Partial · Due ${formatCurrency(Math.max(0, insuranceCost - insuranceVendorPaid))}` : "Unpaid"}
+                      </span>
+                    </div>
+                    {insurancePayStatus === "partial" && (
+                      <CostInput
+                        label="Insurance Paid (₹)"
+                        value={op.insurancePaidAmount || 0}
+                        subtitle={`Remaining: ${formatCurrency(Math.max(0, insuranceCost - (op.insurancePaidAmount || 0)))}`}
+                        onSave={async (val) => {
+                          const clamped = Math.min(insuranceCost, Math.max(0, val));
+                          setOp((prev) => (prev ? { ...prev, insurancePaidAmount: clamped } : prev));
+                          try {
+                            await api.put(`/operations/${id}`, { insurancePaidAmount: clamped });
+                          } catch (err) {
+                            console.error("Failed to update insurance paid amount", err);
+                          }
+                        }}
+                      />
+                    )}
+                  </div>
                 </div>
                 {/* Misc Charges */}
                 <div>
@@ -5628,8 +5729,32 @@ export default function OperationDetailPage() {
               <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Flights & Trains ({transports.length})</span><span className="text-sm text-red-600">-{formatCurrency(tCost)}</span></div>
               <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Accommodation ({accommodations.length})</span><span className="text-sm text-red-600">-{formatCurrency(aCost)}</span></div>
               <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Itinerary Days & Transfers ({activities.length})</span><span className="text-sm text-red-600">-{formatCurrency(actCost)}</span></div>
-              {visaCost > 0 && <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Visa Cost</span><span className="text-sm text-red-600">-{formatCurrency(visaCost)}</span></div>}
-              {insuranceCost > 0 && <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Insurance Cost</span><span className="text-sm text-red-600">-{formatCurrency(insuranceCost)}</span></div>}
+              {visaCost > 0 && (
+                <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                  <span className="text-sm text-slate-600 flex items-center gap-2">
+                    Visa Cost
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                      visaPayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
+                      visaPayStatus === "partial" ? "bg-amber-100 text-amber-700" :
+                      "bg-slate-100 text-slate-600"
+                    }`}>{visaPayStatus}</span>
+                  </span>
+                  <span className="text-sm text-red-600">-{formatCurrency(visaCost)}</span>
+                </div>
+              )}
+              {insuranceCost > 0 && (
+                <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                  <span className="text-sm text-slate-600 flex items-center gap-2">
+                    Insurance Cost
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                      insurancePayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
+                      insurancePayStatus === "partial" ? "bg-amber-100 text-amber-700" :
+                      "bg-slate-100 text-slate-600"
+                    }`}>{insurancePayStatus}</span>
+                  </span>
+                  <span className="text-sm text-red-600">-{formatCurrency(insuranceCost)}</span>
+                </div>
+              )}
               {miscList.map((c, ci) => (<div key={ci} className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">{c.label || "Misc Charge"}</span><span className="text-sm text-red-600">-{formatCurrency(c.amount)}</span></div>))}
               <div className="flex justify-between py-2 border-b border-slate-200"><span className="text-sm font-semibold">Total Cost</span><span className="text-sm font-bold text-red-600">-{formatCurrency(total)}</span></div>
               <div className="flex justify-between py-3 border-t-2 border-slate-300"><span className="font-bold">Profit</span><span className={`text-lg font-bold ${profit>=0?"text-emerald-600":"text-red-600"}`}>{formatCurrency(profit)}</span></div>
