@@ -6,6 +6,11 @@ import Link from "next/link";
 import { ArrowLeft, IndianRupee, Plus, Sparkles, Trash2, Users } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { MicroTestingBanner } from "@/components/micro-bookings/MicroTestingBanner";
+import {
+  AIRLINE_CATALOG,
+  AirlineLogoBadge,
+  POPULAR_AIRLINE_PRESETS,
+} from "@/components/micro-bookings/airlineLogos";
 import { ServiceIcon } from "@/components/micro-bookings/MicroVoucherModal";
 import {
   MicroBookingRecord,
@@ -614,6 +619,54 @@ export default function NewMicroBookingPage() {
                   </div>
                 </div>
 
+                {/* Airline Carrier Selector + Live Logo Preview for Flights */}
+                {row.serviceType === "flight" && (
+                  <div className="rounded-xl border border-cyan-100 bg-cyan-50/40 p-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <AirlineLogoBadge
+                        airline={row.details.airline}
+                        flightNumber={row.details.flightNumber}
+                        size="md"
+                        showName
+                      />
+                      <span className="text-[11px] text-slate-500">
+                        Quick-pick an airline (or type any carrier below to auto-match its logo)
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {POPULAR_AIRLINE_PRESETS.map((preset) => {
+                        const isSelected =
+                          (row.details.airline || "").toLowerCase() === preset.name.toLowerCase();
+                        return (
+                          <button
+                            key={preset.code}
+                            type="button"
+                            onClick={() => {
+                              updateServiceDetail(idx, "airline", preset.name);
+                              if (!row.details.flightNumber) {
+                                updateServiceDetail(idx, "flightNumber", `${preset.code}-`);
+                              }
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                              isSelected
+                                ? "bg-white border-cyan-500 text-cyan-800 shadow-2xs ring-1 ring-cyan-400"
+                                : "bg-white border-slate-200 text-slate-700 hover:border-cyan-300"
+                            }`}
+                          >
+                            <AirlineLogoBadge airline={preset.name} size="sm" />
+                            <span>{preset.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <datalist id="micro-airline-datalist">
+                      {AIRLINE_CATALOG.map((item) => (
+                        <option key={item.code} value={item.name} />
+                      ))}
+                    </datalist>
+                  </div>
+                )}
+
                 {/* Type-Specific Specs */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
                   {DYNAMIC_FIELDS[row.serviceType].map((field) => (
@@ -638,6 +691,7 @@ export default function NewMicroBookingPage() {
                         <input
                           required={field.required}
                           type="text"
+                          list={row.serviceType === "flight" && field.key === "airline" ? "micro-airline-datalist" : undefined}
                           value={row.details[field.key] || ""}
                           onChange={(e) => updateServiceDetail(idx, field.key, e.target.value)}
                           placeholder={field.placeholder}

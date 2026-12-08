@@ -33,6 +33,7 @@ import {
   getServicesList,
   getTravellersList,
 } from "./mockData";
+import { AirlineLogoBadge } from "./airlineLogos";
 import { generateMicroVoucherPdf } from "@/lib/generateMicroVoucherPdf";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
@@ -376,7 +377,12 @@ export function MicroVoucherPreviewCard({
                     return (
                       <tr key={srv.id} style={{ borderTop: "1px solid #d4ecf0" }}>
                         <td className="px-3 py-2 font-bold" style={{ color: "#0a1a1f" }}>
-                          {[d.airline, d.flightNumber].filter(Boolean).join(" ") || srv.title}
+                          <AirlineLogoBadge
+                            airline={d.airline}
+                            flightNumber={d.flightNumber}
+                            size="sm"
+                            showName
+                          />
                         </td>
                         <td className="px-3 py-2 font-mono font-bold" style={{ color: "#007a96" }}>
                           {d.pnr || srv.referenceCode}
@@ -956,13 +962,21 @@ export function MicroClientWebViewCard({
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="flex items-start gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-700 flex items-center justify-center shrink-0">
-                            {srv.serviceType === "cab" ? (
-                              <TransportModeBadgeIcon mode={d.transportMode} vehicle={d.vehicleType} />
-                            ) : (
-                              <ServiceIcon type={srv.serviceType} size={18} />
-                            )}
-                          </div>
+                          {srv.serviceType === "flight" ? (
+                            <AirlineLogoBadge
+                              airline={d.airline}
+                              flightNumber={d.flightNumber}
+                              size="lg"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-700 flex items-center justify-center shrink-0">
+                              {srv.serviceType === "cab" ? (
+                                <TransportModeBadgeIcon mode={d.transportMode} vehicle={d.vehicleType} />
+                              ) : (
+                                <ServiceIcon type={srv.serviceType} size={18} />
+                              )}
+                            </div>
+                          )}
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700">

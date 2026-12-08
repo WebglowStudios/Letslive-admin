@@ -9,6 +9,7 @@ import {
   pdf,
   Svg,
   Path,
+  Polygon,
   Link,
 } from "@react-pdf/renderer";
 import {
@@ -19,6 +20,7 @@ import {
   getServicesList,
   getTravellersList,
 } from "@/components/micro-bookings/mockData";
+import { resolveAirlineBrand } from "@/components/micro-bookings/airlineLogos";
 
 const C = {
   gn: "#004d5e",
@@ -428,27 +430,77 @@ const MicroServiceVoucherDocument = ({
             </View>
             <View style={s.table}>
               <View style={s.tableHeaderRow}>
-                <Text style={[s.th, { width: "17%" }]}>Airline / No.</Text>
+                <Text style={[s.th, { width: "23%" }]}>Airline / No.</Text>
                 <Text style={[s.th, { width: "12%" }]}>PNR</Text>
-                <Text style={[s.th, { width: "25%" }]}>Sector</Text>
-                <Text style={[s.th, { width: "23%" }]}>Schedule</Text>
-                <Text style={[s.th, { width: "23%" }]}>Baggage &amp; Seats</Text>
+                <Text style={[s.th, { width: "22%" }]}>Sector</Text>
+                <Text style={[s.th, { width: "21%" }]}>Schedule</Text>
+                <Text style={[s.th, { width: "22%" }]}>Baggage &amp; Seats</Text>
               </View>
               {flights.map((srv) => {
                 const d = srv.details || {};
+                const brand = resolveAirlineBrand(d.airline, d.flightNumber);
                 return (
-                  <View style={s.tableRow} key={srv.id}>
-                    <Text style={[s.td, { width: "17%", fontFamily: "Helvetica-Bold" }]}>
-                      {d.airline || ""} {d.flightNumber || ""}
-                    </Text>
+                  <View style={[s.tableRow, { alignItems: "center" }]} key={srv.id}>
+                    <View style={{ width: "23%", paddingHorizontal: 4, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      {brand.localImage ? (
+                        <View
+                          style={{
+                            width: 22,
+                            height: 22,
+                            backgroundColor: C.white,
+                            borderRadius: 4,
+                            borderWidth: 1,
+                            borderColor: C.line,
+                            padding: 1.5,
+                            justifyContent: "center",
+                            alignItems: "center",
+                          }}
+                        >
+                          <Image
+                            src={getLogoImg(brand.localImage.replace(/^\//, ""))}
+                            style={{ width: 18, height: 18, objectFit: "contain" }}
+                          />
+                        </View>
+                      ) : (
+                        <View
+                          style={{
+                            width: 22,
+                            height: 22,
+                            backgroundColor: brand.primaryColor,
+                            borderRadius: 4,
+                            borderWidth: 1,
+                            borderColor: brand.accentColor,
+                            justifyContent: "center",
+                            alignItems: "center",
+                            position: "relative",
+                            overflow: "hidden",
+                          }}
+                        >
+                          <Svg width={22} height={22} viewBox="0 0 22 22" style={{ position: "absolute", top: 0, left: 0 }}>
+                            <Polygon points="14,0 22,0 22,9" fill={brand.accentColor} />
+                          </Svg>
+                          <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.white }}>
+                            {brand.code}
+                          </Text>
+                        </View>
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.ink }}>
+                          {d.airline || brand.name}
+                        </Text>
+                        <Text style={{ fontSize: 7.5, color: C.ink3 }}>
+                          {d.flightNumber || ""}
+                        </Text>
+                      </View>
+                    </View>
                     <Text style={[s.td, { width: "12%", fontFamily: "Helvetica-Bold", color: C.gn2 }]}>
                       {d.pnr || srv.referenceCode}
                     </Text>
-                    <Text style={[s.td, { width: "25%" }]}>
+                    <Text style={[s.td, { width: "22%" }]}>
                       {d.from || "—"} to {d.to || "—"}
                     </Text>
-                    <Text style={[s.td, { width: "23%" }]}>{d.schedule || formatDateSafe(srv.serviceDate)}</Text>
-                    <Text style={[s.td, { width: "23%" }]}>
+                    <Text style={[s.td, { width: "21%" }]}>{d.schedule || formatDateSafe(srv.serviceDate)}</Text>
+                    <Text style={[s.td, { width: "22%" }]}>
                       {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).join(" · ") || "—"}
                     </Text>
                   </View>

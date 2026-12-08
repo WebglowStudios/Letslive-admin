@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Search, Filter, Plus, Eye, FileText, Globe, TrendingUp } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { MicroTestingBanner } from "@/components/micro-bookings/MicroTestingBanner";
+import { AirlineLogoBadge } from "@/components/micro-bookings/airlineLogos";
 import { MicroVoucherModal, ServiceIcon } from "@/components/micro-bookings/MicroVoucherModal";
 import {
   MicroBookingRecord,
@@ -218,6 +219,7 @@ export default function MicroBookingsPage() {
                   const travellers = getTravellersList(b);
                   const fin = computeMicroFinancials(b);
                   const cfg = SERVICE_CONFIG[b.serviceType];
+                  const primaryFlight = services.find((s) => s.serviceType === "flight");
                   return (
                     <tr key={b.id} className="hover:bg-slate-50">
                       <td className="px-5 py-4">
@@ -255,9 +257,18 @@ export default function MicroBookingsPage() {
                             );
                           })}
                         </div>
-                        <p className="text-sm font-medium text-slate-700 mt-1 max-w-[230px] truncate" title={b.title}>
-                          {b.title}
-                        </p>
+                        <div className="flex items-center gap-2 mt-1">
+                          {primaryFlight && (
+                            <AirlineLogoBadge
+                              airline={primaryFlight.details?.airline}
+                              flightNumber={primaryFlight.details?.flightNumber}
+                              size="sm"
+                            />
+                          )}
+                          <p className="text-sm font-medium text-slate-700 max-w-[230px] truncate" title={b.title}>
+                            {b.title}
+                          </p>
+                        </div>
                         <p className="text-[11px] text-slate-400">
                           Vendors: {fin.uniqueVendors.join(", ")}
                         </p>

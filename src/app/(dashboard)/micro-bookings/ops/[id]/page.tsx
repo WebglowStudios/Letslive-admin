@@ -21,6 +21,7 @@ import {
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { MicroTestingBanner } from "@/components/micro-bookings/MicroTestingBanner";
 import { generateMicroVoucherPdf } from "@/lib/generateMicroVoucherPdf";
+import { AirlineLogoBadge } from "@/components/micro-bookings/airlineLogos";
 import {
   MicroClientWebViewCard,
   MicroVoucherPreviewCard,
@@ -426,6 +427,13 @@ export default function MicroOpDetailPage() {
                         <ServiceIcon type={srv.serviceType} size={12} />
                         {sCfg.shortLabel}
                       </span>
+                      {srv.serviceType === "flight" && (
+                        <AirlineLogoBadge
+                          airline={srv.details?.airline}
+                          flightNumber={srv.details?.flightNumber}
+                          size="sm"
+                        />
+                      )}
                       <span className="text-sm font-bold text-slate-800">{srv.title}</span>
                     </div>
 
@@ -621,6 +629,13 @@ export default function MicroOpDetailPage() {
                         <ServiceIcon type={srv.serviceType} size={11} />
                         {sCfg.shortLabel}
                       </span>
+                      {srv.serviceType === "flight" && (
+                        <AirlineLogoBadge
+                          airline={srv.details?.airline}
+                          flightNumber={srv.details?.flightNumber}
+                          size="sm"
+                        />
+                      )}
                       <span className="text-sm font-bold text-slate-800">{srv.title}</span>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
