@@ -995,6 +995,9 @@ export default function OperationDetailPage() {
   async function updateStatus(s: string) { await api.put(`/operations/${id}`, { status: s }); fetchAll(); }
   async function recalculate() {
     try {
+      if (totalDirtyCount > 0) {
+        await saveAllDirty(undefined, { silent: true });
+      }
       await api.put(`/operations/${id}/recalculate`);
       await fetchAll();
       const existing = document.getElementById('save-toast');
@@ -2683,7 +2686,7 @@ export default function OperationDetailPage() {
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                                Included (Base Hotel)
+                                Included (Default Hotel)
                               </span>
                             )}
                           </div>
@@ -4230,7 +4233,13 @@ export default function OperationDetailPage() {
                                     onChange={(v) => {
                                       const u = [...activities];
                                       const currentTransfers = [...(u[idx].transfers || [])];
-                                      currentTransfers[li] = { ...currentTransfers[li], vendorCost: Number(v) };
+                                      const nextCost = Number(v) || 0;
+                                      const isPaid = currentTransfers[li]?.paymentStatus?.toLowerCase() === "paid";
+                                      currentTransfers[li] = {
+                                        ...currentTransfers[li],
+                                        vendorCost: nextCost,
+                                        ...(isPaid ? { paidAmount: nextCost } : {}),
+                                      };
                                       u[idx] = { ...u[idx], transfers: currentTransfers };
                                       setActivities(u);
                                     }}
@@ -4261,7 +4270,9 @@ export default function OperationDetailPage() {
                                         const u = [...prev];
                                         if (!u[idx]) return prev;
                                         const currentTransfers = [...(u[idx].transfers || [])];
-                                        currentTransfers[li] = { ...currentTransfers[li], paymentStatus: v as any };
+                                        const cur = currentTransfers[li];
+                                        const nextPaid = v === "paid" ? (cur?.vendorCost || 0) : v === "pending" ? 0 : (cur?.paidAmount || 0);
+                                        currentTransfers[li] = { ...cur, paymentStatus: v as any, paidAmount: nextPaid };
                                         u[idx] = { ...u[idx], transfers: currentTransfers };
                                         return u;
                                       });
@@ -5762,7 +5773,21 @@ export default function OperationDetailPage() {
             </div><button onClick={recalculate} className="mt-4 px-4 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold flex items-center gap-2"><Save size={14}/> Sync</button></div>
             <div className="bg-white rounded-xl border border-slate-200 p-6"><h3 className="text-sm font-bold text-slate-800 mb-4">Cash Position</h3><div className="space-y-2">
               <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Customer Paid</span><span className="text-sm font-bold text-emerald-600">{formatCurrency(custRcvd)}</span></div>
-              <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Vendor Paid</span><span className="text-sm font-bold text-red-600">{formatCurrency(vendorPaid)}</span></div>
+              <div className="py-2 border-b border-slate-100">
+                <div className="flex justify-between">
+                  <span className="text-sm text-slate-600">Vendor Paid</span>
+                  <span className="text-sm font-bold text-red-600">{formatCurrency(vendorPaid)}</span>
+                </div>
+                {vendorPaid > 0 && (
+                  <div className="mt-1 pl-2 space-y-0.5 text-[11px] text-slate-400">
+                    {tPaid > 0 && <div className="flex justify-between"><span>Flights &amp; Trains Paid</span><span>{formatCurrency(tPaid)}</span></div>}
+                    {aPaid > 0 && <div className="flex justify-between"><span>Accommodation Paid</span><span>{formatCurrency(aPaid)}</span></div>}
+                    {actPaid > 0 && <div className="flex justify-between"><span>Days &amp; Separate Transfers Paid</span><span>{formatCurrency(actPaid)}</span></div>}
+                    {visaVendorPaid > 0 && <div className="flex justify-between"><span>Visa Paid</span><span>{formatCurrency(visaVendorPaid)}</span></div>}
+                    {insuranceVendorPaid > 0 && <div className="flex justify-between"><span>Insurance Paid</span><span>{formatCurrency(insuranceVendorPaid)}</span></div>}
+                  </div>
+                )}
+              </div>
               <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Vendor Pending</span><span className="text-sm text-amber-600">{formatCurrency(total-vendorPaid)}</span></div>
               <div className="flex justify-between py-3 border-t-2 border-slate-300"><span className="font-bold">Net in Hand</span><span className={`text-lg font-bold ${(custRcvd-vendorPaid)>=0?"text-emerald-600":"text-red-600"}`}>{formatCurrency(custRcvd-vendorPaid)}</span></div>
             </div></div>
