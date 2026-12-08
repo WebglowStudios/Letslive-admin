@@ -130,8 +130,8 @@ export function MicroVoucherPreviewCard({
             {isSingleSubVoucher
               ? `${SERVICE_CONFIG[resolved[0].serviceType].label.toUpperCase()} VOUCHER`
               : fin.isCombo
-              ? "MULTI-SERVICE CONFIRMATION VOUCHER"
-              : "OFFICIAL SERVICE CONFIRMATION VOUCHER"}
+                ? "MULTI-SERVICE CONFIRMATION VOUCHER"
+                : "OFFICIAL SERVICE CONFIRMATION VOUCHER"}
           </p>
         </div>
 
@@ -376,11 +376,11 @@ export function MicroVoucherPreviewCard({
                     const d = srv.details || {};
                     return (
                       <tr key={srv.id} style={{ borderTop: "1px solid #d4ecf0" }}>
-                        <td className="px-3 py-2 font-bold" style={{ color: "#0a1a1f" }}>
+                        <td className="px-3 py-2.5 font-bold" style={{ color: "#0a1a1f" }}>
                           <AirlineLogoBadge
                             airline={d.airline}
                             flightNumber={d.flightNumber}
-                            size="sm"
+                            size="md"
                             showName
                           />
                         </td>
@@ -734,7 +734,7 @@ export function MicroClientWebViewCard({
 
   function handleCopy(text: string, type: "url" | "wa") {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(text).catch(() => {});
+      navigator.clipboard.writeText(text).catch(() => { });
     }
     setCopied(type);
     setTimeout(() => setCopied(null), 1800);
@@ -966,7 +966,7 @@ export function MicroClientWebViewCard({
                             <AirlineLogoBadge
                               airline={d.airline}
                               flightNumber={d.flightNumber}
-                              size="lg"
+                              size="xl"
                             />
                           ) : (
                             <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-700 flex items-center justify-center shrink-0">
@@ -1143,11 +1143,10 @@ export function MicroClientWebViewCard({
                     {formatCurrency(fin.sellingTotal)}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                      fin.paymentState === "paid"
-                        ? "bg-emerald-100 text-emerald-700"
-                        : "bg-amber-100 text-amber-800"
-                    }`}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${fin.paymentState === "paid"
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-amber-100 text-amber-800"
+                      }`}
                   >
                     {fin.paymentState === "paid" ? "Fully Paid" : fin.paymentState}
                   </span>
@@ -1183,8 +1182,8 @@ export function MicroClientWebViewCard({
                   {downloadingId === "all"
                     ? "Generating Consolidated PDF..."
                     : fin.isCombo
-                    ? "Download Consolidated Voucher PDF"
-                    : "Download Official Voucher PDF"}
+                      ? "Download Consolidated Voucher PDF"
+                      : "Download Official Voucher PDF"}
                 </button>
 
                 {fin.pending > 0 && (
@@ -1253,18 +1252,16 @@ export function MicroVoucherModal({
               <button
                 type="button"
                 onClick={() => setMode("voucher")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                  mode === "voucher" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${mode === "voucher" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                  }`}
               >
                 <FileText size={13} /> PDF Voucher
               </button>
               <button
                 type="button"
                 onClick={() => setMode("client")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${
-                  mode === "client" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${mode === "client" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                  }`}
               >
                 <Globe size={13} /> Client Web View
               </button>
@@ -1308,11 +1305,10 @@ export function MicroVoucherModal({
               <button
                 type="button"
                 onClick={() => setSelectedServiceId(undefined)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                  !selectedServiceId
-                    ? "bg-cyan-600 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${!selectedServiceId
+                  ? "bg-cyan-600 text-white"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
               >
                 Consolidated Combo ({services.length})
               </button>
@@ -1321,11 +1317,10 @@ export function MicroVoucherModal({
                   key={srv.id}
                   type="button"
                   onClick={() => setSelectedServiceId(srv.id)}
-                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                    selectedServiceId === srv.id
-                      ? "bg-cyan-600 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${selectedServiceId === srv.id
+                    ? "bg-cyan-600 text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
                 >
                   <ServiceIcon type={srv.serviceType} size={12} />
                   <span>{SERVICE_CONFIG[srv.serviceType].shortLabel}: {srv.referenceCode}</span>

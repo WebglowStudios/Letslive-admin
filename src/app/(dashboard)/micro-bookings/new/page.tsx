@@ -626,7 +626,7 @@ export default function NewMicroBookingPage() {
                       <AirlineLogoBadge
                         airline={row.details.airline}
                         flightNumber={row.details.flightNumber}
-                        size="md"
+                        size="lg"
                         showName
                       />
                       <span className="text-[11px] text-slate-500">

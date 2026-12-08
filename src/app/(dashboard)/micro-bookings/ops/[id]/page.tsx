@@ -431,7 +431,7 @@ export default function MicroOpDetailPage() {
                         <AirlineLogoBadge
                           airline={srv.details?.airline}
                           flightNumber={srv.details?.flightNumber}
-                          size="sm"
+                          size="md"
                         />
                       )}
                       <span className="text-sm font-bold text-slate-800">{srv.title}</span>
@@ -633,7 +633,7 @@ export default function MicroOpDetailPage() {
                         <AirlineLogoBadge
                           airline={srv.details?.airline}
                           flightNumber={srv.details?.flightNumber}
-                          size="sm"
+                          size="md"
                         />
                       )}
                       <span className="text-sm font-bold text-slate-800">{srv.title}</span>

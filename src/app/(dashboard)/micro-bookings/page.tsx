@@ -257,12 +257,12 @@ export default function MicroBookingsPage() {
                             );
                           })}
                         </div>
-                        <div className="flex items-center gap-2 mt-1">
+                        <div className="flex items-center gap-2.5 mt-1.5">
                           {primaryFlight && (
                             <AirlineLogoBadge
                               airline={primaryFlight.details?.airline}
                               flightNumber={primaryFlight.details?.flightNumber}
-                              size="sm"
+                              size="md"
                             />
                           )}
                           <p className="text-sm font-medium text-slate-700 max-w-[230px] truncate" title={b.title}>

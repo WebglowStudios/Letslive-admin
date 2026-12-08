@@ -242,7 +242,7 @@ export function AirlineLogoBadge({
 }: {
   airline?: string;
   flightNumber?: string;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   showName?: boolean;
 }) {
   const brand = resolveAirlineBrand(airline, flightNumber);
@@ -254,28 +254,30 @@ export function AirlineLogoBadge({
 
   const dimClass =
     size === "sm"
-      ? "w-7 h-7 rounded-md"
+      ? "w-10 h-10 rounded-lg"
       : size === "lg"
-      ? "w-11 h-11 rounded-xl"
-      : "w-9 h-9 rounded-lg";
+      ? "w-14 h-14 sm:w-16 sm:h-16 rounded-xl"
+      : size === "xl"
+      ? "w-16 h-16 rounded-2xl"
+      : "w-12 h-12 rounded-xl";
 
   return (
-    <div className="inline-flex items-center gap-2 shrink-0">
+    <div className="inline-flex items-center gap-2.5 shrink-0">
       {brand.localImage && !imgFailed ? (
         <div
-          className={`${dimClass} bg-white border border-slate-200 p-0.5 flex items-center justify-center overflow-hidden shadow-2xs shrink-0`}
+          className={`${dimClass} bg-white border border-slate-200 p-[2px] flex items-center justify-center overflow-hidden shadow-xs shrink-0`}
           title={brand.name}
         >
           <img
             src={brand.localImage}
             alt={brand.name}
             onError={() => setImgFailed(true)}
-            className="w-full h-full object-contain rounded-[4px]"
+            className="w-full h-full object-contain rounded-[6px]"
           />
         </div>
       ) : (
         <div
-          className={`${dimClass} border flex flex-col items-center justify-center relative overflow-hidden shadow-2xs shrink-0`}
+          className={`${dimClass} border flex flex-col items-center justify-center relative overflow-hidden shadow-xs shrink-0`}
           style={{
             backgroundColor: brand.primaryColor,
             borderColor: brand.accentColor,
@@ -293,7 +295,11 @@ export function AirlineLogoBadge({
           </svg>
           <span
             className={`relative z-10 font-black tracking-tight text-white leading-none ${
-              size === "sm" ? "text-[10px]" : size === "lg" ? "text-xs" : "text-[11px]"
+              size === "sm"
+                ? "text-xs"
+                : size === "lg" || size === "xl"
+                ? "text-base"
+                : "text-sm"
             }`}
           >
             {brand.code}
@@ -303,11 +309,11 @@ export function AirlineLogoBadge({
 
       {showName && (
         <div className="min-w-0">
-          <p className="text-xs font-bold text-slate-800 leading-tight truncate">
+          <p className="text-sm font-bold text-slate-800 leading-tight truncate">
             {airline || brand.name}
           </p>
           {flightNumber && (
-            <p className="text-[10px] font-mono text-slate-500 leading-tight">{flightNumber}</p>
+            <p className="text-xs font-mono text-slate-500 leading-tight mt-0.5">{flightNumber}</p>
           )}
         </div>
       )}
