@@ -8,12 +8,21 @@ import {
   ArrowLeft, User, Package, MapPin, Calendar, Users, CreditCard,
   CheckCircle, Clock, XCircle, AlertCircle, Phone, Mail,
   RefreshCw, MessageSquare, ExternalLink, ChevronRight, Link as LinkIcon,
-  Building2, Star, BedDouble, Edit2, Check, Download
+  Building2, Star, BedDouble, Edit2, Check, Download, Coins, Wallet
 } from "lucide-react";
 import Link from "next/link";
 import RoleGuard from "@/components/guards/RoleGuard";
 import { usePermission, useRole } from "@/hooks/usePermission";
 import { generateBookingPdf } from "@/lib/generateBookingPdf";
+import {
+  RefundToCoinsModal,
+  CoinsWalletAndCheckoutModal,
+} from "@/components/coins/CoinsSimulatorComponents";
+import {
+  CoinSimulationState,
+  getWalletForUser,
+  loadCoinSimulation,
+} from "@/components/coins/coinSimulation";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface StayOption {
@@ -62,7 +71,7 @@ interface BookingDetail {
     customDestinationText?: string;
   };
   destination?: { _id: string; name: string };
-  enquiry?: string | { _id: string; [key: string]: any };
+  enquiry?: string | { _id: string;[key: string]: any };
   travelDate: string;
   returnDate?: string;
   travellers: { adults: number; children: number; infants: number };
@@ -162,6 +171,9 @@ export default function BookingDetailPage() {
   const [updatingDates, setUpdatingDates] = useState(false);
   const [showDateReasonModal, setShowDateReasonModal] = useState(false);
   const [dateChangeReason, setDateChangeReason] = useState("");
+  const [showRefundCoinsModal, setShowRefundCoinsModal] = useState(false);
+  const [showCoinsWalletModal, setShowCoinsWalletModal] = useState(false);
+  const [coinSimState, setCoinSimState] = useState<CoinSimulationState>(() => loadCoinSimulation());
 
   // Hotel Options state
   const [isEditingHotels, setIsEditingHotels] = useState(false);
@@ -204,8 +216,8 @@ export default function BookingDetailPage() {
     const newUpgradeTotal = isPerGroup
       ? perPaxDelta
       : isCouple
-      ? perPaxDelta * Math.max(1, Math.round((adults + children) / 2))
-      : perPaxDelta * (adults + children);
+        ? perPaxDelta * Math.max(1, Math.round((adults + children) / 2))
+        : perPaxDelta * (adults + children);
     const delta = newUpgradeTotal - (booking.hotelUpgradeTotal || 0);
     return { newUpgradeTotal, delta };
   };
@@ -271,7 +283,7 @@ export default function BookingDetailPage() {
       if (amountStr === null) return;
       const amount = Number(amountStr);
       if (isNaN(amount) || amount <= 0) return alert("Invalid amount entered. Please enter a valid number.");
-      
+
       const mode = window.prompt("Enter Payment Mode (e.g., UPI, Cash, NEFT):", "");
       if (mode === null) return;
       const txId = window.prompt("Enter Transaction ID (optional):", "");
@@ -280,7 +292,7 @@ export default function BookingDetailPage() {
       if (remarks === null) return;
       payload.financeDetails = { paidAmount: amount, mode, transactionId: txId, remarks };
     }
-    
+
     setUpdatingPayment(true);
     try {
       await api.put(`/bookings/${id}/status`, payload);
@@ -319,7 +331,7 @@ export default function BookingDetailPage() {
   const submitPaymentLink = async () => {
     if (!paymentLinkData || !booking) return;
     const { amount, description } = paymentLinkData;
-    
+
     const amountNum = Number(amount);
     if (isNaN(amountNum) || amountNum <= 0) {
       alert("Invalid amount");
@@ -339,7 +351,7 @@ export default function BookingDetailPage() {
       if (res.data?.short_url) {
         setShowPaymentLinkModal(false);
         alert(`Payment link generated! Copied to clipboard.\n${res.data.short_url}`);
-        navigator.clipboard.writeText(res.data.short_url).catch(() => {});
+        navigator.clipboard.writeText(res.data.short_url).catch(() => { });
       } else {
         alert("Failed to get link");
       }
@@ -440,6 +452,18 @@ export default function BookingDetailPage() {
                 <Download size={15} />
                 <span>Download PDF</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setShowRefundCoinsModal(true)}
+                className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 text-sm font-semibold rounded-xl border border-amber-200 transition-colors cursor-pointer self-end"
+                title="Testing simulation only — not functional yet"
+              >
+                <Coins size={15} className="text-amber-600" />
+                <span>Refund to Coins</span>
+                <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold uppercase tracking-wider">
+                  TEST
+                </span>
+              </button>
             </div>
           </div>
         </div>
@@ -506,7 +530,7 @@ export default function BookingDetailPage() {
                     )}
                   </div>
                   {canEditDates && !isEditingDates && (
-                    <button 
+                    <button
                       onClick={() => {
                         setEditTravelDate(booking.travelDate?.split('T')[0] || "");
                         setEditReturnDate(booking.returnDate?.split('T')[0] || "");
@@ -518,7 +542,7 @@ export default function BookingDetailPage() {
                     </button>
                   )}
                 </div>
-                
+
                 {booking.dateChangeHistory && booking.dateChangeHistory.length > 0 && (
                   <div className="mt-4 p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-2">
                     <p className="text-[10px] font-bold text-slate-400 uppercase">Date Change History</p>
@@ -648,16 +672,14 @@ export default function BookingDetailPage() {
                                   <label
                                     key={opt.optionId}
                                     onClick={() => setTempSelectedOptions(prev => ({ ...prev, [idx]: opt.optionId }))}
-                                    className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${
-                                      isSelected
+                                    className={`flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer ${isSelected
                                         ? "bg-white border-cyan-500 shadow-sm ring-2 ring-cyan-500/20"
                                         : "bg-white/60 border-slate-200 hover:border-slate-300"
-                                    }`}
+                                      }`}
                                   >
                                     <div className="flex items-center gap-3">
-                                      <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                                        isSelected ? "border-cyan-600 bg-cyan-600 text-white" : "border-slate-300"
-                                      }`}>
+                                      <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${isSelected ? "border-cyan-600 bg-cyan-600 text-white" : "border-slate-300"
+                                        }`}>
                                         {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                                       </div>
                                       <div>
@@ -842,11 +864,10 @@ export default function BookingDetailPage() {
                               {t.gender}
                             </span>
                           )}
-                          <span className={`px-2 py-0.5 rounded-full font-semibold capitalize ${
-                            t.type === "adult" ? "bg-slate-100 text-slate-600" :
-                            t.type === "child" ? "bg-amber-100 text-amber-700" :
-                            "bg-blue-100 text-blue-700"
-                          }`}>{t.type}</span>
+                          <span className={`px-2 py-0.5 rounded-full font-semibold capitalize ${t.type === "adult" ? "bg-slate-100 text-slate-600" :
+                              t.type === "child" ? "bg-amber-100 text-amber-700" :
+                                "bg-blue-100 text-blue-700"
+                            }`}>{t.type}</span>
                         </div>
                       </div>
                       {t.passportNumber && (
@@ -875,9 +896,8 @@ export default function BookingDetailPage() {
                       </div>
                       <div className="text-right">
                         <p className="text-xs text-slate-400">{formatDate(p.date)}</p>
-                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full capitalize ${
-                          p.status === "success" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
-                        }`}>{p.status}</span>
+                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full capitalize ${p.status === "success" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
+                          }`}>{p.status}</span>
                       </div>
                     </div>
                   ))}
@@ -968,6 +988,47 @@ export default function BookingDetailPage() {
                   <Phone size={11} /> {booking.user?.phone}
                 </a>
               )}
+
+              {/* Simulated Let's Live Coins Preview for this Guest */}
+              {(() => {
+                const wallet = getWalletForUser(coinSimState, {
+                  _id: booking.user?._id,
+                  email: booking.user?.email || booking.primaryTraveller?.email,
+                  name: booking.user ? `${booking.user.firstName} ${booking.user.lastName}` : undefined,
+                  phone: booking.user?.phone || booking.primaryTraveller?.phone,
+                });
+                return (
+                  <div className="mt-3.5 pt-3.5 border-t border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1">
+                        <Coins size={11} /> Coins Wallet
+                        <span className="px-1 py-0.5 rounded bg-amber-500 text-white text-[8px] font-bold uppercase">
+                          TEST
+                        </span>
+                      </span>
+                      <span className="text-xs font-extrabold text-amber-700">
+                        {wallet.balance.toLocaleString("en-IN")} Coins
+                      </span>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowRefundCoinsModal(true)}
+                        className="flex-1 py-1.5 px-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[11px] font-semibold text-amber-800 cursor-pointer"
+                      >
+                        Credit Refund
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowCoinsWalletModal(true)}
+                        className="flex-1 py-1.5 px-2 rounded-lg bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-[11px] font-semibold text-cyan-800 inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Wallet size={11} /> Checkout Sim
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Links */}
@@ -1003,7 +1064,7 @@ export default function BookingDetailPage() {
           </div>
         </div>
       </div>
-      
+
       {/* Payment Link Modal */}
       {showPaymentLinkModal && paymentLinkData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
@@ -1015,8 +1076,8 @@ export default function BookingDetailPage() {
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Amount (₹)</label>
-                <input 
-                  type="number" 
+                <input
+                  type="number"
                   value={paymentLinkData.amount}
                   onChange={(e) => setPaymentLinkData({ ...paymentLinkData, amount: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
@@ -1024,8 +1085,8 @@ export default function BookingDetailPage() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Description</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={paymentLinkData.description}
                   onChange={(e) => setPaymentLinkData({ ...paymentLinkData, description: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
@@ -1052,7 +1113,7 @@ export default function BookingDetailPage() {
             </div>
             <div className="p-5">
               <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Please provide a reason</label>
-              <textarea 
+              <textarea
                 value={dateChangeReason}
                 onChange={(e) => setDateChangeReason(e.target.value)}
                 placeholder="e.g. User requested via phone, Flight cancelled, Calamity..."
@@ -1067,6 +1128,39 @@ export default function BookingDetailPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {showRefundCoinsModal && (
+        <RefundToCoinsModal
+          userId={booking.user?._id || booking._id}
+          userName={
+            booking.user
+              ? `${booking.user.firstName} ${booking.user.lastName}`
+              : `${booking.primaryTraveller?.firstName || ""} ${booking.primaryTraveller?.lastName || ""}`.trim()
+          }
+          userEmail={booking.user?.email || booking.primaryTraveller?.email || "customer@example.com"}
+          userPhone={booking.user?.phone || booking.primaryTraveller?.phone}
+          bookingRef={booking.bookingId}
+          packageTitle={pkg?.name}
+          defaultAmount={booking.paidAmount || booking.totalAmount || 15000}
+          onCredited={(next) => setCoinSimState(next)}
+          onClose={() => setShowRefundCoinsModal(false)}
+        />
+      )}
+
+      {showCoinsWalletModal && (
+        <CoinsWalletAndCheckoutModal
+          user={{
+            _id: booking.user?._id || booking._id,
+            email: booking.user?.email || booking.primaryTraveller?.email,
+            name: booking.user
+              ? `${booking.user.firstName} ${booking.user.lastName}`
+              : `${booking.primaryTraveller?.firstName || ""} ${booking.primaryTraveller?.lastName || ""}`.trim(),
+            phone: booking.user?.phone || booking.primaryTraveller?.phone,
+          }}
+          onStateChange={(next) => setCoinSimState(next)}
+          onClose={() => setShowCoinsWalletModal(false)}
+        />
       )}
     </RoleGuard>
   );

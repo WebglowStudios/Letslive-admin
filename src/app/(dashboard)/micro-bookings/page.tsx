@@ -169,18 +169,16 @@ export default function MicroBookingsPage() {
                 key={type}
                 type="button"
                 onClick={() => setServiceFilter(type)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  active
-                    ? "bg-cyan-600 text-white shadow-sm"
-                    : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${active
+                  ? "bg-cyan-600 text-white shadow-sm"
+                  : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  }`}
               >
                 {type !== "all" && <ServiceIcon type={type} size={13} />}
                 <span>{label}</span>
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
-                  }`}
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] ${active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                    }`}
                 >
                   {count}
                 </span>
@@ -236,8 +234,8 @@ export default function MicroBookingsPage() {
                               COMBO ({services.length})
                             </span>
                           )}
-                          <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
-                            PREVIEW
+                          <span className="text-[10px] font-bold text-white bg-amber-500 px-1.5 py-0.5 rounded uppercase tracking-wider">
+                            TEST
                           </span>
                         </div>
                       </td>
@@ -294,9 +292,8 @@ export default function MicroBookingsPage() {
 
                       <td className="px-5 py-4">
                         <span
-                          className={`px-2 py-1 rounded-md text-[10px] font-semibold tracking-wide uppercase whitespace-nowrap ${
-                            STATUS_BADGE[b.status] || "bg-slate-100 text-slate-700"
-                          }`}
+                          className={`px-2 py-1 rounded-md text-[10px] font-semibold tracking-wide uppercase whitespace-nowrap ${STATUS_BADGE[b.status] || "bg-slate-100 text-slate-700"
+                            }`}
                         >
                           {b.status.replace("-", " ")}
                         </span>
@@ -304,13 +301,12 @@ export default function MicroBookingsPage() {
 
                       <td className="px-5 py-4">
                         <span
-                          className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${
-                            fin.paymentState === "paid"
-                              ? "bg-emerald-100 text-emerald-700"
-                              : fin.paymentState === "partial"
+                          className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${fin.paymentState === "paid"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : fin.paymentState === "partial"
                               ? "bg-blue-100 text-blue-700"
                               : "bg-amber-100 text-amber-700"
-                          }`}
+                            }`}
                         >
                           {fin.paymentState}
                         </span>

@@ -4,11 +4,17 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { User } from "@/types";
 import { formatDate } from "@/lib/utils";
-import { Search, Trash2, UserPlus, X, Copy, Eye, EyeOff, KeyRound, Check, Shield } from "lucide-react";
+import { Search, Trash2, UserPlus, X, Copy, Eye, EyeOff, KeyRound, Check, Shield, Coins } from "lucide-react";
 import Link from "next/link";
 import RoleGuard from "@/components/guards/RoleGuard";
 import { usePermission, useRole } from "@/hooks/usePermission";
 import PhoneInput from "@/components/ui/PhoneInput";
+import { CoinsWalletAndCheckoutModal } from "@/components/coins/CoinsSimulatorComponents";
+import {
+  CoinSimulationState,
+  getWalletForUser,
+  loadCoinSimulation,
+} from "@/components/coins/coinSimulation";
 
 function generatePassword() {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#$!";
@@ -500,6 +506,8 @@ export default function UsersPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showAddCustomer, setShowAddCustomer] = useState(false);
   const [managePasswordUser, setManagePasswordUser] = useState<User | null>(null);
+  const [coinWalletUser, setCoinWalletUser] = useState<User | null>(null);
+  const [coinSimState, setCoinSimState] = useState<CoinSimulationState>(() => loadCoinSimulation());
   const canDelete = usePermission("users.delete");
   const currentRole = useRole();
   const isAdmin = currentRole === "admin";
@@ -563,6 +571,19 @@ export default function UsersPage() {
         />
       )}
 
+      {coinWalletUser && (
+        <CoinsWalletAndCheckoutModal
+          user={{
+            _id: coinWalletUser._id,
+            email: coinWalletUser.email,
+            name: `${coinWalletUser.firstName} ${coinWalletUser.lastName}`.trim(),
+            phone: coinWalletUser.phone,
+          }}
+          onStateChange={(next) => setCoinSimState(next)}
+          onClose={() => setCoinWalletUser(null)}
+        />
+      )}
+
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl w-fit">
@@ -601,6 +622,14 @@ export default function UsersPage() {
                   <th className="px-6 py-3">Email</th>
                   <th className="px-6 py-3">Phone</th>
                   <th className="px-6 py-3">Role</th>
+                  <th className="px-6 py-3">
+                    <span className="inline-flex items-center gap-1.5">
+                      Coins Wallet
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold uppercase tracking-wider">
+                        TEST
+                      </span>
+                    </span>
+                  </th>
                   <th className="px-6 py-3">Password</th>
                   <th className="px-6 py-3">Joined</th>
                   {(canDelete || isAdmin) && <th className="px-6 py-3">Actions</th>}
@@ -608,64 +637,89 @@ export default function UsersPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={7} className="px-6 py-12 text-center text-sm text-slate-400">Loading...</td></tr>
+                  <tr><td colSpan={8} className="px-6 py-12 text-center text-sm text-slate-400">Loading...</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={7} className="px-6 py-12 text-center text-sm text-slate-400">No users found</td></tr>
+                  <tr><td colSpan={8} className="px-6 py-12 text-center text-sm text-slate-400">No users found</td></tr>
                 ) : (
-                  filtered.map((u) => (
-                    <tr key={u._id} className="hover:bg-slate-50">
-                      <td className="px-6 py-4">
-                        <p className="text-sm font-medium text-slate-700">{u.firstName} {u.lastName}</p>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-slate-500">{u.email}</td>
-                      <td className="px-6 py-4 text-sm text-slate-500">{u.phone || <span className="text-slate-300">—</span>}</td>
-                      <td className="px-6 py-4">
-                        <span className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${roleBadge[u.role] || "bg-slate-100 text-slate-600"}`}>
-                          {u.role}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <button
-                          type="button"
-                          onClick={() => setManagePasswordUser(u)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 hover:bg-cyan-50 border border-slate-200 hover:border-cyan-300 rounded-lg text-xs text-slate-600 hover:text-cyan-700 transition-colors group cursor-pointer"
-                          title="Set and view password"
-                        >
-                          <span className="font-mono text-slate-400 tracking-wider">••••••••</span>
-                          <span className="text-[10px] font-bold text-cyan-600 group-hover:text-cyan-700 flex items-center gap-0.5 ml-1">
-                            <Eye size={11} /> View / Set
-                          </span>
-                        </button>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-slate-500">{formatDate(u.createdAt)}</td>
-                      {(canDelete || isAdmin) && (
+                  filtered.map((u) => {
+                    const wallet = getWalletForUser(coinSimState, {
+                      _id: u._id,
+                      email: u.email,
+                      name: `${u.firstName} ${u.lastName}`.trim(),
+                      phone: u.phone,
+                    });
+                    return (
+                      <tr key={u._id} className="hover:bg-slate-50">
                         <td className="px-6 py-4">
-                          <div className="flex items-center gap-1.5">
-                            {/* Manage Password */}
-                            {isAdmin && (
-                              <button
-                                onClick={() => setManagePasswordUser(u)}
-                                className="p-1.5 rounded-lg hover:bg-cyan-50 text-slate-400 hover:text-cyan-600 transition-colors"
-                                title="Set & View Password"
-                              >
-                                <KeyRound size={15} />
-                              </button>
-                            )}
-                            {/* Delete */}
-                            {canDelete && (
-                              <button
-                                onClick={() => handleDelete(u._id, `${u.firstName} ${u.lastName}`)}
-                                className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 transition-colors"
-                                title="Delete permanently"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            )}
-                          </div>
+                          <p className="text-sm font-medium text-slate-700">{u.firstName} {u.lastName}</p>
                         </td>
-                      )}
-                    </tr>
-                  ))
+                        <td className="px-6 py-4 text-sm text-slate-500">{u.email}</td>
+                        <td className="px-6 py-4 text-sm text-slate-500">{u.phone || <span className="text-slate-300">—</span>}</td>
+                        <td className="px-6 py-4">
+                          <span className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${roleBadge[u.role] || "bg-slate-100 text-slate-600"}`}>
+                            {u.role}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4">
+                          <button
+                            type="button"
+                            onClick={() => setCoinWalletUser(u)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${wallet.balance > 0
+                                ? "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
+                                : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-amber-50 hover:text-amber-700"
+                              }`}
+                            title="Simulate Let's Live Coins Wallet & Checkout (Admin Preview Only)"
+                          >
+                            <Coins size={12} className="text-amber-600" />
+                            <span>{wallet.balance > 0 ? `${wallet.balance.toLocaleString("en-IN")} Coins` : "0 Coins"}</span>
+                            <span className="px-1 py-0.5 rounded bg-amber-500 text-white text-[8px] font-bold uppercase">
+                              TEST
+                            </span>
+                          </button>
+                        </td>
+                        <td className="px-6 py-4">
+                          <button
+                            type="button"
+                            onClick={() => setManagePasswordUser(u)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 hover:bg-cyan-50 border border-slate-200 hover:border-cyan-300 rounded-lg text-xs text-slate-600 hover:text-cyan-700 transition-colors group cursor-pointer"
+                            title="Set and view password"
+                          >
+                            <span className="font-mono text-slate-400 tracking-wider">••••••••</span>
+                            <span className="text-[10px] font-bold text-cyan-600 group-hover:text-cyan-700 flex items-center gap-0.5 ml-1">
+                              <Eye size={11} /> View / Set
+                            </span>
+                          </button>
+                        </td>
+                        <td className="px-6 py-4 text-sm text-slate-500">{formatDate(u.createdAt)}</td>
+                        {(canDelete || isAdmin) && (
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-1.5">
+                              {/* Manage Password */}
+                              {isAdmin && (
+                                <button
+                                  onClick={() => setManagePasswordUser(u)}
+                                  className="p-1.5 rounded-lg hover:bg-cyan-50 text-slate-400 hover:text-cyan-600 transition-colors"
+                                  title="Set & View Password"
+                                >
+                                  <KeyRound size={15} />
+                                </button>
+                              )}
+                              {/* Delete */}
+                              {canDelete && (
+                                <button
+                                  onClick={() => handleDelete(u._id, `${u.firstName} ${u.lastName}`)}
+                                  className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 transition-colors"
+                                  title="Delete permanently"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

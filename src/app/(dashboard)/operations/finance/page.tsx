@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { ArrowLeft, AlertTriangle, TrendingUp, TrendingDown, DollarSign } from "lucide-react";
+import { ArrowLeft, AlertTriangle, TrendingUp, TrendingDown, DollarSign, Coins } from "lucide-react";
 import Link from "next/link";
 import RoleGuard from "@/components/guards/RoleGuard";
+import { AdminCoinsLedgerPanel } from "@/components/coins/CoinsSimulatorComponents";
 
 interface FinanceData {
   vendorPayables: number;
@@ -33,6 +34,7 @@ export default function FinancePage() {
   const [data, setData] = useState<FinanceData | null>(null);
   const [urgent, setUrgent] = useState<UrgentItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [financeTab, setFinanceTab] = useState<"cashflow" | "coins">("cashflow");
 
   useEffect(() => {
     async function fetch() {
@@ -54,13 +56,45 @@ export default function FinancePage() {
   return (
     <RoleGuard permission="bookings.view">
       <div className="space-y-6">
-        <div className="flex items-center gap-4">
-          <Link href="/operations" className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"><ArrowLeft size={20} /></Link>
-          <div>
-            <h1 className="text-lg font-bold text-slate-800">Finance Dashboard</h1>
-            <p className="text-xs text-slate-400">Cash flow overview — receivables, payables, and urgent dues</p>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <Link href="/operations" className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"><ArrowLeft size={20} /></Link>
+            <div>
+              <h1 className="text-lg font-bold text-slate-800">Finance Dashboard</h1>
+              <p className="text-xs text-slate-400">Cash flow overview — receivables, payables, and urgent dues</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setFinanceTab("cashflow")}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                financeTab === "cashflow" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              Cash Flow &amp; Payables
+            </button>
+            <button
+              type="button"
+              onClick={() => setFinanceTab("coins")}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                financeTab === "coins" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <Coins size={13} className="text-amber-600" />
+              Let&apos;s Live Coins Ledger
+              <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold uppercase tracking-wider">
+                TEST
+              </span>
+            </button>
           </div>
         </div>
+
+        {financeTab === "coins" ? (
+          <AdminCoinsLedgerPanel />
+        ) : (
+          <>
 
         {data && (
           <>
@@ -136,6 +170,8 @@ export default function FinancePage() {
             </div>
           )}
         </div>
+          </>
+        )}
       </div>
     </RoleGuard>
   );

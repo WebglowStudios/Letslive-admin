@@ -35,7 +35,7 @@ export function MicroTestingBanner({ onResetPreview }: MicroTestingBannerProps) 
               </span>
             </div>
             <p className="text-xs text-amber-800 mt-0.5">
-              Isolated from the live package/booking backend. Uses browser-only sample records so you &amp; the client can review workflows (Flights, Hotels, Activities, Trains, Cabs, PDF Vouchers &amp; Client Links) before backend integration.
+              Isolated from the live package/booking backend. Uses browser-only sample records so you &amp; the client can review workflows (Flights, Hotels, Activities, Trains, Transport &amp; Transfers, Branded PDF Vouchers &amp; Client Web Views) before backend integration.
             </p>
           </div>
         </div>
