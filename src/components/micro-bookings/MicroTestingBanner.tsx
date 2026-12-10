@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FlaskConical, Plus, LayoutList, TrendingUp, RotateCcw } from "lucide-react";
+import { FlaskConical, Plus, LayoutList, TrendingUp, RotateCcw, MessageSquare, KanbanSquare } from "lucide-react";
 
 interface MicroTestingBannerProps {
   onResetPreview?: () => void;
@@ -12,9 +12,11 @@ export function MicroTestingBanner({ onResetPreview }: MicroTestingBannerProps) 
   const pathname = usePathname();
 
   const navLinks = [
+    { href: "/micro-bookings/enquiries", label: "Micro Enquiries", icon: <MessageSquare size={14} />, exact: false, excludePrefix: "/micro-bookings/enquiries/pipeline" },
+    { href: "/micro-bookings/enquiries/pipeline", label: "Micro Pipeline", icon: <KanbanSquare size={14} />, exact: true },
     { href: "/micro-bookings", label: "Micro Bookings", icon: <LayoutList size={14} />, exact: true },
     { href: "/micro-bookings/ops", label: "Micro Ops & P&L", icon: <TrendingUp size={14} />, exact: false },
-    { href: "/micro-bookings/new", label: "Create Micro Booking", icon: <Plus size={14} />, exact: true },
+    { href: "/micro-bookings/new", label: "Create Quote / Booking", icon: <Plus size={14} />, exact: true },
   ];
 
   return (
@@ -35,7 +37,7 @@ export function MicroTestingBanner({ onResetPreview }: MicroTestingBannerProps) 
               </span>
             </div>
             <p className="text-xs text-amber-800 mt-0.5">
-              Isolated from the live package/booking backend. Uses browser-only sample records so you &amp; the client can review workflows (Flights, Hotels, Activities, Trains, Transport &amp; Transfers, Branded PDF Vouchers &amp; Client Web Views) before backend integration.
+              Isolated from the live package/booking backend. Uses browser-only sample records so you &amp; the client can review workflows (Micro Sales Enquiries, Quotations, Flights, Hotels, Activities, Trains, Transfers, GST Tax Invoices, Branded Vouchers &amp; Client Web Views) before backend integration. Once approved for production, Micro Enquiries will merge into Main Sales (`/enquiries`) and Micro Ops &amp; P&amp;L will merge into Main Post-Sales (`/operations`) with vertical filters.
             </p>
           </div>
         </div>
@@ -60,7 +62,7 @@ export function MicroTestingBanner({ onResetPreview }: MicroTestingBannerProps) 
           {navLinks.map((item) => {
             const active = item.exact
               ? pathname === item.href
-              : pathname.startsWith(item.href);
+              : pathname.startsWith(item.href) && !(item.excludePrefix && pathname.startsWith(item.excludePrefix));
             return (
               <Link
                 key={item.href}

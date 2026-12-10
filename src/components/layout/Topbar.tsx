@@ -22,6 +22,8 @@ const pageTitles: Record<string, string> = {
   "/performance": "Performance & Targets",
   "/operations": "Operations",
   "/finance": "Finance & Installments",
+  "/micro-bookings/enquiries/pipeline": "Micro Enquiries Pipeline (Testing)",
+  "/micro-bookings/enquiries": "Micro Enquiries (Testing)",
   "/micro-bookings/ops": "Micro Ops & P&L (Testing)",
   "/micro-bookings/new": "Create Micro Booking (Testing)",
   "/micro-bookings": "Micro Bookings (Testing)",

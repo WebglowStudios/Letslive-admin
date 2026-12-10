@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, Filter, Plus, Eye, FileText, Globe, TrendingUp } from "lucide-react";
+import { Search, Filter, Plus, Eye, FileText, Globe, TrendingUp, Receipt } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { MicroTestingBanner } from "@/components/micro-bookings/MicroTestingBanner";
 import { AirlineLogoBadge } from "@/components/micro-bookings/airlineLogos";
@@ -19,6 +19,7 @@ import {
 } from "@/components/micro-bookings/mockData";
 
 const STATUS_BADGE: Record<string, string> = {
+  quote: "bg-indigo-100 text-indigo-800",
   draft: "bg-slate-100 text-slate-700",
   confirmed: "bg-cyan-100 text-cyan-700",
   "voucher-issued": "bg-emerald-100 text-emerald-700",
@@ -33,7 +34,7 @@ export default function MicroBookingsPage() {
   const [search, setSearch] = useState("");
   const [modalState, setModalState] = useState<{
     booking: MicroBookingRecord;
-    mode: "voucher" | "client";
+    mode: "voucher" | "invoice" | "quote" | "client";
   } | null>(null);
 
   useEffect(() => {
@@ -327,6 +328,22 @@ export default function MicroBookingsPage() {
                             <Eye size={13} />
                             Ops
                           </Link>
+                          <button
+                            type="button"
+                            onClick={() => setModalState({ booking: b, mode: "quote" })}
+                            className="p-1.5 rounded-lg hover:bg-indigo-50 text-slate-500 hover:text-indigo-700 transition-colors cursor-pointer"
+                            title="Preview Quotation / Query PDF"
+                          >
+                            <TrendingUp size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setModalState({ booking: b, mode: "invoice" })}
+                            className="p-1.5 rounded-lg hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 transition-colors cursor-pointer"
+                            title="Preview GST Tax Invoice / Bill"
+                          >
+                            <Receipt size={15} />
+                          </button>
                           <button
                             type="button"
                             onClick={() => setModalState({ booking: b, mode: "voucher" })}

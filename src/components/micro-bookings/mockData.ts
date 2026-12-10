@@ -1,6 +1,7 @@
 export type MicroServiceType = "flight" | "hotel" | "activity" | "train" | "cab";
 
 export type MicroBookingStatus =
+  | "quote"
   | "draft"
   | "confirmed"
   | "voucher-issued"
@@ -26,6 +27,13 @@ export interface MicroServiceItem {
   vendorCost: number;
   vendorPaid: number;
   referenceCode: string;
+  hsnSac?: string;
+  qty?: number;
+  qtyUnit?: string;
+  gstRate?: number;
+  taxMode?: "inclusive" | "exclusive" | "none";
+  logoUrl?: string;
+  optionGroup?: string;
   details: Record<string, string>;
 }
 
@@ -65,8 +73,67 @@ export interface MicroBookingRecord {
   details: Record<string, string>;
   services: MicroServiceItem[];
   customerPayments: MicroCustomerPayment[];
+  invoiceNumber?: string;
+  invoiceDate?: string;
+  terms?: string;
+  dueDate?: string;
+  placeOfSupply?: string;
+  customerGstin?: string;
+  billingAddress?: string;
+  tripPnr?: string;
+  incentiveAmount?: number;
   notes?: string;
 }
+
+export const COMPANY_BILLING_INFO = {
+  legalName: "Lets Live Tours",
+  accountName: "LETS LIVE TOURS",
+  addressLines: [
+    "Flat No - 5, E - Wing, 1st Floor, Mauli complex, near Khandoba Temple",
+    "Sukhsagar Nagar, Katraj, Pune, Maharashtra 411046, India",
+  ],
+  gstin: "27CTZPP7937H1ZK",
+  homeStateCode: "27",
+  defaultPlaceOfSupply: "Maharashtra (27)",
+  phone: "+91 77700 88299",
+  email: "info.letslive@gmail.com",
+  website: "www.letslivetours.com",
+  bank: {
+    accountName: "LETS LIVE TOURS",
+    accountNumber: "535305000257",
+    accountType: "Current Account",
+    customerId: "601846838",
+    ifsc: "ICIC0005353",
+    bankName: "ICICI Bank",
+    branch: "Shankarsheth Road, Pune",
+  },
+};
+
+export const HSN_SAC_DEFAULTS: Record<
+  MicroServiceType,
+  { code: string; unit: string; defaultGstRate: number; taxMode: "inclusive" | "exclusive" | "none"; label: string }
+> = {
+  flight: { code: "996451", unit: "Pax", defaultGstRate: 0, taxMode: "none", label: "Air Passenger Transport" },
+  train: { code: "996421", unit: "Pax", defaultGstRate: 0, taxMode: "none", label: "Rail Passenger Transport" },
+  hotel: { code: "996311", unit: "Night", defaultGstRate: 12, taxMode: "inclusive", label: "Hotel Accommodation" },
+  cab: { code: "998559", unit: "Vehicle", defaultGstRate: 18, taxMode: "inclusive", label: "Cab / Transport Service" },
+  activity: { code: "998555", unit: "Pax", defaultGstRate: 5, taxMode: "inclusive", label: "Sightseeing & Activities" },
+};
+
+export const INDIAN_STATES: string[] = [
+  "Maharashtra (27)",
+  "Delhi (07)",
+  "Karnataka (29)",
+  "Gujarat (24)",
+  "Tamil Nadu (33)",
+  "Telangana (36)",
+  "West Bengal (19)",
+  "Rajasthan (08)",
+  "Uttar Pradesh (09)",
+  "Goa (30)",
+  "Kerala (32)",
+  "Jammu & Kashmir (01)",
+];
 
 export const SERVICE_CONFIG: Record<
   MicroServiceType,
@@ -686,9 +753,335 @@ export const INITIAL_MICRO_BOOKINGS: MicroBookingRecord[] = [
     ],
     notes: "Driver will carry placard with guest name outside Gate 2.",
   },
+  {
+    id: "MB-2026-0107",
+    shortCode: "m/mb0107",
+    serviceType: "flight",
+    title: "Kashmir Flights + Private Innova Cab Transfers (4 Guests)",
+    guestName: "Mr. Kumar Pratik",
+    guestPhone: "+91 98230 11840",
+    guestEmail: "kumar.pratik@example.com",
+    pax: 4,
+    travellers: [
+      { id: "TR-107-1", name: "Mr. Kumar Pratik", type: "adult", age: 38, phone: "+91 98230 11840" },
+      { id: "TR-107-2", name: "Mrs. Neha Pratik", type: "adult", age: 35 },
+      { id: "TR-107-3", name: "Aarav Pratik", type: "child", age: 11 },
+      { id: "TR-107-4", name: "Kavya Pratik", type: "child", age: 7 },
+    ],
+    serviceDate: "2026-08-22",
+    endDate: "2026-08-27",
+    status: "voucher-issued",
+    salesperson: "Shubham Verma",
+    opsAssignee: "Aditi Rao",
+    vendorName: "Multiple Vendors (2)",
+    sellingPrice: 254294,
+    vendorCost: 233500,
+    vendorPaid: 233500,
+    paymentLink: "https://rzp.io/l/mb-0107-kashmir",
+    createdAt: "2026-08-22T10:30:00Z",
+    invoiceNumber: "INV-2588",
+    invoiceDate: "2026-08-22",
+    terms: "Due on Receipt",
+    dueDate: "2026-08-22",
+    placeOfSupply: "Maharashtra (27)",
+    tripPnr: "OP3C8AD6",
+    details: {
+      comboSummary: "2x Domestic Flights · 2x Private Innova Transfers",
+      primarySector: "AMD ↔ SXR via DEL",
+    },
+    services: [
+      {
+        id: "SRV-107-1",
+        serviceType: "flight",
+        title: "Domestic Flight Booking · AMD → SXR (4 Pax)",
+        serviceDate: "2026-08-22",
+        vendorName: "IndiGo Corporate Desk",
+        sellingPrice: 117525,
+        vendorCost: 110400,
+        vendorPaid: 110400,
+        referenceCode: "QCH5TG",
+        hsnSac: "996451",
+        qty: 4,
+        qtyUnit: "Pax",
+        gstRate: 0,
+        taxMode: "none",
+        details: {
+          airline: "IndiGo",
+          flightNumber: "6E 983 / 6E 6132",
+          pnr: "QCH5TG",
+          from: "AMD (Ahmedabad)",
+          to: "SXR (Srinagar)",
+          layover: "New Delhi T1 (DEL)",
+          cabinClass: "Economy",
+          schedule: "22 Aug · 06:40 AM → 01:15 PM",
+        },
+      },
+      {
+        id: "SRV-107-2",
+        serviceType: "flight",
+        title: "Domestic Flight Booking · SXR → AMD (4 Pax)",
+        serviceDate: "2026-08-27",
+        vendorName: "IndiGo Corporate Desk",
+        sellingPrice: 98769,
+        vendorCost: 92800,
+        vendorPaid: 92800,
+        referenceCode: "S91C9P",
+        hsnSac: "996451",
+        qty: 4,
+        qtyUnit: "Pax",
+        gstRate: 0,
+        taxMode: "none",
+        details: {
+          airline: "IndiGo",
+          flightNumber: "6E 670 / 6E 931",
+          pnr: "S91C9P",
+          from: "SXR (Srinagar)",
+          to: "AMD (Ahmedabad)",
+          layover: "New Delhi T1 (DEL)",
+          cabinClass: "Economy",
+          schedule: "27 Aug · 11:20 AM → 05:50 PM",
+        },
+      },
+      {
+        id: "SRV-107-3",
+        serviceType: "cab",
+        title: "Airport Pick and Drop Service",
+        serviceDate: "2026-08-22",
+        vendorName: "Kashmir Wheels Fleet",
+        sellingPrice: 8000,
+        vendorCost: 6500,
+        vendorPaid: 6500,
+        referenceCode: "JK 01 AT 4900",
+        hsnSac: "998559",
+        qty: 1,
+        qtyUnit: "Vehicle",
+        gstRate: 18,
+        taxMode: "inclusive",
+        details: {
+          transportMode: "Private SUV",
+          vehicleType: "Innova (SUV)",
+          pickup: "Srinagar Airport (SXR)",
+          drop: "Dal Lake / Hotel Check-in",
+          driverName: "Javid Ahmad Malla",
+          driverPhone: "7006609127",
+          vehicleNumber: "JK 01 AT 4900",
+          dateTime: "22 Aug & 27 Aug",
+        },
+      },
+      {
+        id: "SRV-107-4",
+        serviceType: "cab",
+        title: "To and Fro Pahalgam Transfer from Srinagar",
+        serviceDate: "2026-08-24",
+        vendorName: "Kashmir Wheels Fleet",
+        sellingPrice: 30000,
+        vendorCost: 23800,
+        vendorPaid: 23800,
+        referenceCode: "JK 01 AT 4900",
+        hsnSac: "998559",
+        qty: 1,
+        qtyUnit: "Vehicle",
+        gstRate: 18,
+        taxMode: "inclusive",
+        details: {
+          transportMode: "Private SUV",
+          vehicleType: "Innova (SUV)",
+          pickup: "Srinagar Hotel",
+          drop: "Pahalgam Valley Round Trip",
+          driverName: "Javid Ahmad Malla",
+          driverPhone: "7006609127",
+          vehicleNumber: "JK 01 AT 4900",
+          dateTime: "24 Aug – 26 Aug",
+        },
+      },
+    ],
+    customerPayments: [
+      {
+        id: "CP-107-1",
+        milestone: "Full Invoice Payment",
+        amount: 254294,
+        paidAmount: 254294,
+        mode: "Razorpay / Bank Transfer",
+        transactionId: "TXN-INV-2588",
+        financeStatus: "approved",
+        date: "2026-08-22",
+      },
+    ],
+    notes: "Sample booking demonstrating GST Tax Invoice split (pass-through Flights + 18% GST Tax-Inclusive Cabs).",
+  },
+  {
+    id: "MB-2026-0108",
+    shortCode: "m/mb0108",
+    serviceType: "flight",
+    title: "Vietnam Complete Flight Quotation · 4 Sectors (4 Adults)",
+    guestName: "Mr. Rohan Mehta",
+    guestPhone: "+91 98204 77112",
+    guestEmail: "rohan.mehta@example.com",
+    pax: 4,
+    travellers: [
+      { id: "TR-108-1", name: "Rohan Mehta", type: "adult", age: 34, phone: "+91 98204 77112" },
+      { id: "TR-108-2", name: "Priya Mehta", type: "adult", age: 31 },
+      { id: "TR-108-3", name: "Siddharth Kulkarni", type: "adult", age: 35 },
+      { id: "TR-108-4", name: "Ananya Kulkarni", type: "adult", age: 32 },
+    ],
+    serviceDate: "2026-05-22",
+    endDate: "2026-05-30",
+    status: "quote",
+    salesperson: "Shubham Letslive",
+    opsAssignee: "Aditi Rao",
+    vendorName: "TBO / VietJet Corporate Desk",
+    sellingPrice: 236530,
+    vendorCost: 221000,
+    vendorPaid: 0,
+    paymentLink: "https://rzp.io/l/mb-0108-vietnam-quote",
+    createdAt: "2026-12-08T17:46:00Z",
+    invoiceNumber: "QT-108",
+    invoiceDate: "2026-12-08",
+    placeOfSupply: "Maharashtra (27)",
+    tripPnr: "QT-VN-2026",
+    details: {
+      comboSummary: "4 Flight Sectors (Mumbai → Hanoi → Da Nang → Phu Quoc → Mumbai)",
+      primarySector: "BOM → HAN → DAD → PQC → BOM",
+    },
+    services: [
+      {
+        id: "SRV-108-1",
+        serviceType: "flight",
+        title: "Mumbai → Hanoi (Non-Stop)",
+        serviceDate: "2026-05-22",
+        vendorName: "IndiGo Corporate Desk",
+        sellingPrice: 70308,
+        vendorCost: 65600,
+        vendorPaid: 0,
+        referenceCode: "QUOTE-LEG-1",
+        optionGroup: "Primary Itinerary",
+        hsnSac: "996451",
+        qty: 4,
+        qtyUnit: "Pax",
+        gstRate: 0,
+        taxMode: "none",
+        details: {
+          airline: "IndiGo",
+          flightNumber: "6E 1637",
+          aircraft: "Airbus A321",
+          pnr: "TBA upon booking",
+          from: "Mumbai (CSIA Terminal T2)",
+          to: "Hanoi (Noibai Terminal T2)",
+          schedule: "Saturday, May 22 · 04:15 → 10:00",
+          duration: "4h 15m",
+          stops: "Non Stop",
+          cabinBaggage: "7 Kgs / Adult",
+          checkinBaggage: "30 Kgs / Adult",
+          baggage: "7 Kg Cabin + 30 Kg Check-in per adult",
+          cabinClass: "Economy",
+          fareRule: "Dynamic Fare · Subject to Availability",
+        },
+      },
+      {
+        id: "SRV-108-2",
+        serviceType: "flight",
+        title: "Hanoi → Da Nang (Non-Stop)",
+        serviceDate: "2026-05-25",
+        vendorName: "VietJet Portal",
+        sellingPrice: 16530,
+        vendorCost: 15200,
+        vendorPaid: 0,
+        referenceCode: "QUOTE-LEG-2",
+        optionGroup: "Primary Itinerary",
+        hsnSac: "996451",
+        qty: 4,
+        qtyUnit: "Pax",
+        gstRate: 0,
+        taxMode: "none",
+        details: {
+          airline: "VietJet Air",
+          flightNumber: "VJ 511",
+          pnr: "TBA upon booking",
+          from: "Hanoi (Noibai Airport)",
+          to: "Da Nang",
+          schedule: "Tuesday, May 25 · 15:05 → 16:25",
+          duration: "1h 20m",
+          stops: "Non Stop",
+          cabinBaggage: "7 Kgs / Adult",
+          checkinBaggage: "20 Kgs / Adult",
+          baggage: "7 Kg Cabin + 20 Kg Check-in per adult",
+          cabinClass: "Economy",
+          fareRule: "Non-Refundable",
+        },
+      },
+      {
+        id: "SRV-108-3",
+        serviceType: "flight",
+        title: "Da Nang → Phu Quoc (Non-Stop)",
+        serviceDate: "2026-05-27",
+        vendorName: "VietJet Portal",
+        sellingPrice: 34228,
+        vendorCost: 31800,
+        vendorPaid: 0,
+        referenceCode: "QUOTE-LEG-3",
+        optionGroup: "Primary Itinerary",
+        hsnSac: "996451",
+        qty: 4,
+        qtyUnit: "Pax",
+        gstRate: 0,
+        taxMode: "none",
+        details: {
+          airline: "VietJet Air",
+          flightNumber: "VJ 715",
+          aircraft: "Airbus A321",
+          pnr: "TBA upon booking",
+          from: "Da Nang",
+          to: "Phu Quoc (Duong Dang)",
+          schedule: "Thursday, May 27 · 14:10 → 15:55",
+          duration: "1h 45m",
+          stops: "Non Stop",
+          cabinBaggage: "7 Kgs / Adult",
+          checkinBaggage: "20 Kgs / Adult",
+          baggage: "7 Kg Cabin + 20 Kg Check-in per adult",
+          cabinClass: "Economy",
+          fareRule: "Non-Refundable",
+        },
+      },
+      {
+        id: "SRV-108-4",
+        serviceType: "flight",
+        title: "Phu Quoc → Mumbai (1 Stop via Bangkok)",
+        serviceDate: "2026-05-30",
+        vendorName: "Thai Vietjet Desk",
+        sellingPrice: 115464,
+        vendorCost: 108400,
+        vendorPaid: 0,
+        referenceCode: "QUOTE-LEG-4",
+        optionGroup: "Primary Itinerary",
+        hsnSac: "996451",
+        qty: 4,
+        qtyUnit: "Pax",
+        gstRate: 0,
+        taxMode: "none",
+        details: {
+          airline: "Thai Vietjet Air",
+          flightNumber: "VZ 983 & VZ 760",
+          pnr: "TBA upon booking",
+          from: "Phu Quoc (Duong Dang T1)",
+          to: "Mumbai (CSIA Terminal T2)",
+          schedule: "Sunday, May 30 · 16:45 (Phu Quoc T1) → 18:05 (Bangkok) | 3h 00m Layover | 21:05 (Bangkok) → 23:50 (Mumbai T2)",
+          layover: "3h 00m Layover in Bangkok (Suvarnabhumi Airport) · Change of planes",
+          duration: "8h 35m",
+          stops: "1 Stop via Bangkok",
+          cabinBaggage: "7 Kgs / Adult",
+          checkinBaggage: "20 Kgs / Adult",
+          baggage: "7 Kg Cabin + 20 Kg Check-in per adult",
+          cabinClass: "Economy (Eco)",
+          fareRule: "Non-Refundable",
+        },
+      },
+    ],
+    customerPayments: [],
+    notes: "Please note that flight fares are dynamic and subject to availability at the time of booking. Let us know once you review this so we can proceed further.",
+  },
 ];
 
-const STORAGE_KEY = "letslive_micro_bookings_ui_preview_v2";
+const STORAGE_KEY = "letslive_micro_bookings_ui_preview_v4";
 
 export function loadPreviewMicroBookings(): MicroBookingRecord[] {
   if (typeof window === "undefined") return INITIAL_MICRO_BOOKINGS;
@@ -715,6 +1108,7 @@ export function resetPreviewMicroBookings(): MicroBookingRecord[] {
   if (typeof window !== "undefined") {
     try {
       window.sessionStorage.removeItem(STORAGE_KEY);
+      window.sessionStorage.removeItem(ENQUIRY_STORAGE_KEY);
     } catch {}
   }
   return INITIAL_MICRO_BOOKINGS;
@@ -798,4 +1192,687 @@ export function computeMicroFinancials(b: MicroBookingRecord) {
     uniqueServiceTypes,
     uniqueVendors,
   };
+}
+
+export function numberToIndianRupeesWords(amount: number): string {
+  const num = Math.round(Number(amount) || 0);
+  if (num === 0) return "Indian Rupee Zero Only";
+
+  const ones = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen",
+  ];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+  const twoDigits = (n: number): string => {
+    if (n === 0) return "";
+    if (n < 20) return ones[n];
+    return `${tens[Math.floor(n / 10)]}${n % 10 ? " " + ones[n % 10] : ""}`;
+  };
+
+  const threeDigits = (n: number): string => {
+    const h = Math.floor(n / 100);
+    const rem = n % 100;
+    return [h > 0 ? `${ones[h]} Hundred` : "", rem > 0 ? twoDigits(rem) : ""].filter(Boolean).join(" ");
+  };
+
+  let n = num;
+  const parts: string[] = [];
+  const crore = Math.floor(n / 10000000);
+  n %= 10000000;
+  const lakh = Math.floor(n / 100000);
+  n %= 100000;
+  const thousand = Math.floor(n / 1000);
+  n %= 1000;
+
+  if (crore > 0) parts.push(`${twoDigits(crore)} Crore`);
+  if (lakh > 0) parts.push(`${twoDigits(lakh)} Lakh`);
+  if (thousand > 0) parts.push(`${twoDigits(thousand)} Thousand`);
+  if (n > 0) parts.push(threeDigits(n));
+
+  return `Indian Rupee ${parts.join(" ").replace(/\s+/g, " ").trim()} Only`;
+}
+
+export function getServiceInvoiceSpecs(srv: MicroServiceItem): string[] {
+  const d = srv.details || {};
+  if (srv.serviceType === "flight") {
+    return [
+      d.airline ? `Airline Name - ${d.airline}` : "",
+      d.flightNumber ? `Flight No. - ${d.flightNumber}` : "",
+      d.pnr ? `PNR - ${d.pnr}` : "",
+      d.from ? `From - ${d.from}` : "",
+      d.to ? `To - ${d.to}` : "",
+      d.layover ? `Layover - ${d.layover}` : "",
+      d.cabinClass ? `Class - ${d.cabinClass}` : "",
+    ].filter(Boolean);
+  }
+  if (srv.serviceType === "cab") {
+    return [
+      d.vehicleType ? `Vehicle Name - ${d.vehicleType}` : "",
+      d.transportMode ? `Vehicle Type - ${d.transportMode}` : "",
+      d.vehicleNumber ? `RTO / Plate No. - ${d.vehicleNumber}` : "",
+      d.driverName ? `Driver Name - ${d.driverName}` : "",
+      d.driverPhone ? `Ph.no - ${d.driverPhone}` : "",
+      d.pickup && d.drop ? `Route - ${d.pickup} → ${d.drop}` : "",
+    ].filter(Boolean);
+  }
+  if (srv.serviceType === "hotel") {
+    return [
+      d.hotelName ? `Property - ${d.hotelName}` : "",
+      d.roomCategories ? `Room - ${d.roomCategories}` : "",
+      d.checkIn ? `Check-In - ${d.checkIn}` : "",
+      d.checkOut ? `Check-Out - ${d.checkOut}` : "",
+      d.mealPlan ? `Meal Plan - ${d.mealPlan}` : "",
+      d.confirmationNo ? `Conf No. - ${d.confirmationNo}` : "",
+    ].filter(Boolean);
+  }
+  if (srv.serviceType === "train") {
+    return [
+      d.trainNameNo ? `Train - ${d.trainNameNo}` : "",
+      d.pnr ? `PNR - ${d.pnr}` : "",
+      d.from ? `From - ${d.from}` : "",
+      d.to ? `To - ${d.to}` : "",
+      d.travelClass ? `Class - ${d.travelClass}` : "",
+      d.coachBerth ? `Coach / Seat - ${d.coachBerth}` : "",
+    ].filter(Boolean);
+  }
+  return [
+    d.venue ? `Venue - ${d.venue}` : "",
+    d.timeSlot ? `Time Slot - ${d.timeSlot}` : "",
+    d.ticketCode ? `Pass / Ticket Ref - ${d.ticketCode}` : "",
+    d.inclusions ? `Inclusions - ${d.inclusions}` : "",
+  ].filter(Boolean);
+}
+
+export interface MicroTaxLineItem {
+  service: MicroServiceItem;
+  index: number;
+  hsnSac: string;
+  qty: number;
+  qtyUnit: string;
+  rate: number;
+  gstRate: number;
+  taxMode: "inclusive" | "exclusive" | "none";
+  baseAmount: number;
+  cgstRate: number;
+  cgstAmount: number;
+  sgstRate: number;
+  sgstAmount: number;
+  igstRate: number;
+  igstAmount: number;
+  lineTotal: number;
+  specs: string[];
+}
+
+export function computeMicroTaxSummary(b: MicroBookingRecord) {
+  const fin = computeMicroFinancials(b);
+  const services = getServicesList(b);
+  const placeOfSupply = b.placeOfSupply || COMPANY_BILLING_INFO.defaultPlaceOfSupply;
+  const isInterState = !placeOfSupply.includes(`(${COMPANY_BILLING_INFO.homeStateCode})`);
+  const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+  const lines: MicroTaxLineItem[] = services.map((srv, idx) => {
+    const def = HSN_SAC_DEFAULTS[srv.serviceType];
+    const hsnSac = srv.hsnSac ?? def.code;
+    const qtyUnit = srv.qtyUnit ?? def.unit;
+    const defaultQty = srv.serviceType === "cab" ? 1 : Math.max(1, b.pax || 1);
+    const qty = Number(srv.qty && srv.qty > 0 ? srv.qty : defaultQty);
+    const gstRate = srv.gstRate !== undefined ? Number(srv.gstRate) : def.defaultGstRate;
+    const taxMode: "inclusive" | "exclusive" | "none" =
+      gstRate <= 0 ? "none" : srv.taxMode ?? def.taxMode;
+
+    const enteredSelling = Number(srv.sellingPrice) || 0;
+    let baseAmount = enteredSelling;
+    let totalTax = 0;
+    let lineTotal = enteredSelling;
+
+    if (taxMode === "inclusive" && gstRate > 0) {
+      baseAmount = round2(enteredSelling / (1 + gstRate / 100));
+      totalTax = round2(enteredSelling - baseAmount);
+      lineTotal = round2(enteredSelling);
+    } else if (taxMode === "exclusive" && gstRate > 0) {
+      baseAmount = round2(enteredSelling);
+      totalTax = round2((enteredSelling * gstRate) / 100);
+      lineTotal = round2(baseAmount + totalTax);
+    }
+
+    const cgstRate = !isInterState && gstRate > 0 ? gstRate / 2 : 0;
+    const sgstRate = !isInterState && gstRate > 0 ? gstRate / 2 : 0;
+    const igstRate = isInterState && gstRate > 0 ? gstRate : 0;
+
+    const cgstAmount = !isInterState && totalTax > 0 ? round2(totalTax / 2) : 0;
+    const sgstAmount = !isInterState && totalTax > 0 ? round2(totalTax - cgstAmount) : 0;
+    const igstAmount = isInterState && totalTax > 0 ? round2(totalTax) : 0;
+
+    const rate = qty > 0 ? round2(enteredSelling / qty) : enteredSelling;
+
+    return {
+      service: srv,
+      index: idx + 1,
+      hsnSac,
+      qty,
+      qtyUnit,
+      rate,
+      gstRate,
+      taxMode,
+      baseAmount,
+      cgstRate,
+      cgstAmount,
+      sgstRate,
+      sgstAmount,
+      igstRate,
+      igstAmount,
+      lineTotal,
+      specs: getServiceInvoiceSpecs(srv),
+    };
+  });
+
+  const subTotal = round2(lines.reduce((s, l) => s + (l.taxMode === "exclusive" ? l.baseAmount : l.lineTotal), 0));
+  const totalCgst = round2(lines.reduce((s, l) => s + l.cgstAmount, 0));
+  const totalSgst = round2(lines.reduce((s, l) => s + l.sgstAmount, 0));
+  const totalIgst = round2(lines.reduce((s, l) => s + l.igstAmount, 0));
+  const grandTotal = round2(lines.reduce((s, l) => s + l.lineTotal, 0));
+  const paymentMade = round2(fin.paid);
+  const balanceDue = round2(Math.max(0, grandTotal - paymentMade));
+
+  const invoiceNumber =
+    b.invoiceNumber || `INV-${b.id.replace(/[^0-9]/g, "").slice(-4) || "2500"}`;
+  const invoiceDate = b.invoiceDate || b.createdAt?.slice(0, 10) || b.serviceDate;
+  const dueDate = b.dueDate || invoiceDate;
+  const terms = b.terms || "Due on Receipt";
+  const tripPnr = b.tripPnr || fin.primaryRef || b.id;
+
+  const hasExclusive = lines.some((l) => l.taxMode === "exclusive");
+  const hasInclusive = lines.some((l) => l.taxMode === "inclusive");
+
+  // Group tax rates summary for footer lines like "CGST9 (9%)"
+  const cgstSummaryRate = lines.find((l) => l.cgstRate > 0)?.cgstRate || 0;
+  const sgstSummaryRate = lines.find((l) => l.sgstRate > 0)?.sgstRate || 0;
+  const igstSummaryRate = lines.find((l) => l.igstRate > 0)?.igstRate || 0;
+
+  return {
+    invoiceNumber,
+    invoiceDate,
+    dueDate,
+    terms,
+    placeOfSupply,
+    isInterState,
+    tripPnr,
+    lines,
+    subTotal,
+    totalCgst,
+    totalSgst,
+    totalIgst,
+    grandTotal,
+    paymentMade,
+    balanceDue,
+    hasExclusive,
+    hasInclusive,
+    cgstSummaryRate,
+    sgstSummaryRate,
+    igstSummaryRate,
+    totalInWords: numberToIndianRupeesWords(grandTotal),
+  };
+}
+
+// ─── Micro Enquiries (Sales / Lead Intake Preview) ───────────────────────────
+
+export type MicroEnquiryStatus =
+  | "new"
+  | "ytc"
+  | "assigned"
+  | "responded"
+  | "dnp"
+  | "busy"
+  | "callback-scheduled"
+  | "in-progress"
+  | "follow-up"
+  | "whatsapp-sent"
+  | "negotiation"
+  | "converted"
+  | "closed";
+
+export type MicroEnquiryChannel =
+  | "whatsapp"
+  | "phone"
+  | "website"
+  | "instagram"
+  | "facebook"
+  | "google"
+  | "referral"
+  | "email"
+  | "walk-in"
+  | "other";
+
+export interface MicroEnquiryCallLog {
+  id: string;
+  outcome:
+    | "answered"
+    | "dnp"
+    | "busy"
+    | "whatsapp-sent"
+    | "email-sent"
+    | "callback-scheduled"
+    | "wrong-number"
+    | "not-interested";
+  duration?: number;
+  notes?: string;
+  callbackDate?: string;
+  by: string;
+  attemptedAt: string;
+}
+
+export interface MicroEnquiryNote {
+  id: string;
+  text: string;
+  by: string;
+  date: string;
+}
+
+export interface MicroEnquiryTimelineEvent {
+  id: string;
+  type:
+    | "created"
+    | "assigned"
+    | "status_change"
+    | "quote_linked"
+    | "booking_link_sent"
+    | "converted"
+    | "closed"
+    | "followup";
+  title: string;
+  description?: string;
+  date: string;
+  by?: string;
+}
+
+export interface MicroEnquiryRecord {
+  id: string;
+  enquiryNumber?: string;
+  customerName: string;
+  phone: string;
+  email: string;
+  serviceType: MicroServiceType;
+  isCombo?: boolean;
+  requirementTitle: string;
+  sectorOrDestination: string;
+  travelDate: string;
+  endDate?: string;
+  adults: number;
+  children: number;
+  infants?: number;
+  budget?: number;
+  channel: MicroEnquiryChannel;
+  source?: string;
+  status: MicroEnquiryStatus;
+  priority: "low" | "medium" | "high" | "urgent";
+  assignedTo: string;
+  followUpDate?: string;
+  followUpNotes?: string;
+  notes: string;
+  noteEntries?: MicroEnquiryNote[];
+  callLog?: MicroEnquiryCallLog[];
+  dnpCount?: number;
+  lastContactedAt?: string;
+  tags?: string[];
+  lostReason?: string;
+  lostReasonOtherText?: string;
+  linkedBookingId?: string;
+  linkedBookingIds?: string[];
+  timelineEvents?: MicroEnquiryTimelineEvent[];
+  createdAt: string;
+}
+
+export const MICRO_SALES_STAFF = [
+  { id: "staff-shubham", name: "Shubham Verma", firstName: "Shubham", lastName: "Verma", role: "Sales Lead" },
+  { id: "staff-aditi", name: "Aditi Rao", firstName: "Aditi", lastName: "Rao", role: "Travel Specialist" },
+  { id: "staff-priya", name: "Priya Nair", firstName: "Priya", lastName: "Nair", role: "Flight Desk" },
+  { id: "staff-rohan", name: "Rohan Kulkarni", firstName: "Rohan", lastName: "Kulkarni", role: "Operations & Micro" },
+];
+
+export const ENQUIRY_STORAGE_KEY = "letslive_micro_enquiries_ui_preview_v2";
+
+export const INITIAL_MICRO_ENQUIRIES: MicroEnquiryRecord[] = [
+  {
+    id: "ENQ-MB-041",
+    enquiryNumber: "ENQ-MB-041",
+    customerName: "Mr. Rohan Mehta",
+    phone: "+91 98204 77112",
+    email: "rohan.mehta@example.com",
+    serviceType: "flight",
+    isCombo: false,
+    requirementTitle: "Vietnam 4-Sector Multi-City Flights (BOM → HAN → DAD → PQC → BOM)",
+    sectorOrDestination: "Vietnam (Hanoi, Da Nang, Phu Quoc)",
+    travelDate: "2026-05-22",
+    endDate: "2026-05-30",
+    adults: 4,
+    children: 0,
+    infants: 0,
+    budget: 240000,
+    channel: "whatsapp",
+    source: "LetsLive Tours",
+    status: "whatsapp-sent",
+    priority: "high",
+    assignedTo: "Shubham Verma",
+    followUpDate: "2026-12-10T16:30:00",
+    followUpNotes: "Confirm fare lock on VietJet & IndiGo before 5 PM",
+    notes: "Needs 20–30 Kg check-in baggage and minimal layover on return leg from Phu Quoc via Bangkok.",
+    noteEntries: [
+      {
+        id: "n-41-1",
+        text: "Shared 4-sector Vietnam Flight Proposal PDF (₹2,36,530 for 4 Adults) with airline logos & baggage breakdown.",
+        by: "Shubham Verma",
+        date: "2026-12-09T11:20:00Z",
+      },
+    ],
+    callLog: [
+      {
+        id: "c-41-1",
+        outcome: "answered",
+        duration: 6,
+        notes: "Reviewed dates and luggage preferences for 4 adults.",
+        by: "Shubham Verma",
+        attemptedAt: "2026-12-08T15:05:00Z",
+      },
+      {
+        id: "c-41-2",
+        outcome: "whatsapp-sent",
+        notes: "Sent Flight Quotation PDF MB-2026-0108 on WhatsApp.",
+        by: "Shubham Verma",
+        attemptedAt: "2026-12-09T11:18:00Z",
+      },
+    ],
+    dnpCount: 0,
+    lastContactedAt: "2026-12-09T11:18:00Z",
+    tags: ["Multi-City", "VIP Quote", "4 Adults"],
+    linkedBookingId: "MB-2026-0108",
+    linkedBookingIds: ["MB-2026-0108"],
+    timelineEvents: [
+      {
+        id: "tl-41-1",
+        type: "quote_linked",
+        title: "Flight Quotation MB-2026-0108 generated & linked",
+        description: "4-Sector Vietnam Flights · Quote ₹2,36,530",
+        date: "2026-12-09T11:15:00Z",
+        by: "Shubham Verma",
+      },
+    ],
+    createdAt: "2026-12-08T14:20:00Z",
+  },
+  {
+    id: "ENQ-MB-042",
+    enquiryNumber: "ENQ-MB-042",
+    customerName: "Mrs. Pallavi Deshmukh",
+    phone: "+91 98220 44190",
+    email: "pallavi.d@example.com",
+    serviceType: "hotel",
+    isCombo: false,
+    requirementTitle: "3 Nights Taj Fort Aguada / Marriott Goa (2 Deluxe Sea-View Rooms)",
+    sectorOrDestination: "Goa",
+    travelDate: "2026-12-24",
+    endDate: "2026-12-27",
+    adults: 4,
+    children: 2,
+    infants: 0,
+    budget: 95000,
+    channel: "phone",
+    source: "LetsLive Tours",
+    status: "new",
+    priority: "urgent",
+    assignedTo: "",
+    followUpDate: "2026-12-10T15:00:00",
+    followUpNotes: "Check Christmas week inventory & B2B rates",
+    notes: "Only hotel stay required (flights already booked). Wants CP plan + GST Tax Invoice in company name.",
+    noteEntries: [],
+    callLog: [],
+    dnpCount: 0,
+    tags: ["GST Invoice", "Hotel Only"],
+    linkedBookingIds: [],
+    timelineEvents: [],
+    createdAt: "2026-12-10T07:45:00Z",
+  },
+  {
+    id: "ENQ-MB-043",
+    enquiryNumber: "ENQ-MB-043",
+    customerName: "Mr. Arjun Nair",
+    phone: "+91 97654 11220",
+    email: "arjun.nair@example.com",
+    serviceType: "cab",
+    isCombo: true,
+    requirementTitle: "Hanoi → Sapa Sleeper AC Bus + Halong Bay Cruise Activity (2 Pax)",
+    sectorOrDestination: "Vietnam (Sapa & Halong)",
+    travelDate: "2026-12-19",
+    endDate: "2026-12-22",
+    adults: 2,
+    children: 0,
+    infants: 0,
+    budget: 28000,
+    channel: "instagram",
+    source: "Instagram DM",
+    status: "negotiation",
+    priority: "medium",
+    assignedTo: "Shubham Verma",
+    followUpDate: "2026-12-11T11:30:00",
+    followUpNotes: "Offer ₹1,200 bundle discount on combo",
+    notes: "Comparing HK Buslines VIP Cabin vs private limousine van.",
+    noteEntries: [
+      {
+        id: "n-43-1",
+        text: "Customer asked for cabin photos and Halong pickup timing from Hanoi Old Quarter.",
+        by: "Shubham Verma",
+        date: "2026-12-09T14:00:00Z",
+      },
+    ],
+    callLog: [
+      {
+        id: "c-43-1",
+        outcome: "dnp",
+        notes: "Rang 4 times, no answer.",
+        by: "Shubham Verma",
+        attemptedAt: "2026-12-09T11:30:00Z",
+      },
+      {
+        id: "c-43-2",
+        outcome: "answered",
+        duration: 4,
+        notes: "Discussed VIP sleeper bus + Halong combo quote.",
+        by: "Shubham Verma",
+        attemptedAt: "2026-12-09T13:55:00Z",
+      },
+    ],
+    dnpCount: 1,
+    lastContactedAt: "2026-12-09T13:55:00Z",
+    tags: ["Combo", "Instagram Lead"],
+    linkedBookingIds: [],
+    timelineEvents: [
+      {
+        id: "tl-43-1",
+        type: "status_change",
+        title: "Stage moved to Negotiation",
+        date: "2026-12-09T14:05:00Z",
+        by: "Shubham Verma",
+      },
+    ],
+    createdAt: "2026-12-09T11:10:00Z",
+  },
+  {
+    id: "ENQ-MB-044",
+    enquiryNumber: "ENQ-MB-044",
+    customerName: "Mr. Kumar Pratik",
+    phone: "+91 98230 11840",
+    email: "kumar.pratik@example.com",
+    serviceType: "flight",
+    isCombo: true,
+    requirementTitle: "Kashmir Return Flights (4 Pax) + Srinagar Airport & Pahalgam Innova Transfers",
+    sectorOrDestination: "Kashmir (Srinagar & Pahalgam)",
+    travelDate: "2026-08-22",
+    endDate: "2026-08-27",
+    adults: 2,
+    children: 2,
+    infants: 0,
+    budget: 260000,
+    channel: "referral",
+    source: "Referral",
+    status: "converted",
+    priority: "medium",
+    assignedTo: "Shubham Verma",
+    notes: "Converted to MB-2026-0107 with INV-2588 Tax Invoice.",
+    noteEntries: [
+      {
+        id: "n-44-1",
+        text: "Payment settled via NEFT. Tax Invoice INV-2588 (GST) & PNR vouchers dispatched.",
+        by: "Shubham Verma",
+        date: "2026-08-19T12:15:00Z",
+      },
+    ],
+    callLog: [
+      {
+        id: "c-44-1",
+        outcome: "answered",
+        duration: 9,
+        notes: "Confirmed PNR and cab pickup timings.",
+        by: "Shubham Verma",
+        attemptedAt: "2026-08-18T11:00:00Z",
+      },
+    ],
+    dnpCount: 0,
+    lastContactedAt: "2026-08-19T12:15:00Z",
+    tags: ["Converted", "GST B2B"],
+    linkedBookingId: "MB-2026-0107",
+    linkedBookingIds: ["MB-2026-0107"],
+    timelineEvents: [
+      {
+        id: "tl-44-1",
+        type: "converted",
+        title: "Converted to Micro Booking MB-2026-0107",
+        description: "Synced to Micro Ops & P&L · INV-2588 issued",
+        date: "2026-08-19T12:10:00Z",
+        by: "Shubham Verma",
+      },
+    ],
+    createdAt: "2026-08-18T09:15:00Z",
+  },
+  {
+    id: "ENQ-MB-045",
+    enquiryNumber: "ENQ-MB-045",
+    customerName: "Ms. Kritika Malhotra",
+    phone: "+91 99102 88340",
+    email: "kritika.m@example.com",
+    serviceType: "train",
+    isCombo: false,
+    requirementTitle: "Vande Bharat Executive Chair Car (4 Seats) Chennai ↔ Coimbatore",
+    sectorOrDestination: "Coimbatore, Tamil Nadu",
+    travelDate: "2026-12-28",
+    adults: 4,
+    children: 0,
+    infants: 0,
+    budget: 9000,
+    channel: "website",
+    source: "LetsLive Website",
+    status: "dnp",
+    priority: "low",
+    assignedTo: "Aditi Rao",
+    followUpDate: "2026-12-10T18:00:00",
+    followUpNotes: "Try evening callback for seat confirmation",
+    notes: "Needs confirmed window seats together if available.",
+    noteEntries: [],
+    callLog: [
+      {
+        id: "c-45-1",
+        outcome: "dnp",
+        notes: "Phone unreachable.",
+        by: "Aditi Rao",
+        attemptedAt: "2026-12-09T17:15:00Z",
+      },
+      {
+        id: "c-45-2",
+        outcome: "dnp",
+        notes: "No response on 2nd attempt.",
+        by: "Aditi Rao",
+        attemptedAt: "2026-12-10T09:40:00Z",
+      },
+    ],
+    dnpCount: 2,
+    tags: ["Rail Desk"],
+    linkedBookingIds: [],
+    timelineEvents: [],
+    createdAt: "2026-12-09T16:30:00Z",
+  },
+  {
+    id: "ENQ-MB-046",
+    enquiryNumber: "ENQ-MB-046",
+    customerName: "Dr. Siddharth Kulkarni",
+    phone: "+91 98451 60329",
+    email: "dr.siddharth@example.com",
+    serviceType: "activity",
+    isCombo: false,
+    requirementTitle: "Dubai Burj Khalifa 148th Floor + Desert Safari + Museum of the Future (3 Pax)",
+    sectorOrDestination: "Dubai, UAE",
+    travelDate: "2027-01-14",
+    endDate: "2027-01-16",
+    adults: 2,
+    children: 1,
+    infants: 0,
+    budget: 48000,
+    channel: "whatsapp",
+    source: "LetsLive Tours",
+    status: "follow-up",
+    priority: "high",
+    assignedTo: "Priya Nair",
+    followUpDate: "2026-12-10T17:00:00",
+    followUpNotes: "Check MOTF timed-entry slots for Jan 15",
+    notes: "Already booked Dubai hotel directly, needs standalone attraction tickets + private evening transfer.",
+    noteEntries: [
+      {
+        id: "n-46-1",
+        text: "Confirmed prime-slot Burj Khalifa availability; awaiting customer preference between VIP & standard dune buggy.",
+        by: "Priya Nair",
+        date: "2026-12-09T19:00:00Z",
+      },
+    ],
+    callLog: [
+      {
+        id: "c-46-1",
+        outcome: "answered",
+        duration: 5,
+        notes: "Explained entry timings and child pass pricing.",
+        by: "Priya Nair",
+        attemptedAt: "2026-12-09T18:50:00Z",
+      },
+    ],
+    dnpCount: 0,
+    lastContactedAt: "2026-12-09T18:50:00Z",
+    tags: ["Dubai", "Attraction Tickets"],
+    linkedBookingIds: [],
+    timelineEvents: [],
+    createdAt: "2026-12-09T15:10:00Z",
+  },
+];
+
+export function loadPreviewMicroEnquiries(): MicroEnquiryRecord[] {
+  if (typeof window === "undefined") return INITIAL_MICRO_ENQUIRIES;
+  try {
+    const raw = window.sessionStorage.getItem(ENQUIRY_STORAGE_KEY);
+    if (!raw) return INITIAL_MICRO_ENQUIRIES;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_MICRO_ENQUIRIES;
+  } catch {
+    return INITIAL_MICRO_ENQUIRIES;
+  }
+}
+
+export function savePreviewMicroEnquiries(items: MicroEnquiryRecord[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(ENQUIRY_STORAGE_KEY, JSON.stringify(items));
+  } catch {}
+}
+
+export function resetPreviewMicroEnquiries(): MicroEnquiryRecord[] {
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.removeItem(ENQUIRY_STORAGE_KEY);
+    } catch {}
+  }
+  return INITIAL_MICRO_ENQUIRIES;
 }

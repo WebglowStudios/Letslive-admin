@@ -24,6 +24,8 @@ import {
   Copy,
   Check,
   Download,
+  Receipt,
+  Sparkles,
 } from "lucide-react";
 import {
   MicroBookingRecord,
@@ -34,7 +36,11 @@ import {
   getTravellersList,
 } from "./mockData";
 import { AirlineLogoBadge } from "./airlineLogos";
+import { MicroInvoiceCard } from "./MicroInvoiceCard";
+import { MicroQuotationCard } from "./MicroQuotationCard";
 import { generateMicroVoucherPdf } from "@/lib/generateMicroVoucherPdf";
+import { generateMicroInvoicePdf } from "@/lib/generateMicroInvoicePdf";
+import { generateMicroQuotationPdf } from "@/lib/generateMicroQuotationPdf";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 export function ServiceIcon({ type, size = 16 }: { type: MicroServiceType; size?: number }) {
@@ -380,6 +386,7 @@ export function MicroVoucherPreviewCard({
                           <AirlineLogoBadge
                             airline={d.airline}
                             flightNumber={d.flightNumber}
+                            logoUrl={srv.logoUrl}
                             size="md"
                             showName
                           />
@@ -966,6 +973,7 @@ export function MicroClientWebViewCard({
                             <AirlineLogoBadge
                               airline={d.airline}
                               flightNumber={d.flightNumber}
+                              logoUrl={srv.logoUrl}
                               size="xl"
                             />
                           ) : (
@@ -1222,11 +1230,11 @@ export function MicroVoucherModal({
   onClose,
 }: {
   booking: MicroBookingRecord;
-  initialMode?: "voucher" | "client";
+  initialMode?: "voucher" | "invoice" | "quote" | "client";
   initialServiceId?: string;
   onClose: () => void;
 }) {
-  const [mode, setMode] = useState<"voucher" | "client">(initialMode);
+  const [mode, setMode] = useState<"voucher" | "invoice" | "quote" | "client">(initialMode);
   const [selectedServiceId, setSelectedServiceId] = useState<string | undefined>(initialServiceId);
   const [downloading, setDownloading] = useState(false);
   const services = getServicesList(booking);
@@ -1234,7 +1242,13 @@ export function MicroVoucherModal({
   async function handleDownloadPdf() {
     setDownloading(true);
     try {
-      await generateMicroVoucherPdf(booking, selectedServiceId);
+      if (mode === "invoice") {
+        await generateMicroInvoicePdf(booking);
+      } else if (mode === "quote") {
+        await generateMicroQuotationPdf(booking);
+      } else {
+        await generateMicroVoucherPdf(booking, selectedServiceId);
+      }
     } finally {
       setDownloading(false);
     }
@@ -1251,11 +1265,27 @@ export function MicroVoucherModal({
             <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
               <button
                 type="button"
+                onClick={() => setMode("quote")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${mode === "quote" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                  }`}
+              >
+                <Sparkles size={13} /> Quotation
+              </button>
+              <button
+                type="button"
                 onClick={() => setMode("voucher")}
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${mode === "voucher" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
                   }`}
               >
                 <FileText size={13} /> PDF Voucher
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("invoice")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold cursor-pointer ${mode === "invoice" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                  }`}
+              >
+                <Receipt size={13} /> Tax Invoice (GST)
               </button>
               <button
                 type="button"
@@ -1269,7 +1299,7 @@ export function MicroVoucherModal({
           </div>
 
           <div className="flex items-center gap-2">
-            {mode === "voucher" && (
+            {(mode === "voucher" || mode === "invoice" || mode === "quote") && (
               <>
                 <button
                   type="button"
@@ -1277,7 +1307,14 @@ export function MicroVoucherModal({
                   onClick={handleDownloadPdf}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-600 text-white hover:bg-cyan-700 disabled:opacity-60 cursor-pointer"
                 >
-                  <Download size={13} /> {downloading ? "Generating..." : "Download PDF"}
+                  <Download size={13} />{" "}
+                  {downloading
+                    ? "Generating..."
+                    : mode === "invoice"
+                      ? "Download Invoice PDF"
+                      : mode === "quote"
+                        ? "Download Quote PDF"
+                        : "Download PDF"}
                 </button>
                 <button
                   type="button"
@@ -1329,8 +1366,12 @@ export function MicroVoucherModal({
             </div>
           )}
 
-          {mode === "voucher" ? (
+          {mode === "quote" ? (
+            <MicroQuotationCard booking={booking} />
+          ) : mode === "voucher" ? (
             <MicroVoucherPreviewCard booking={booking} serviceId={selectedServiceId} />
+          ) : mode === "invoice" ? (
+            <MicroInvoiceCard booking={booking} />
           ) : (
             <MicroClientWebViewCard booking={booking} />
           )}

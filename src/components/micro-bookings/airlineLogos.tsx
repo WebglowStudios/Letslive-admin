@@ -183,9 +183,96 @@ export const AIRLINE_CATALOG: AirlineBrandMeta[] = [
     fullBleed: true,
     aliases: ["cathay", "cathay pacific", "cx"],
   },
+  {
+    code: "VJ",
+    name: "VietJet Air",
+    primaryColor: "#D91B23",
+    accentColor: "#FACC15",
+    aliases: ["vietjet", "vietjet air", "viet jet", "vj"],
+  },
+  {
+    code: "VZ",
+    name: "Thai Vietjet Air",
+    primaryColor: "#C8102E",
+    accentColor: "#FDE047",
+    aliases: ["thai vietjet", "thai vietjet air", "vz"],
+  },
+  {
+    code: "VN",
+    name: "Vietnam Airlines",
+    primaryColor: "#005470",
+    accentColor: "#D4AF37",
+    aliases: ["vietnam", "vietnam airlines", "vn"],
+  },
+  {
+    code: "PG",
+    name: "Bangkok Airways",
+    primaryColor: "#0284C7",
+    accentColor: "#BAE6FD",
+    aliases: ["bangkok airways", "bangkok", "pg"],
+  },
+  {
+    code: "TR",
+    name: "Scoot",
+    primaryColor: "#CA8A04",
+    accentColor: "#0F172A",
+    aliases: ["scoot", "tr"],
+  },
+  {
+    code: "OD",
+    name: "Batik Air",
+    primaryColor: "#6D28D9",
+    accentColor: "#F43F5E",
+    aliases: ["batik", "batik air", "malindo", "od", "id"],
+  },
 ];
 
-export const POPULAR_AIRLINE_PRESETS = AIRLINE_CATALOG.slice(0, 10);
+export const POPULAR_AIRLINE_PRESETS = [
+  AIRLINE_CATALOG[0], // IndiGo
+  AIRLINE_CATALOG[1], // Emirates
+  AIRLINE_CATALOG[2], // Air India
+  AIRLINE_CATALOG[20], // VietJet Air
+  AIRLINE_CATALOG[21], // Thai Vietjet Air
+  AIRLINE_CATALOG[22], // Vietnam Airlines
+  AIRLINE_CATALOG[12], // AirAsia
+  AIRLINE_CATALOG[9], // Singapore Airlines
+  AIRLINE_CATALOG[14], // Thai Airways
+  AIRLINE_CATALOG[7], // Qatar Airways
+  AIRLINE_CATALOG[8], // Etihad
+  AIRLINE_CATALOG[13], // Malaysia Airlines
+];
+
+const CUSTOM_AIRLINES_KEY = "letslive_micro_custom_airlines_v1";
+
+export function loadCustomAirlines(): AirlineBrandMeta[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.sessionStorage.getItem(CUSTOM_AIRLINES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomAirline(airline: AirlineBrandMeta): AirlineBrandMeta[] {
+  const existing = loadCustomAirlines();
+  const filtered = existing.filter(
+    (a) => a.name.toLowerCase() !== airline.name.trim().toLowerCase() && a.code.toUpperCase() !== airline.code.trim().toUpperCase()
+  );
+  const next = [airline, ...filtered];
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(CUSTOM_AIRLINES_KEY, JSON.stringify(next));
+    } catch {}
+  }
+  return next;
+}
+
+export function getAllAirlines(): AirlineBrandMeta[] {
+  return [...loadCustomAirlines(), ...AIRLINE_CATALOG];
+}
 
 export interface ResolvedAirlineBrand {
   code: string;
@@ -198,32 +285,39 @@ export interface ResolvedAirlineBrand {
 
 export function resolveAirlineBrand(
   airline?: string,
-  flightNumber?: string
+  flightNumber?: string,
+  customLogoUrl?: string
 ): ResolvedAirlineBrand {
   const rawName = (airline || "").trim().toLowerCase();
   const rawNum = (flightNumber || "").trim().toUpperCase();
   const prefixMatch = rawNum.match(/^([A-Z0-9]{2})[\s-]?\d+/);
   const iataPrefix = prefixMatch ? prefixMatch[1].toLowerCase() : "";
 
-  // Match Air India Express before Air India so substring check is specific
-  const sorted = [...AIRLINE_CATALOG].sort((a, b) => b.name.length - a.name.length);
+  const catalog = getAllAirlines();
+  // Match longer names first ("Thai Vietjet Air" before "VietJet Air", "Air India Express" before "Air India")
+  const sorted = [...catalog].sort((a, b) => b.name.length - a.name.length);
 
+  let matched: AirlineBrandMeta | undefined;
   if (rawName) {
-    const byName = sorted.find(
+    matched = sorted.find(
       (item) =>
         rawName.includes(item.name.toLowerCase()) ||
-        item.aliases.some((alias) => alias.length > 2 && rawName.includes(alias))
+        item.aliases.some((alias) => alias.length > 1 && rawName.split(/[\s\-()]+/).includes(alias))
     );
-    if (byName) return byName;
   }
 
-  if (iataPrefix) {
-    const byCode = AIRLINE_CATALOG.find(
+  if (!matched && iataPrefix) {
+    matched = catalog.find(
       (item) =>
         item.code.toLowerCase() === iataPrefix ||
         item.aliases.includes(iataPrefix)
     );
-    if (byCode) return byCode;
+  }
+
+  if (matched) {
+    return customLogoUrl
+      ? { ...matched, localImage: customLogoUrl, fullBleed: false }
+      : matched;
   }
 
   // Deterministic monogram fallback for charter / unlisted airlines
@@ -243,21 +337,24 @@ export function resolveAirlineBrand(
     name: cleanAirline || "Airline",
     primaryColor: "#004d5e",
     accentColor: "#F5A623",
+    localImage: customLogoUrl || undefined,
   };
 }
 
 export function AirlineLogoBadge({
   airline,
   flightNumber,
+  logoUrl,
   size = "md",
   showName = false,
 }: {
   airline?: string;
   flightNumber?: string;
+  logoUrl?: string;
   size?: "sm" | "md" | "lg" | "xl";
   showName?: boolean;
 }) {
-  const brand = resolveAirlineBrand(airline, flightNumber);
+  const brand = resolveAirlineBrand(airline, flightNumber, logoUrl);
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {

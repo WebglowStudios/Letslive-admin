@@ -1,0 +1,306 @@
+"use client";
+
+import {
+  Briefcase,
+  Clock,
+  Info,
+  Luggage,
+  Plane,
+  RefreshCw,
+} from "lucide-react";
+import {
+  COMPANY_BILLING_INFO,
+  MicroBookingRecord,
+  MicroServiceItem,
+  SERVICE_CONFIG,
+  computeMicroFinancials,
+  getServicesList,
+  getTravellersList,
+} from "./mockData";
+import { AirlineLogoBadge } from "./airlineLogos";
+import { formatCurrency, formatDate } from "@/lib/utils";
+
+function fmtPerPax(total: number, pax: number): string {
+  const perPax = pax > 0 ? total / pax : total;
+  const isWhole = Math.abs(perPax - Math.round(perPax)) < 0.01;
+  return perPax.toLocaleString("en-IN", {
+    minimumFractionDigits: isWhole ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+export function MicroQuotationCard({ booking }: { booking: MicroBookingRecord }) {
+  const services = getServicesList(booking);
+  const travellers = getTravellersList(booking);
+  const fin = computeMicroFinancials(booking);
+  const paxCount = Math.max(1, travellers.length || booking.pax || 1);
+
+  const adults = travellers.filter((t) => t.type === "adult").length;
+  const children = travellers.filter((t) => t.type === "child").length;
+  const paxLabel =
+    adults > 0 && children === 0
+      ? `${adults} Adult${adults > 1 ? "s" : ""}`
+      : `${paxCount} Guest${paxCount > 1 ? "s" : ""}`;
+
+  // Detect if multiple option groups exist (e.g. Option 1 vs Option 2)
+  const optionNames = Array.from(
+    new Set(services.map((s) => s.optionGroup || "Primary Itinerary"))
+  );
+  const hasMultipleOptions = optionNames.length > 1;
+
+  const groupedByOption: { optionName: string; items: MicroServiceItem[]; optionTotal: number }[] =
+    optionNames.map((optName) => {
+      const items = services.filter((s) => (s.optionGroup || "Primary Itinerary") === optName);
+      return {
+        optionName: optName,
+        items,
+        optionTotal: items.reduce((sum, s) => sum + (Number(s.sellingPrice) || 0), 0),
+      };
+    });
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden text-slate-900">
+      {/* Branded Quotation Header */}
+      <div className="bg-gradient-to-r from-[#004d5e] via-[#005f73] to-[#007a96] px-6 py-5 text-white flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-sm">
+            <img
+              src="/logo.png"
+              alt="Lets Live Tours"
+              className="w-full h-full object-contain"
+            />
+          </div>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-200">
+              {COMPANY_BILLING_INFO.legalName} · Query Quotation Proposal
+            </p>
+            <h3 className="text-lg font-extrabold tracking-tight">{booking.title}</h3>
+          </div>
+        </div>
+        <div className="flex flex-col items-end gap-1">
+          <span className="px-2.5 py-1 rounded-md bg-white/15 border border-white/25 font-mono text-xs font-bold">
+            {booking.id}
+          </span>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+            QUOTATION PREVIEW · {paxLabel}
+          </span>
+        </div>
+      </div>
+
+      <div className="p-6 space-y-5">
+        {/* Intro Greeting */}
+        <p className="text-sm text-slate-700 leading-relaxed">
+          Hi <strong>{booking.guestName}</strong>, please find the complete details and fare breakdown for your{" "}
+          <span className="font-semibold text-slate-900">{booking.title}</span> ({paxLabel}):
+        </p>
+
+        {/* Render each Option Group (or Single Itinerary) */}
+        {groupedByOption.map((grp) => (
+          <div key={grp.optionName} className="space-y-3">
+            {hasMultipleOptions && (
+              <div className="flex items-center justify-between px-3.5 py-2 rounded-lg bg-indigo-50 border border-indigo-200">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-800">
+                  {grp.optionName} ({grp.items.length} Segment{grp.items.length > 1 ? "s" : ""})
+                </span>
+                <span className="text-xs font-bold text-indigo-900">
+                  Option Total: {formatCurrency(grp.optionTotal)} ({formatCurrency(Math.round(grp.optionTotal / paxCount))} / person)
+                </span>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {grp.items.map((srv, idx) => {
+                const d = srv.details || {};
+                const isFlight = srv.serviceType === "flight";
+                const cabinBag = d.cabinBaggage || (d.baggage?.match(/([^·+]*cabin[^·+]*)/i)?.[0]?.trim() || "");
+                const checkinBag = d.checkinBaggage || (d.baggage?.match(/([^·+]*check-?in[^·+]*)/i)?.[0]?.trim() || "");
+
+                return (
+                  <div
+                    key={srv.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/40 overflow-hidden shadow-2xs"
+                  >
+                    {/* Card Header Row */}
+                    <div className="px-4 py-3 bg-white border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-6 h-6 rounded-full bg-[#004d5e] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <div>
+                          <h4 className="text-sm font-extrabold text-slate-900">{srv.title}</h4>
+                          <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">
+                              {formatDate(srv.serviceDate)}
+                            </span>
+                            {d.stops && (
+                              <span className="font-semibold text-slate-700">{d.stops}</span>
+                            )}
+                            {d.duration && (
+                              <span className="inline-flex items-center gap-1 text-slate-600">
+                                <Clock size={11} /> {d.duration}
+                              </span>
+                            )}
+                            {d.fareRule && (
+                              <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold uppercase">
+                                {d.fareRule}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right">
+                        <div className="text-sm font-extrabold text-[#004d5e]">
+                          {formatCurrency(srv.sellingPrice)}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          ₹{fmtPerPax(srv.sellingPrice, paxCount)} per person
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Body */}
+                    <div className="p-4 space-y-3 text-xs">
+                      {isFlight ? (
+                        <>
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5">
+                              <AirlineLogoBadge
+                                airline={d.airline}
+                                flightNumber={d.flightNumber}
+                                logoUrl={srv.logoUrl}
+                                size="sm"
+                                showName
+                              />
+                              {d.aircraft && (
+                                <span className="px-2 py-0.5 rounded-full border border-slate-200 bg-white text-[10px] font-semibold text-slate-600">
+                                  {d.aircraft}
+                                </span>
+                              )}
+                            </div>
+                            {d.cabinClass && (
+                              <span className="text-[11px] font-semibold text-cyan-700">
+                                {d.cabinClass}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Route & Timing Details */}
+                          <div className="bg-white rounded-lg border border-slate-200/80 p-3 space-y-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div>
+                                <span className="text-[10px] font-bold uppercase text-slate-400 block">From</span>
+                                <span className="font-semibold text-slate-800">{d.from || "—"}</span>
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold uppercase text-slate-400 block">To</span>
+                                <span className="font-semibold text-slate-800">{d.to || "—"}</span>
+                              </div>
+                            </div>
+                            {d.schedule && (
+                              <div className="pt-1.5 border-t border-slate-100 text-slate-700">
+                                <span className="font-semibold text-slate-500">Timing: </span>
+                                <span className="font-medium">{d.schedule}</span>
+                              </div>
+                            )}
+                            {d.layover && (
+                              <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]">
+                                <RefreshCw size={12} className="shrink-0 text-amber-600" />
+                                <span>{d.layover}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Baggage Strip */}
+                          {(cabinBag || checkinBag || d.baggage) && (
+                            <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+                              {cabinBag ? (
+                                <span className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-md border border-slate-200">
+                                  <Briefcase size={12} className="text-amber-600" />
+                                  <strong>Cabin Baggage:</strong> {cabinBag}
+                                </span>
+                              ) : null}
+                              {checkinBag ? (
+                                <span className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-md border border-slate-200">
+                                  <Luggage size={12} className="text-amber-600" />
+                                  <strong>Check-In Baggage:</strong> {checkinBag}
+                                </span>
+                              ) : null}
+                              {!cabinBag && !checkinBag && d.baggage ? (
+                                <span className="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-md border border-slate-200">
+                                  <Luggage size={12} className="text-amber-600" />
+                                  <strong>Baggage:</strong> {d.baggage}
+                                </span>
+                              ) : null}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <div className="bg-white rounded-lg border border-slate-200/80 p-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                          <span className="col-span-full font-bold text-[#004d5e]">
+                            {SERVICE_CONFIG[srv.serviceType].label}
+                          </span>
+                          {Object.entries(d)
+                            .filter(([, v]) => Boolean(v))
+                            .map(([k, v]) => (
+                              <div key={k}>
+                                <span className="text-slate-400 capitalize">{k.replace(/([A-Z])/g, " $1")}: </span>
+                                <span className="font-medium text-slate-800">{v}</span>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+
+        {/* Total Cost Summary */}
+        <div className="rounded-xl border border-[#004d5e]/20 bg-gradient-to-br from-[#f0fafa] to-white p-5 space-y-2">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-[#004d5e] flex items-center gap-1.5">
+            <Plane size={14} /> Total Cost Summary
+          </p>
+          {hasMultipleOptions ? (
+            <div className="space-y-1 text-sm">
+              {groupedByOption.map((g) => (
+                <div key={g.optionName} className="flex justify-between text-slate-800">
+                  <span>{g.optionName} ({paxLabel}):</span>
+                  <span className="font-extrabold">
+                    {formatCurrency(g.optionTotal)}{" "}
+                    <span className="text-xs font-normal text-slate-500">
+                      (₹{fmtPerPax(g.optionTotal, paxCount)} / person)
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <ul className="space-y-1 text-sm text-slate-800">
+              <li>
+                • <strong>Total for {paxLabel}:</strong>{" "}
+                <span className="text-base font-extrabold text-[#004d5e]">
+                  {formatCurrency(fin.sellingTotal)}
+                </span>
+              </li>
+              <li>
+                • <strong>Per Person Cost:</strong>{" "}
+                <span className="font-bold">₹{fmtPerPax(fin.sellingTotal, paxCount)}</span>
+              </li>
+            </ul>
+          )}
+
+          <div className="pt-2 border-t border-slate-200/80 flex items-start gap-2 text-xs text-slate-600">
+            <Info size={14} className="text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              {booking.notes ||
+                "Please note that fares are dynamic and subject to availability at the time of booking. Let us know once you review this so we can proceed further."}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

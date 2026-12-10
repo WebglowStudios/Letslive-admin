@@ -64,6 +64,7 @@ const navSections: { title: string; sectionBadge?: string; items: NavItem[] }[] 
     title: "Micro Bookings",
     sectionBadge: "TESTING",
     items: [
+      { label: "Micro Enquiries", href: "/micro-bookings/enquiries", icon: <MessageSquare size={20} />, badge: "TEST" },
       { label: "Micro Bookings", href: "/micro-bookings", icon: <Ticket size={20} />, badge: "TEST" },
       { label: "Create Micro", href: "/micro-bookings/new", icon: <PlusCircle size={20} />, badge: "TEST" },
       { label: "Micro Ops & P&L", href: "/micro-bookings/ops", icon: <Layers size={20} />, badge: "TEST" },
