@@ -194,15 +194,15 @@ export default function MicroBookingsPage() {
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider bg-slate-50">
-                <th className="px-5 py-3">Booking &amp; Guest</th>
-                <th className="px-5 py-3">Service</th>
-                <th className="px-5 py-3">Reference</th>
-                <th className="px-5 py-3">Service Date</th>
-                <th className="px-5 py-3">Amount &amp; Profit</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Payment</th>
-                <th className="px-5 py-3">Actions</th>
+              <tr className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider bg-slate-50 whitespace-nowrap">
+                <th className="px-4 py-3">Booking &amp; Guest</th>
+                <th className="px-4 py-3">Service</th>
+                <th className="px-4 py-3">Reference</th>
+                <th className="px-4 py-3">Service Date</th>
+                <th className="px-4 py-3">Amount &amp; Profit</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Payment</th>
+                <th className="px-4 py-3">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -220,28 +220,28 @@ export default function MicroBookingsPage() {
                   const cfg = SERVICE_CONFIG[b.serviceType];
                   const primaryFlight = services.find((s) => s.serviceType === "flight");
                   return (
-                    <tr key={b.id} className="hover:bg-slate-50">
-                      <td className="px-5 py-4">
-                        <p className="text-sm font-medium text-slate-800">{b.guestName}</p>
-                        <p className="text-xs text-slate-400">
+                    <tr key={b.id} className="hover:bg-slate-50 align-top">
+                      <td className="px-4 py-4 min-w-[230px]">
+                        <p className="text-sm font-semibold text-slate-800 whitespace-nowrap">{b.guestName}</p>
+                        <p className="text-xs text-slate-400 whitespace-nowrap mt-0.5">
                           {b.guestPhone} · {travellers.length} {travellers.length === 1 ? "Guest" : "Guests"}
                         </p>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                          <span className="text-[10px] font-mono text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.5 rounded font-bold">
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          <span className="text-[10px] font-mono text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.5 rounded font-bold whitespace-nowrap">
                             #{b.id}
                           </span>
                           {fin.isCombo && (
-                            <span className="text-[10px] font-bold text-purple-800 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded">
+                            <span className="text-[10px] font-bold text-purple-800 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded whitespace-nowrap">
                               COMBO ({services.length})
                             </span>
                           )}
-                          <span className="text-[10px] font-bold text-white bg-amber-500 px-1.5 py-0.5 rounded uppercase tracking-wider">
+                          <span className="text-[10px] font-bold text-white bg-amber-500 px-1.5 py-0.5 rounded uppercase tracking-wider whitespace-nowrap">
                             TEST
                           </span>
                         </div>
                       </td>
 
-                      <td className="px-5 py-4">
+                      <td className="px-4 py-4 min-w-[240px]">
                         <div className="flex flex-wrap gap-1">
                           {fin.uniqueServiceTypes.map((st) => {
                             const sCfg = SERVICE_CONFIG[st];
@@ -264,34 +264,34 @@ export default function MicroBookingsPage() {
                               size="md"
                             />
                           )}
-                          <p className="text-sm font-medium text-slate-700 max-w-[230px] truncate" title={b.title}>
+                          <p className="text-sm font-medium text-slate-700 max-w-[240px] truncate" title={b.title}>
                             {b.title}
                           </p>
                         </div>
-                        <p className="text-[11px] text-slate-400">
+                        <p className="text-[11px] text-slate-400 mt-0.5">
                           Vendors: {fin.uniqueVendors.join(", ")}
                         </p>
                       </td>
 
-                      <td className="px-5 py-4">
+                      <td className="px-4 py-4 whitespace-nowrap">
                         <p className="text-xs font-mono font-bold text-slate-700">{fin.primaryRef}</p>
                         <p className="text-[10px] text-slate-400">
                           {fin.isCombo ? `${services.length} Service Refs` : cfg.refLabel}
                         </p>
                       </td>
 
-                      <td className="px-5 py-4 text-sm text-slate-600 whitespace-nowrap">
+                      <td className="px-4 py-4 text-sm text-slate-600 whitespace-nowrap">
                         {formatDate(b.serviceDate)}
                       </td>
 
-                      <td className="px-5 py-4">
+                      <td className="px-4 py-4 whitespace-nowrap">
                         <p className="text-sm font-bold text-slate-800">{formatCurrency(fin.sellingTotal)}</p>
                         <p className="text-[11px] font-semibold text-emerald-600">
                           +{formatCurrency(fin.profit)} ({fin.profitMargin}%)
                         </p>
                       </td>
 
-                      <td className="px-5 py-4">
+                      <td className="px-4 py-4 whitespace-nowrap">
                         <span
                           className={`px-2 py-1 rounded-md text-[10px] font-semibold tracking-wide uppercase whitespace-nowrap ${STATUS_BADGE[b.status] || "bg-slate-100 text-slate-700"
                             }`}
@@ -300,9 +300,9 @@ export default function MicroBookingsPage() {
                         </span>
                       </td>
 
-                      <td className="px-5 py-4">
+                      <td className="px-4 py-4 whitespace-nowrap">
                         <span
-                          className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${fin.paymentState === "paid"
+                          className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold capitalize whitespace-nowrap ${fin.paymentState === "paid"
                             ? "bg-emerald-100 text-emerald-700"
                             : fin.paymentState === "partial"
                               ? "bg-blue-100 text-blue-700"
