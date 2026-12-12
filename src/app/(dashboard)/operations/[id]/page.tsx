@@ -1281,48 +1281,43 @@ export default function OperationDetailPage() {
   async function handleDownloadVoucher() {
     setDownloadingVoucher(true);
     try {
+      // Auto-save any unsaved edits across Stay, Flights/Trains/Bus, Itinerary Days, or Payments
+      // so downloaded vouchers always reflect the latest entered details.
+      if (totalDirtyCount > 0) {
+        const savedOk = await saveAllDirty(undefined, { silent: true });
+        if (!savedOk) return;
+      }
+
       const { generateVoucherPdf } = await import("@/lib/generateVoucherPdf");
-      
-      let itinerary = [];
+
+      const bkg = op?.booking || (op?.bookings && op.bookings[0]) || null;
+      const tripStartDate = op?.travelDates?.start || bkg?.travelDate;
+      const tripEndDate = op?.travelDates?.end || bkg?.returnDate;
+      const pkgSlug = op?.package?.slug || bkg?.package?.slug;
+
+      let pkgDataFull: any = null;
+      let pkgItinerary: any[] = [];
       let transferSummary = "";
       let hasPolicies = false;
-      if (op?.package?.slug) {
+      if (pkgSlug) {
         try {
-          const pkgRes = await api.get(`/packages/${op.package.slug}`);
-          const pd = pkgRes.data;
-          itinerary = pd?.itinerary || [];
-          transferSummary = pd?.transferSummary || "";
-          hasPolicies = (pd?.paymentPolicy?.length > 0) || (pd?.cancellationPolicy?.length > 0) || (pd?.flightCancellationPolicy?.length > 0);
+          const pkgRes = await api.get(`/packages/${pkgSlug}`);
+          pkgDataFull = pkgRes.data;
+          pkgItinerary = pkgDataFull?.itinerary || [];
+          transferSummary = pkgDataFull?.transferSummary || "";
+          hasPolicies = (pkgDataFull?.paymentPolicy?.length > 0) || (pkgDataFull?.cancellationPolicy?.length > 0) || (pkgDataFull?.flightCancellationPolicy?.length > 0);
         } catch (e) {
           console.warn("Could not fetch full package itinerary for voucher");
         }
       }
 
-      // If package has no itinerary or operation was manually created/customized,
-      // fallback to activities — mapping each day independently as normal days!
-      if ((!itinerary || itinerary.length === 0) && activities.length > 0) {
-        itinerary = activities.map((a, i) => {
-          const dayMatch = (a.tripDay || "").match(/\d+/);
-          const dayNum = dayMatch ? parseInt(dayMatch[0], 10) : (i + 1);
-          return {
-            day: dayNum,
-            title: a.title || `Day ${dayNum}`,
-            description: a.description || "",
-            meals: [],
-          };
-        }).sort((a, b) => a.day - b.day);
-      }
-
-      const bkg = op?.booking || (op?.bookings && op.bookings[0]) || null;
-      const tripStartDate = op?.travelDates?.start || bkg?.travelDate;
-      const tripEndDate = op?.travelDates?.end || bkg?.returnDate;
-
+      const fallbackDayCount = activities.length || pkgItinerary.length || undefined;
       const parseVoucherDay = (tripDayStr?: string, itemDate?: Date | string): number | undefined => {
         const str = String(tripDayStr || "").trim();
         const m = str.match(/\d+/);
         if (m) return parseInt(m[0], 10);
         if (str && /arrival|pickup/i.test(str)) return 1;
-        if (str && /departure|drop|return/i.test(str)) return itinerary?.length || undefined;
+        if (str && /departure|drop|return/i.test(str)) return fallbackDayCount;
         if (itemDate && tripStartDate) {
           const startD = new Date(tripStartDate);
           const legD = new Date(itemDate);
@@ -1337,6 +1332,28 @@ export default function OperationDetailPage() {
         }
         return undefined;
       };
+
+      // Operations Itinerary Days (`activities`) is the live source of truth when present,
+      // falling back to package template itinerary only for meal metadata or when empty.
+      let itinerary: any[] = [];
+      if (activities.length > 0) {
+        itinerary = activities.map((a, i) => {
+          const parsedDay = parseVoucherDay(a.tripDay, a.date);
+          const dayNum = parsedDay && parsedDay >= 1 ? parsedDay : (i + 1);
+          const pkgMatch = pkgItinerary.find((pdItem: any, pIdx: number) => (Number(pdItem.day) || (pIdx + 1)) === dayNum);
+          return {
+            day: dayNum,
+            title: a.title || pkgMatch?.title || `Day ${dayNum}`,
+            description: (a.description !== undefined && a.description !== "") ? a.description : (pkgMatch?.description || ""),
+            meals: (a as any).meals?.length ? (a as any).meals : (pkgMatch?.meals || []),
+            date: a.date,
+            duration: a.duration,
+            _origIdx: i,
+          };
+        }).sort((a, b) => (a.day - b.day) || (a._origIdx - b._origIdx));
+      } else {
+        itinerary = pkgItinerary;
+      }
 
       const resolveVoucherLegDate = (explicitDate?: Date | string, dayNum?: number): Date | string | undefined => {
         if (explicitDate) return explicitDate;
@@ -1395,9 +1412,10 @@ export default function OperationDetailPage() {
         .filter(t => t.type === 'bus')
         .flatMap(t => t.legs.map(leg => mapVoucherLeg(t, leg, "Intercity Bus")));
 
-      // Fallback: If no flights/trains imported into transports yet, use package flights from custom itinerary
-      if (pdfFlights.length === 0 && pdfTrains.length === 0) {
-        const pkgFlights = (op?.package?.flights || op?.booking?.package?.flights || []);
+      // Fallback: Only use package flights/trains if NO flight/train/bus has been added in Operations transports
+      const hasMainTransports = transports.some(t => t.type === 'flight' || t.type === 'train' || t.type === 'bus');
+      if (!hasMainTransports && pdfFlights.length === 0 && pdfTrains.length === 0) {
+        const pkgFlights = (op?.package?.flights || bkg?.package?.flights || pkgDataFull?.flights || []);
         pkgFlights.filter((f: any) => f && (f.airline || f.from || f.to || f.flightNumber || f.flightNo)).forEach((f: any) => {
           const dayNum = f.day ? Number(f.day) : undefined;
           const entry = {
@@ -1424,39 +1442,88 @@ export default function OperationDetailPage() {
       // Road-only transports (exclude flights, trains and intercity buses which have dedicated tables)
       const pdfTransports = transports.filter(t => t.type !== 'flight' && t.type !== 'train' && t.type !== 'bus');
 
-      // Multi-layer fallback for Lead Guest Name & Travellers
-      const leadCust = (op?.customer?.name && op.customer.name.trim()) 
-        ? op.customer 
-        : (op?.customers && op.customers.length > 0 && op.customers[0]?.name ? op.customers[0] : null);
+      // Build unified, deduplicated passenger list matching the Operations Passengers panel
+      const bookingsToInclude: any[] = (op?.bookings && op.bookings.length > 0)
+        ? op.bookings
+        : (bkg ? [bkg] : []);
+      const voucherTravellersDetails: any[] = [];
+      for (const bItem of bookingsToInclude) {
+        const prim = bItem?.primaryTraveller;
+        const details: any[] = bItem?.travellersDetails || [];
+        if (prim?.firstName) {
+          const primFullName = `${prim.firstName} ${prim.lastName || ""}`.trim();
+          const matchedDetail = details.find((d: any) => d.name?.trim().toLowerCase() === primFullName.toLowerCase());
+          voucherTravellersDetails.push({
+            name: primFullName,
+            phone: prim.phone || matchedDetail?.phone,
+            type: "adult",
+            gender: (prim as any).gender || matchedDetail?.gender,
+            dob: (prim as any).dob || matchedDetail?.dob,
+            age: (prim as any).age !== undefined ? (prim as any).age : matchedDetail?.age,
+            passportNumber: (prim as any).passportNumber || matchedDetail?.passportNumber,
+          });
+        }
+        details.forEach((d: any) => {
+          const primFullName = prim?.firstName ? `${prim.firstName} ${prim.lastName || ""}`.trim().toLowerCase() : "";
+          const isDup = primFullName && d.name?.trim().toLowerCase() === primFullName;
+          if (!isDup) voucherTravellersDetails.push(d);
+        });
+      }
+
+      // Multi-layer fallback for Lead Guest Name & Travellers (prioritize updated primaryTraveller / customers[0] over stale legacy snapshot)
+      const leadCust = (op?.customers && op.customers.length > 0 && op.customers[0]?.name?.trim())
+        ? op.customers[0]
+        : (op?.customer?.name && op.customer.name.trim() ? op.customer : null);
 
       const bkgPrimary = bkg?.primaryTraveller;
       const primaryName = bkgPrimary?.firstName ? `${bkgPrimary.firstName} ${bkgPrimary.lastName || ""}`.trim() : "";
-      const firstTravellerName = (bkg?.travellersDetails && bkg.travellersDetails[0]?.name) || "";
+      const firstTravellerName = (voucherTravellersDetails[0]?.name) || (bkg?.travellersDetails && bkg.travellersDetails[0]?.name) || "";
 
-      const voucherCustomerName = leadCust?.name || primaryName || firstTravellerName || "Valued Guest";
+      const isMultiBooking = Boolean(op?.bookings && op.bookings.length > 1);
+      const voucherCustomerName = (!isMultiBooking && primaryName)
+        ? primaryName
+        : (leadCust?.name || primaryName || firstTravellerName || "Valued Guest");
 
       const bkgTravellers = bkg?.travellers;
-      const bkgDetails = bkg?.travellersDetails || [];
-      const adultsFromDetails = bkgDetails.filter((t: any) => t.type === 'adult').length;
+      const bkgDetails = voucherTravellersDetails.length > 0 ? voucherTravellersDetails : (bkg?.travellersDetails || []);
+      const adultsFromDetails = bkgDetails.filter((t: any) => !t.type || t.type === 'adult').length;
       const childrenFromDetails = bkgDetails.filter((t: any) => t.type === 'child').length;
 
-      const voucherAdults = leadCust?.adults 
-        ?? bkgTravellers?.adults 
-        ?? (adultsFromDetails > 0 ? adultsFromDetails : undefined) 
-        ?? op?.package?.adultCount 
+      const voucherAdults = leadCust?.adults
+        ?? bkgTravellers?.adults
+        ?? (adultsFromDetails > 0 ? adultsFromDetails : undefined)
+        ?? op?.package?.adultCount
         ?? bkg?.package?.adultCount;
 
-      const voucherChildren = leadCust?.children 
-        ?? bkgTravellers?.children 
-        ?? (childrenFromDetails > 0 ? childrenFromDetails : undefined) 
-        ?? op?.package?.childCount 
+      const voucherChildren = leadCust?.children
+        ?? bkgTravellers?.children
+        ?? (childrenFromDetails > 0 ? childrenFromDetails : undefined)
+        ?? op?.package?.childCount
         ?? bkg?.package?.childCount;
 
-      const voucherPax = leadCust?.pax 
+      const totalCustomersPax = op?.customers && op.customers.length > 0
+        ? op.customers.reduce((sum: number, c: any) => sum + (c.pax || 0), 0)
+        : undefined;
+
+      const voucherPax = (totalCustomersPax && totalCustomersPax > 0 ? totalCustomersPax : undefined)
+        ?? leadCust?.pax
         ?? ((voucherAdults !== undefined || voucherChildren !== undefined) ? ((voucherAdults || 0) + (voucherChildren || 0)) : undefined)
         ?? (bkgTravellers ? (bkgTravellers.adults || 0) + (bkgTravellers.children || 0) : undefined)
         ?? (bkgDetails.length > 0 ? bkgDetails.length : undefined)
         ?? 1;
+
+      // Live financials computed from current CustomerPayments + Operation selling price
+      const liveBilledFromPayments = customerPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const livePaidFromPayments = customerPayments.reduce((sum, p) => sum + getPaidVal(p), 0);
+      const voucherTotalAmount = liveBilledFromPayments > 0
+        ? liveBilledFromPayments
+        : ((op as any)?.effectiveSelling || op?.sellingPrice || bkg?.totalAmount || 0);
+      const voucherPaidAmount = customerPayments.length > 0
+        ? livePaidFromPayments
+        : ((op as any)?.totalReceived ?? bkg?.paidAmount ?? 0);
+      const voucherPaymentStatus = voucherTotalAmount > 0
+        ? (voucherPaidAmount >= voucherTotalAmount ? "paid" : voucherPaidAmount > 0 ? "partial" : "pending")
+        : (bkg?.paymentStatus || "pending");
 
       await generateVoucherPdf({
         operationId: op?.operationId || "",
@@ -1466,14 +1533,14 @@ export default function OperationDetailPage() {
         pax: voucherPax,
         adults: voucherAdults,
         children: voucherChildren,
-        paymentStatus: bkg?.paymentStatus || "pending",
-        totalAmount: bkg?.totalAmount,
-        paidAmount: bkg?.paidAmount,
-        isInternational: op?.package?.isInternational !== undefined ? op?.package?.isInternational : bkg?.package?.isInternational,
-        visaIncluded: op?.package?.visaIncluded !== undefined ? op?.package?.visaIncluded : bkg?.package?.visaIncluded,
-        flightsIncluded: op?.package?.flightsIncluded !== undefined ? op?.package?.flightsIncluded : bkg?.package?.flightsIncluded,
-        trainsIncluded: op?.package?.trainsIncluded !== undefined ? op?.package?.trainsIncluded : bkg?.package?.trainsIncluded,
-        hideTrainInfo: op?.package?.hideTrainInfo !== undefined ? op?.package?.hideTrainInfo : bkg?.package?.hideTrainInfo,
+        paymentStatus: voucherPaymentStatus,
+        totalAmount: voucherTotalAmount,
+        paidAmount: voucherPaidAmount,
+        isInternational: op?.package?.isInternational ?? bkg?.package?.isInternational ?? pkgDataFull?.isInternational,
+        visaIncluded: op?.package?.visaIncluded ?? bkg?.package?.visaIncluded ?? pkgDataFull?.visaIncluded,
+        flightsIncluded: (op?.package?.flightsIncluded ?? bkg?.package?.flightsIncluded ?? pkgDataFull?.flightsIncluded) || pdfFlights.length > 0,
+        trainsIncluded: (op?.package?.trainsIncluded ?? bkg?.package?.trainsIncluded ?? pkgDataFull?.trainsIncluded) || pdfTrains.length > 0,
+        hideTrainInfo: op?.package?.hideTrainInfo ?? bkg?.package?.hideTrainInfo ?? pkgDataFull?.hideTrainInfo,
         flights: pdfFlights,
         trains: pdfTrains,
         buses: pdfBuses,
@@ -1482,7 +1549,7 @@ export default function OperationDetailPage() {
         itinerary,
         activities: activities,
         transferSummary,
-        packageSlug: op?.package?.slug || bkg?.package?.slug || "",
+        packageSlug: pkgSlug || "",
         hasPolicies,
         dateChangeHistory: bkg?.dateChangeHistory,
         travellersDetails: bkgDetails,

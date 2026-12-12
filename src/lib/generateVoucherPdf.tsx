@@ -831,29 +831,43 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
 
         {/* ACCOMMODATION DETAILS */}
         {sortedAccommodations.length > 0 && (() => {
-          // Group same-hotel entries (same name + same check-in/out) into one row
-          // so "2x Superior + 3x Deluxe at Pullman Phu Quoc" shows as a single line.
-          type AccGroup = { area: string; name: string; roomCategories: string[]; confirmationNumber: string; mealPlan: string; checkIn: any; checkOut: any };
+          // Group same-hotel entries (same name + same normalized check-in/out dates) into one row
+          // while preserving all room categories and confirmation numbers.
+          type AccGroup = { area: string; name: string; roomCategories: string[]; confirmationNumbers: string[]; mealPlan: string; checkIn: any; checkOut: any };
           const grouped: AccGroup[] = [];
+          const formatRoomLabel = (a: any) => {
+            const cat = (a.roomCategory || "").trim();
+            if (!cat) return "";
+            const rooms = Number(a.rooms);
+            return rooms > 1 ? `${rooms}x ${cat}` : cat;
+          };
           for (const a of sortedAccommodations) {
-            // Group any entries with matching hotel name AND matching dates
+            const checkInKey = formatDateSafe(a.checkIn);
+            const checkOutKey = formatDateSafe(a.checkOut);
             const existing = grouped.find(
               g =>
                 (g.name || "").trim().toLowerCase() === (a.name || "").trim().toLowerCase() &&
-                String(g.checkIn || "") === String(a.checkIn || "") &&
-                String(g.checkOut || "") === String(a.checkOut || "")
+                formatDateSafe(g.checkIn) === checkInKey &&
+                formatDateSafe(g.checkOut) === checkOutKey
             );
+            const roomLabel = formatRoomLabel(a);
+            const conf = (a.confirmationNumber || "").trim();
             if (existing) {
-              if (a.roomCategory && !existing.roomCategories.includes(a.roomCategory)) {
-                existing.roomCategories.push(a.roomCategory);
+              if (!existing.area && a.area) existing.area = a.area;
+              if (!existing.mealPlan && a.mealPlan) existing.mealPlan = a.mealPlan;
+              if (roomLabel && !existing.roomCategories.includes(roomLabel)) {
+                existing.roomCategories.push(roomLabel);
+              }
+              if (conf && !existing.confirmationNumbers.includes(conf)) {
+                existing.confirmationNumbers.push(conf);
               }
             } else {
               grouped.push({
-                area: a.area,
-                name: a.name,
-                roomCategories: a.roomCategory ? [a.roomCategory] : [],
-                confirmationNumber: a.confirmationNumber,
-                mealPlan: a.mealPlan,
+                area: a.area || "",
+                name: a.name || "",
+                roomCategories: roomLabel ? [roomLabel] : [],
+                confirmationNumbers: conf ? [conf] : [],
+                mealPlan: a.mealPlan || "",
                 checkIn: a.checkIn,
                 checkOut: a.checkOut,
               });
@@ -877,11 +891,11 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
                 </View>
                 {grouped.map((a, i) => (
                   <View style={s.tableRow} key={i}>
-                    <Text style={[s.td, { width: "15%" }]}>{a.area}</Text>
-                    <Text style={[s.td, { width: "20%" }]}>{a.name}</Text>
+                    <Text style={[s.td, { width: "15%" }]}>{a.area || "—"}</Text>
+                    <Text style={[s.td, { width: "20%" }]}>{a.name || "—"}</Text>
                     <Text style={[s.td, { width: "15%" }]}>{a.roomCategories.join(" | ") || "—"}</Text>
-                    <Text style={[s.td, { width: "20%" }]}>{a.confirmationNumber}</Text>
-                    <Text style={[s.td, { width: "10%" }]}>{a.mealPlan}</Text>
+                    <Text style={[s.td, { width: "20%" }]}>{a.confirmationNumbers.join(" / ") || "—"}</Text>
+                    <Text style={[s.td, { width: "10%" }]}>{a.mealPlan || "—"}</Text>
                     <Text style={[s.td, { width: "10%" }]}>{formatDateSafe(a.checkIn)}</Text>
                     <Text style={[s.td, { width: "10%" }]}>{formatDateSafe(a.checkOut)}</Text>
                   </View>
