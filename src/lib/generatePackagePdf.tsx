@@ -2691,92 +2691,56 @@ const AccommodationSection = ({ pkg }: { pkg: PackageData }) => {
 
 // ─── Inclusions & Exclusions ──────────────────────────────────────────────────
 const InclusionsExclusionsSection = ({ pkg }: { pkg: PackageData }) => {
-  let inclusions = [...(pkg.inclusions || [])];
-  let exclusions = [...(pkg.exclusions || [])];
+  const inclusions = (pkg.inclusions || []).map((item) => (item || "").trim()).filter(Boolean);
+  const exclusions = (pkg.exclusions || []).map((item) => (item || "").trim()).filter(Boolean);
 
   const hasInc = inclusions.length > 0;
   const hasExc = exclusions.length > 0;
   if (!hasInc && !hasExc) return null;
 
-  const maxItems = Math.max(inclusions.length, exclusions.length);
-  const renderIncItems = (items: string[], startIdx = 0) =>
+  const renderIncItems = (items: string[]) =>
     items.map((item, i) => (
-      <View key={startIdx + i} style={{ flexDirection: "row", marginBottom: 5, flexShrink: 0 }} wrap={false}>
+      <View
+        key={i}
+        style={{ flexDirection: "row", marginBottom: i < items.length - 1 ? 6 : 0, flexShrink: 0 }}
+        wrap={false}
+      >
         <View style={[s.bulletTealDot, { marginTop: 3 }]} />
-        <Text style={s.incItem}>{item}</Text>
+        <Text style={[s.incItem, { marginBottom: 0 }]}>{item}</Text>
       </View>
     ));
 
-  const renderExcItems = (items: string[], startIdx = 0) =>
+  const renderExcItems = (items: string[]) =>
     items.map((item, i) => (
-      <View key={startIdx + i} style={{ flexDirection: "row", marginBottom: 5, flexShrink: 0 }} wrap={false}>
+      <View
+        key={i}
+        style={{ flexDirection: "row", marginBottom: i < items.length - 1 ? 6 : 0, flexShrink: 0 }}
+        wrap={false}
+      >
         <View style={[s.bulletDot, { marginTop: 3 }]} />
-        <Text style={s.excItem}>{item}</Text>
+        <Text style={[s.excItem, { marginBottom: 0 }]}>{item}</Text>
       </View>
     ));
-
-  const CHUNK_SIZE = 2;
-  const chunkCount = Math.ceil(maxItems / CHUNK_SIZE);
-  const chunks = Array.from({ length: chunkCount }, (_, c) => ({
-    inc: inclusions.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE),
-    exc: exclusions.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE),
-    startIdx: c * CHUNK_SIZE,
-  }));
-
-  const lastIncChunk = chunks.reduce((last, ch, idx) => (ch.inc.length > 0 ? idx : last), -1);
-  const lastExcChunk = chunks.reduce((last, ch, idx) => (ch.exc.length > 0 ? idx : last), -1);
-
-  const renderChunk = (chunk: (typeof chunks)[number], cIdx: number) => {
-    const isFirst = cIdx === 0;
-    const isLastInc = cIdx === lastIncChunk;
-    const isLastExc = cIdx === lastExcChunk;
-    const hasLeftHere = hasInc && cIdx <= lastIncChunk;
-    const hasRightHere = hasExc && cIdx <= lastExcChunk;
-    return (
-      <View key={cIdx} wrap={false} style={s.incExcRow}>
-        {hasInc &&
-          (hasLeftHere ? (
-            <View
-              style={[
-                s.incCol,
-                !isFirst ? { borderTopWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: 0 } : {},
-                !isLastInc ? { borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 0 } : {},
-              ]}
-            >
-              {isFirst && <Text style={[s.incExcHeader, { color: C.gn }]}>✓  Inclusions</Text>}
-              {chunk.inc.length > 0 ? renderIncItems(chunk.inc, chunk.startIdx) : null}
-            </View>
-          ) : (
-            <View style={{ flex: 1 }} />
-          ))}
-        {hasExc &&
-          (hasRightHere ? (
-            <View
-              style={[
-                s.excCol,
-                !isFirst ? { borderTopWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: 0 } : {},
-                !isLastExc ? { borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 0 } : {},
-              ]}
-            >
-              {isFirst && <Text style={[s.incExcHeader, { color: C.ink2 }]}>✗  Exclusions</Text>}
-              {chunk.exc.length > 0 ? renderExcItems(chunk.exc, chunk.startIdx) : null}
-            </View>
-          ) : (
-            <View style={{ flex: 1 }} />
-          ))}
-      </View>
-    );
-  };
 
   return (
     <View style={{ marginBottom: 20 }}>
-      {chunks.length > 0 ? (
-        <View wrap={false}>
-          <SectionTitle title="Inclusions & Exclusions" />
-          {renderChunk(chunks[0], 0)}
-        </View>
-      ) : null}
-      {chunks.slice(1).map((chunk, idx) => renderChunk(chunk, idx + 1))}
+      <View wrap={false} minPresenceAhead={120}>
+        <SectionTitle title="Inclusions & Exclusions" />
+      </View>
+      <View style={[s.incExcRow, { alignItems: "flex-start" }]}>
+        {hasInc && (
+          <View style={[s.incCol, hasExc ? { flex: undefined, width: "48.8%" } : {}]}>
+            <Text style={[s.incExcHeader, { color: C.gn }]}>✓  Inclusions</Text>
+            {renderIncItems(inclusions)}
+          </View>
+        )}
+        {hasExc && (
+          <View style={[s.excCol, hasInc ? { flex: undefined, width: "48.8%", marginLeft: "auto" } : {}]}>
+            <Text style={[s.incExcHeader, { color: C.ink2 }]}>✗  Exclusions</Text>
+            {renderExcItems(exclusions)}
+          </View>
+        )}
+      </View>
     </View>
   );
 };
