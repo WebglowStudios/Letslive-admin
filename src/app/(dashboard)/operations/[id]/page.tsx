@@ -4,11 +4,13 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { ArrowLeft, Truck, Home, Compass, CreditCard, FileText, TrendingUp, Plus, Trash2, Check, Save, Download, Copy, Link as LinkIcon, Bell, Wand2, X, User, Edit2, RefreshCw, List, Building2, BedDouble, Star, ExternalLink, ArrowRightLeft } from "lucide-react";
+import { ArrowLeft, Truck, Home, Compass, CreditCard, FileText, TrendingUp, Plus, Trash2, Check, Save, Download, Copy, Link as LinkIcon, Bell, Wand2, X, User, Edit2, RefreshCw, List, Building2, BedDouble, Star, ExternalLink, ArrowRightLeft, Receipt } from "lucide-react";
 import Link from "next/link";
 import { useRole } from "@/hooks/usePermission";
 import { generateInvoicePdf } from "@/lib/generateInvoicePdf";
 import TimePicker from "@/components/ui/TimePicker";
+import { AdminTaxInvoicePanel } from "@/components/invoices/AdminTaxInvoicePanel";
+import { buildTaxInvoiceFromOperation } from "@/lib/taxInvoice";
 
 interface Transport {
   _id: string;
@@ -2101,6 +2103,7 @@ export default function OperationDetailPage() {
     { id: "activities", label: `Itinerary Days (${activities.length})`, icon: <Compass size={14} />, dirtyCount: dirtyActivityIds.size },
     { id: "payments", label: `Payments (${customerPayments.length})`, icon: <CreditCard size={14} />, dirtyCount: dirtyPaymentIds.size },
     { id: "pnl", label: "P&L", icon: <TrendingUp size={14} />, dirtyCount: 0 },
+    { id: "invoice", label: "Tax Invoice", icon: <Receipt size={14} />, dirtyCount: 0 },
   ];
 
   const hasCustomers = op.customers && op.customers.length > 0;
@@ -2128,6 +2131,14 @@ export default function OperationDetailPage() {
           <p className="text-xs text-slate-400">{displayCustomerName} | {op.destination} | {displayPax} pax</p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTab("invoice")}
+            className="flex items-center gap-2 text-xs border border-emerald-200 text-emerald-700 hover:bg-emerald-50 px-3 py-2 rounded-lg font-semibold transition-colors"
+          >
+            <Receipt size={14} />
+            Tax Invoice
+          </button>
           <button onClick={handleDownloadVoucher} disabled={downloadingVoucher} className="flex items-center gap-2 text-xs border border-cyan-200 text-cyan-700 hover:bg-cyan-50 px-3 py-2 rounded-lg font-medium transition-colors disabled:opacity-50">
             <Download size={14} />
             {downloadingVoucher ? "Generating..." : "Download Voucher"}
@@ -6013,6 +6024,25 @@ export default function OperationDetailPage() {
             </div>
           </div>);
       })()}
+
+      {/* TAX INVOICE */}
+      {tab === "invoice" && (
+        <AdminTaxInvoicePanel
+          defaultDraft={buildTaxInvoiceFromOperation({
+            op,
+            transports,
+            accommodations,
+            activities,
+            customerPayments,
+          })}
+          savedConfig={(op as any)?.taxInvoice || (op?.booking as any)?.taxInvoice}
+          contextLabel="Post-Sales Operations"
+          onSave={async (invoiceData) => {
+            await api.put(`/operations/${op._id}`, { taxInvoice: invoiceData });
+            await refreshOperationTotals();
+          }}
+        />
+      )}
     </div>
 
       {/* SPLIT MODAL */}

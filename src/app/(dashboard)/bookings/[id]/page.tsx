@@ -8,12 +8,14 @@ import {
   ArrowLeft, User, Package, MapPin, Calendar, Users, CreditCard,
   CheckCircle, Clock, XCircle, AlertCircle, Phone, Mail,
   RefreshCw, MessageSquare, ExternalLink, ChevronRight, Link as LinkIcon,
-  Building2, Star, BedDouble, Edit2, Check, Download, Coins, Wallet
+  Building2, Star, BedDouble, Edit2, Check, Download, Coins, Wallet, Receipt, FileText
 } from "lucide-react";
 import Link from "next/link";
 import RoleGuard from "@/components/guards/RoleGuard";
 import { usePermission, useRole } from "@/hooks/usePermission";
 import { generateBookingPdf } from "@/lib/generateBookingPdf";
+import { AdminTaxInvoicePanel } from "@/components/invoices/AdminTaxInvoicePanel";
+import { buildTaxInvoiceFromBooking } from "@/lib/taxInvoice";
 import {
   RefundToCoinsModal,
   CoinsWalletAndCheckoutModal,
@@ -100,6 +102,8 @@ interface BookingDetail {
   dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[];
   selectedHotelOptions?: SelectedHotelOption[];
   hotelUpgradeTotal?: number;
+  taxInvoice?: any;
+  operationSummary?: any;
   createdAt: string;
   updatedAt: string;
 }
@@ -174,6 +178,7 @@ export default function BookingDetailPage() {
   const [showRefundCoinsModal, setShowRefundCoinsModal] = useState(false);
   const [showCoinsWalletModal, setShowCoinsWalletModal] = useState(false);
   const [coinSimState, setCoinSimState] = useState<CoinSimulationState>(() => loadCoinSimulation());
+  const [activeTab, setActiveTab] = useState<"overview" | "invoice">("overview");
 
   // Hotel Options state
   const [isEditingHotels, setIsEditingHotels] = useState(false);
@@ -445,6 +450,19 @@ export default function BookingDetailPage() {
               )}
               <button
                 type="button"
+                onClick={() => setActiveTab((prev) => (prev === "invoice" ? "overview" : "invoice"))}
+                className={`flex items-center gap-1.5 px-3 py-2 text-sm font-semibold rounded-xl border transition-colors cursor-pointer self-end ${
+                  activeTab === "invoice"
+                    ? "bg-[#004d5e] text-white border-[#004d5e]"
+                    : "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200"
+                }`}
+                title="View, edit GST & download Tax Invoice"
+              >
+                <Receipt size={15} />
+                <span>Tax Invoice</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => generateBookingPdf(booking as any)}
                 className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl border border-slate-200 transition-colors cursor-pointer self-end"
                 title="Download Booking Voucher PDF"
@@ -468,7 +486,40 @@ export default function BookingDetailPage() {
           </div>
         </div>
 
-        {/* 2-column layout */}
+        {/* Sub-navigation Tabs */}
+        <div className="flex gap-1 bg-slate-100 p-1 rounded-xl w-max">
+          <button
+            type="button"
+            onClick={() => setActiveTab("overview")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === "overview" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            <FileText size={14} /> Booking Details
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("invoice")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              activeTab === "invoice" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            <Receipt size={14} /> Tax Invoice &amp; GST
+          </button>
+        </div>
+
+        {activeTab === "invoice" ? (
+          <AdminTaxInvoicePanel
+            defaultDraft={buildTaxInvoiceFromBooking(booking)}
+            savedConfig={booking.taxInvoice || booking.operationSummary?.taxInvoice}
+            contextLabel="Booking"
+            onSave={canUpdate ? async (invoiceData) => {
+              await api.put(`/bookings/${booking._id}/tax-invoice`, { taxInvoice: invoiceData });
+              await fetchBooking();
+            } : undefined}
+          />
+        ) : (
+        /* 2-column layout */
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
           {/* ─── LEFT (2/3): main content ───────────────────────── */}
@@ -1063,6 +1114,7 @@ export default function BookingDetailPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {/* Payment Link Modal */}

@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Booking } from "@/types";
-import { Search, Filter, ExternalLink, Eye, EyeOff } from "lucide-react";
+import { Search, Filter, ExternalLink, Eye, EyeOff, Receipt, Loader2 } from "lucide-react";
 import Link from "next/link";
 import RoleGuard from "@/components/guards/RoleGuard";
 import { usePermission } from "@/hooks/usePermission";
+import { buildTaxInvoiceFromBooking, mergeTaxInvoiceData } from "@/lib/taxInvoice";
 
 const STATUS_OPTIONS = [
   { id: "all", label: "All Active", activeLabel: "All Bookings" },
@@ -32,6 +33,7 @@ export default function BookingsPage() {
   const [activeTab, setActiveTab] = useState("single");
   const [groupPackages, setGroupPackages] = useState<any[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(false);
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
   const canUpdate = usePermission("bookings.update");
 
   useEffect(() => {
@@ -98,6 +100,25 @@ export default function BookingsPage() {
       fetchBookings();
     } catch {
       alert("Failed to update payment status");
+    }
+  }
+
+  async function handleDownloadRowInvoice(bookingId: string) {
+    setDownloadingInvoiceId(bookingId);
+    try {
+      const [res, pdfMod] = await Promise.all([
+        api.get(`/bookings/${bookingId}`),
+        import("@/lib/generateTaxInvoicePdf"),
+      ]);
+      const fullBooking = res?.data || res;
+      if (!fullBooking?._id) throw new Error("Booking details not found");
+      const draft = buildTaxInvoiceFromBooking(fullBooking);
+      const merged = mergeTaxInvoiceData(draft, fullBooking.taxInvoice || fullBooking.operationSummary?.taxInvoice);
+      await pdfMod.generateTaxInvoicePdf(merged);
+    } catch (err: any) {
+      alert(err?.message || "Failed to generate Tax Invoice PDF");
+    } finally {
+      setDownloadingInvoiceId(null);
     }
   }
 
@@ -399,12 +420,24 @@ export default function BookingsPage() {
                           </td>
                         )}
                         <td className="px-6 py-4">
-                          <Link
-                            href={`/bookings/${b._id}`}
-                            className="flex items-center gap-1 text-xs text-cyan-600 hover:text-cyan-700 font-medium"
-                          >
-                            View <ExternalLink size={11} />
-                          </Link>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadRowInvoice(b._id)}
+                              disabled={downloadingInvoiceId === b._id}
+                              className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg font-semibold disabled:opacity-50 cursor-pointer"
+                              title="Download Tax Invoice PDF"
+                            >
+                              {downloadingInvoiceId === b._id ? <Loader2 size={11} className="animate-spin" /> : <Receipt size={11} />}
+                              <span>Invoice</span>
+                            </button>
+                            <Link
+                              href={`/bookings/${b._id}`}
+                              className="flex items-center gap-1 text-xs text-cyan-600 hover:text-cyan-700 font-medium"
+                            >
+                              View <ExternalLink size={11} />
+                            </Link>
+                          </div>
                         </td>
                       </tr>
                     );

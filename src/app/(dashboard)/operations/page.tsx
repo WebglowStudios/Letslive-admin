@@ -3,10 +3,11 @@
 import { useEffect, useState, useCallback } from "react";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { Search, Filter, Eye, AlertTriangle, Trash2, X, User, Calendar, Bell, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, Filter, Eye, AlertTriangle, Trash2, X, User, Calendar, Bell, ArrowUpDown, ChevronLeft, ChevronRight, Receipt, Loader2 } from "lucide-react";
 import Link from "next/link";
 import RoleGuard from "@/components/guards/RoleGuard";
 import { useAuthStore } from "@/stores/authStore";
+import { buildTaxInvoiceFromOperation, mergeTaxInvoiceData } from "@/lib/taxInvoice";
 
 interface OperationItem {
   _id: string;
@@ -98,6 +99,7 @@ export default function OperationsPage() {
   const [totalOps, setTotalOps] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [alertCounts, setAlertCounts] = useState<AlertCounts | null>(null);
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -204,6 +206,34 @@ export default function OperationsPage() {
       alert(error.message || "Failed to delete operation");
     } finally {
       setIsDeleting(false);
+    }
+  }
+
+  async function handleDownloadOpInvoice(opId: string) {
+    setDownloadingInvoiceId(opId);
+    try {
+      const [res, pdfMod] = await Promise.all([
+        api.get(`/operations/${opId}`),
+        import("@/lib/generateTaxInvoicePdf"),
+      ]);
+      const data = res?.data;
+      if (!data?.operation) throw new Error("Operation details not found");
+      const draft = buildTaxInvoiceFromOperation({
+        op: data.operation,
+        transports: data.transports || [],
+        accommodations: data.accommodations || [],
+        activities: data.activities || [],
+        customerPayments: data.customerPayments || [],
+      });
+      const merged = mergeTaxInvoiceData(
+        draft,
+        data.operation?.taxInvoice || data.operation?.booking?.taxInvoice
+      );
+      await pdfMod.generateTaxInvoicePdf(merged);
+    } catch (err: any) {
+      alert(err?.message || "Failed to generate Tax Invoice PDF");
+    } finally {
+      setDownloadingInvoiceId(null);
     }
   }
 
@@ -670,8 +700,17 @@ export default function OperationsPage() {
                         </span>
                       </td>
                       <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
-                          <Link href={`/operations/${op._id}`} className="p-1.5 rounded-lg hover:bg-cyan-50 text-slate-400 hover:text-cyan-600 inline-flex">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadOpInvoice(op._id)}
+                            disabled={downloadingInvoiceId === op._id}
+                            className="p-1.5 rounded-lg hover:bg-emerald-50 text-emerald-600 hover:text-emerald-700 inline-flex disabled:opacity-50 cursor-pointer"
+                            title="Download Tax Invoice PDF"
+                          >
+                            {downloadingInvoiceId === op._id ? <Loader2 size={15} className="animate-spin" /> : <Receipt size={15} />}
+                          </button>
+                          <Link href={`/operations/${op._id}`} className="p-1.5 rounded-lg hover:bg-cyan-50 text-slate-400 hover:text-cyan-600 inline-flex" title="View Operation">
                             <Eye size={16} />
                           </Link>
                           {isAdmin && (
