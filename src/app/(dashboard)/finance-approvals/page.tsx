@@ -18,7 +18,9 @@ interface FinanceDetails {
 interface BookingApproval {
   _id: string;
   bookingId: string;
-  user: { firstName: string; lastName: string; email: string };
+  user?: { firstName?: string; lastName?: string; email?: string } | null;
+  primaryTraveller?: { firstName?: string; lastName?: string; email?: string };
+  package?: { name?: string };
   totalAmount: number;
   paidAmount: number;
   financeDetails?: FinanceDetails;
@@ -62,13 +64,13 @@ export default function FinanceApprovalsPage() {
 
   const handleApprove = async (type: "booking" | "operation", id: string, action: "approve" | "reject") => {
     if (!confirm(`Are you sure you want to ${action} this payment?`)) return;
-    
+
     setProcessing(id);
     try {
       await api.post(`/finance/approvals/${type}/${id}`, { action });
       fetchApprovals();
     } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to process approval");
+      alert(err?.message || err?.response?.data?.message || "Failed to process approval");
     } finally {
       setProcessing(null);
     }
@@ -105,7 +107,7 @@ export default function FinanceApprovalsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            
+
             {/* Bookings Queue */}
             {bookings.length > 0 && (
               <div className="space-y-4">
@@ -120,7 +122,10 @@ export default function FinanceApprovalsPage() {
                         <Link href={`/bookings/${b._id}`} className="text-sm font-bold text-cyan-600 hover:underline">
                           {b.bookingId}
                         </Link>
-                        <p className="text-xs text-slate-500">{b.user.firstName} {b.user.lastName}</p>
+                        <p className="text-xs text-slate-500">
+                          {b.user?.firstName || b.primaryTraveller?.firstName || "Customer"} {b.user?.lastName || b.primaryTraveller?.lastName || ""}
+                          {b.package?.name ? ` · ${b.package.name}` : ""}
+                        </p>
                       </div>
                       <div className="text-right">
                         <p className="text-xs text-slate-400">Payment to Approve</p>
@@ -136,7 +141,7 @@ export default function FinanceApprovalsPage() {
                         </p>
                       </div>
                     </div>
-                    
+
                     <div className="bg-slate-50 p-3 rounded-lg text-xs space-y-1 mb-4 border border-slate-100">
                       <p><span className="text-slate-400 w-24 inline-block">Mode:</span> <span className="font-semibold">{b.financeDetails?.mode}</span></p>
                       <p><span className="text-slate-400 w-24 inline-block">TXN ID:</span> <span className="font-mono">{b.financeDetails?.transactionId || "N/A"}</span></p>
@@ -146,14 +151,14 @@ export default function FinanceApprovalsPage() {
                     </div>
 
                     <div className="flex gap-2">
-                      <button 
+                      <button
                         onClick={() => handleApprove("booking", b._id, "approve")}
                         disabled={processing === b._id}
                         className="flex-1 flex items-center justify-center gap-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-50"
                       >
                         <Check size={14} /> Approve
                       </button>
-                      <button 
+                      <button
                         onClick={() => handleApprove("booking", b._id, "reject")}
                         disabled={processing === b._id}
                         className="flex-1 flex items-center justify-center gap-1 bg-red-50 text-red-600 hover:bg-red-100 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-50"
@@ -187,7 +192,7 @@ export default function FinanceApprovalsPage() {
                         <p className="font-bold text-slate-800">{formatCurrency(o.financeDetails?.paidAmount || o.amount)}</p>
                       </div>
                     </div>
-                    
+
                     <div className="bg-slate-50 p-3 rounded-lg text-xs space-y-1 mb-4 border border-slate-100">
                       <p><span className="text-slate-400 w-24 inline-block">Mode:</span> <span className="font-semibold">{o.financeDetails?.mode}</span></p>
                       <p><span className="text-slate-400 w-24 inline-block">TXN ID:</span> <span className="font-mono">{o.financeDetails?.transactionId || "N/A"}</span></p>
@@ -197,14 +202,14 @@ export default function FinanceApprovalsPage() {
                     </div>
 
                     <div className="flex gap-2">
-                      <button 
+                      <button
                         onClick={() => handleApprove("operation", o._id, "approve")}
                         disabled={processing === o._id}
                         className="flex-1 flex items-center justify-center gap-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-50"
                       >
                         <Check size={14} /> Approve
                       </button>
-                      <button 
+                      <button
                         onClick={() => handleApprove("operation", o._id, "reject")}
                         disabled={processing === o._id}
                         className="flex-1 flex items-center justify-center gap-1 bg-red-50 text-red-600 hover:bg-red-100 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-50"

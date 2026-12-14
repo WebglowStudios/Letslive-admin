@@ -932,14 +932,17 @@ function OfflineBookingModal({
   onSuccess: () => void;
 }) {
   const [step, setStep] = useState<'form' | 'success'>('form');
+  const [createdBookingInfo, setCreatedBookingInfo] = useState<{ bookingId?: string; paidAmount: number; totalAmount: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   // Customer search
-  const [emailSearch, setEmailSearch] = useState('');
+  const initialEmail = enquiry.email && !enquiry.email.toLowerCase().includes('info.letslive') ? enquiry.email : '';
+  const [emailSearch, setEmailSearch] = useState(initialEmail);
   const [searchLoading, setSearchLoading] = useState(false);
   const [foundUser, setFoundUser] = useState<{ _id: string; firstName: string; lastName: string; email: string; phone?: string } | null>(null);
   const [userNotFound, setUserNotFound] = useState(false);
+  const [quickCreatingUser, setQuickCreatingUser] = useState(false);
 
   // Collect all available itineraries (linked custom itineraries + primary enquiry package)
   const availableItineraries: ItineraryOption[] = useMemo(() => {
@@ -1073,13 +1076,15 @@ function OfflineBookingModal({
   const childrenCount = travellers.filter(t => t.type === 'child').length;
   const infantsCount = travellers.filter(t => t.type === 'infant').length;
 
-  async function handleSearchUser() {
-    if (!emailSearch.trim()) return;
+  async function handleSearchUser(overrideEmail?: string) {
+    const queryEmail = (overrideEmail ?? emailSearch).trim();
+    if (!queryEmail) return;
     setSearchLoading(true);
     setFoundUser(null);
     setUserNotFound(false);
+    setError('');
     try {
-      const res = await api.get(`/users/search?email=${encodeURIComponent(emailSearch.trim())}`);
+      const res = await api.get(`/users/search?email=${encodeURIComponent(queryEmail)}`);
       setFoundUser(res.data);
     } catch {
       setUserNotFound(true);
@@ -1088,16 +1093,59 @@ function OfflineBookingModal({
     }
   }
 
+  useEffect(() => {
+    if (initialEmail) {
+      handleSearchUser(initialEmail);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleQuickCreateCustomer() {
+    const targetEmail = emailSearch.trim().toLowerCase();
+    if (!targetEmail) {
+      setError('Please enter the customer email address first.');
+      return;
+    }
+    setQuickCreatingUser(true);
+    setError('');
+    try {
+      const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#";
+      let tempPwd = "";
+      for (let i = 0; i < 12; i++) tempPwd += chars.charAt(Math.floor(Math.random() * chars.length));
+
+      const res = await api.post('/admin/staff', {
+        firstName: enquiry.firstName?.trim() || targetEmail.split('@')[0] || 'Customer',
+        lastName: enquiry.lastName?.trim() || '-',
+        email: targetEmail,
+        phone: enquiry.phone?.trim() || undefined,
+        password: tempPwd,
+        role: 'user',
+        enquiryId: enquiry._id,
+      });
+      if (res?.data?._id) {
+        setFoundUser(res.data);
+        setUserNotFound(false);
+      } else {
+        await handleSearchUser(targetEmail);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to create customer account');
+    } finally {
+      setQuickCreatingUser(false);
+    }
+  }
+
   async function handleSubmit() {
-    if (!foundUser) { setError('Please search and select a customer account first.'); return; }
-    if (!form.packageId) { setError('Package is required.'); return; }
+    if (!foundUser) { setError('Please search or create the customer account first.'); return; }
+    if (!form.packageId) { setError('Please select an itinerary for this booking.'); return; }
     if (!form.travelDate) { setError('Travel date is required.'); return; }
-    if (!form.totalAmount) { setError('Total amount is required.'); return; }
+    if (!form.totalAmount || Number(form.totalAmount) <= 0) { setError('Total agreed amount must be greater than 0.'); return; }
 
     setSubmitting(true);
     setError('');
     try {
-      await api.post('/bookings/manual', {
+      const paidVal = Number(form.paidAmount) || 0;
+      const res = await api.post('/bookings/manual', {
         enquiryId: enquiry._id,
         packageId: form.packageId,
         userId: foundUser._id,
@@ -1140,18 +1188,28 @@ function OfflineBookingModal({
           lastName: foundUser.lastName,
           email: foundUser.email,
           phone: foundUser.phone || '',
-          ...(isInternational ? { panCard: form.panCard } : {}),
+          ...(isInternational ? {
+            panCard: form.panCard,
+            passportNumber: primaryPassport || undefined,
+            passportExpiry: primaryPassportExpiry || undefined,
+            issuingCountry: primaryIssuingCountry || undefined,
+          } : {}),
         },
         totalAmount: Number(form.totalAmount),
         offlinePayment: {
-          paidAmount: Number(form.paidAmount),
+          paidAmount: paidVal,
           mode: form.paymentMode,
           transactionId: form.transactionId,
           remarks: form.paymentRemarks,
         },
         specialRequests: form.specialRequests,
       });
-      onSuccess();
+      setCreatedBookingInfo({
+        bookingId: res?.data?.bookingId || res?.data?._id,
+        paidAmount: paidVal,
+        totalAmount: Number(form.totalAmount),
+      });
+      setStep('success');
     } catch (err: any) {
       setError(err.message || 'Failed to create booking. Please check all fields.');
     } finally {
@@ -1175,6 +1233,35 @@ function OfflineBookingModal({
         </div>
 
         {/* Scrollable body */}
+        {step === 'success' && createdBookingInfo ? (
+          <div className="p-6 space-y-4">
+            <div className="flex items-start gap-3 p-4 rounded-xl border border-emerald-200 bg-emerald-50">
+              <CheckCircle size={22} className="text-emerald-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-slate-800 text-sm">
+                  Manual Booking Created {createdBookingInfo.bookingId ? `(#${createdBookingInfo.bookingId})` : ""}
+                </p>
+                {createdBookingInfo.paidAmount > 0 ? (
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    Payment of <strong>₹{createdBookingInfo.paidAmount.toLocaleString('en-IN')}</strong> has been routed to <strong>Finance Approvals</strong>. Once Admin approves the payment, the lead will mark Converted and Post-Sales Operations will be created automatically.
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    Booking confirmed directly as <strong>Staff-Confirmed</strong> with ₹0 advance recorded (no Finance Approval needed). Post-Sales Operations has been created automatically.
+                  </p>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onSuccess}
+              className="w-full px-4 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700"
+            >
+              Done
+            </button>
+          </div>
+        ) : (
+        <>
         <div className="overflow-y-auto flex-1 px-6 py-5 space-y-6">
 
           {/* ── Section 1: Customer Account ── */}
@@ -1190,7 +1277,8 @@ function OfflineBookingModal({
                 className={inputCls}
               />
               <button
-                onClick={handleSearchUser}
+                type="button"
+                onClick={() => handleSearchUser()}
                 disabled={searchLoading}
                 className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 shrink-0"
               >
@@ -1229,9 +1317,19 @@ function OfflineBookingModal({
               </div>
             )}
             {userNotFound && (
-              <div className="mt-2 p-3 bg-amber-50 border border-amber-200 rounded-xl">
-                <p className="text-xs text-amber-700 font-semibold">No account found with this email.</p>
-                <p className="text-xs text-amber-600 mt-0.5">Please create a customer account first using the &quot;Create Customer Account&quot; button in the sidebar, then come back here.</p>
+              <div className="mt-2 p-3 bg-amber-50 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                  <p className="text-xs text-amber-800 font-semibold">No customer account found for {emailSearch}.</p>
+                  <p className="text-[11px] text-amber-700 mt-0.5">Create an account automatically using the enquiry details to proceed.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleQuickCreateCustomer}
+                  disabled={quickCreatingUser}
+                  className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shrink-0 disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  <UserPlus size={13} /> {quickCreatingUser ? 'Creating...' : 'Create Customer Account'}
+                </button>
               </div>
             )}
           </div>
@@ -1463,22 +1561,26 @@ function OfflineBookingModal({
             </div>
           </div>
 
-          {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{error}</div>
-          )}
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-100 flex gap-3 shrink-0">
-          <button onClick={onClose} className="flex-1 px-4 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-600 hover:bg-slate-50 font-semibold">Cancel</button>
-          <button
-            onClick={handleSubmit}
-            disabled={submitting || !foundUser}
-            className="flex-1 px-4 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 disabled:opacity-40 flex items-center justify-center gap-2"
-          >
-            {submitting ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Creating...</> : <><CheckCircle size={16} /> Confirm & Create Booking</>}
-          </button>
+        <div className="px-6 py-4 border-t border-slate-100 space-y-3 shrink-0">
+          {error && (
+            <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-medium">{error}</div>
+          )}
+          <div className="flex gap-3">
+            <button onClick={onClose} className="flex-1 px-4 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-600 hover:bg-slate-50 font-semibold">Cancel</button>
+            <button
+              onClick={handleSubmit}
+              disabled={submitting || !foundUser}
+              className="flex-1 px-4 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 disabled:opacity-40 flex items-center justify-center gap-2"
+            >
+              {submitting ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Creating...</> : <><CheckCircle size={16} /> Confirm & Create Booking</>}
+            </button>
+          </div>
         </div>
+        </>
+        )}
       </div>
     </div>
   );
