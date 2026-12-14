@@ -286,7 +286,7 @@ const AdminTaxInvoiceDocument = ({ invoice }: { invoice: AdminTaxInvoiceData }) 
             </View>
             <View style={s.metaRow}>
               <Text style={s.metaLabel}>Terms</Text>
-              <Text style={s.metaVal}>{invoice.terms}</Text>
+              <Text style={s.metaVal}>{safePdfText(invoice.terms)}</Text>
             </View>
             <View style={s.metaRow}>
               <Text style={s.metaLabel}>Due Date</Text>
@@ -296,16 +296,16 @@ const AdminTaxInvoiceDocument = ({ invoice }: { invoice: AdminTaxInvoiceData }) 
           <View style={s.metaHalf}>
             <View style={s.metaRow}>
               <Text style={s.metaLabel}>Place Of Supply</Text>
-              <Text style={s.metaVal}>{invoice.placeOfSupply}</Text>
+              <Text style={s.metaVal}>{safePdfText(invoice.placeOfSupply)}</Text>
             </View>
             <View style={s.metaRow}>
               <Text style={s.metaLabel}>Trip / Booking Ref</Text>
-              <Text style={[s.metaVal, { color: C.gn }]}>{invoice.tripRef || "—"}</Text>
+              <Text style={[s.metaVal, { color: C.gn }]}>{safePdfText(invoice.tripRef) || "-"}</Text>
             </View>
             {invoice.destination ? (
               <View style={s.metaRow}>
                 <Text style={s.metaLabel}>Destination</Text>
-                <Text style={s.metaVal}>{invoice.destination}</Text>
+                <Text style={s.metaVal}>{safePdfText(invoice.destination)}</Text>
               </View>
             ) : null}
             <View style={s.metaRow}>
@@ -322,7 +322,7 @@ const AdminTaxInvoiceDocument = ({ invoice }: { invoice: AdminTaxInvoiceData }) 
           <View style={{ maxWidth: "70%" }}>
             <Text style={{ fontSize: 7, color: C.ink3, textTransform: "uppercase" }}>Bill To</Text>
             <Text style={{ fontSize: 10.5, fontFamily: "Helvetica-Bold", marginTop: 2 }}>
-              {invoice.customerName}
+              {safePdfText(invoice.customerName)}
             </Text>
             {(invoice.customerPhone || invoice.customerEmail) ? (
               <Text style={{ fontSize: 8, color: C.ink2, marginTop: 1 }}>
@@ -330,7 +330,7 @@ const AdminTaxInvoiceDocument = ({ invoice }: { invoice: AdminTaxInvoiceData }) 
               </Text>
             ) : null}
             {invoice.billingAddress ? (
-              <Text style={{ fontSize: 8, color: C.ink3, marginTop: 1 }}>{invoice.billingAddress}</Text>
+              <Text style={{ fontSize: 8, color: C.ink3, marginTop: 1 }}>{safePdfText(invoice.billingAddress)}</Text>
             ) : null}
             {invoice.travelDatesLabel ? (
               <Text style={{ fontSize: 7.5, color: C.gn, marginTop: 2, fontFamily: "Helvetica-Bold" }}>
@@ -426,7 +426,7 @@ const AdminTaxInvoiceDocument = ({ invoice }: { invoice: AdminTaxInvoiceData }) 
               <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-BoldOblique", marginTop: 2 }}>{tax.totalInWords}</Text>
             </View>
             {invoice.notes ? (
-              <Text style={{ fontSize: 7.5, color: C.ink2, lineHeight: 1.3 }}>{invoice.notes}</Text>
+              <Text style={{ fontSize: 7.5, color: C.ink2, lineHeight: 1.3 }}>{safePdfText(invoice.notes)}</Text>
             ) : (
               <Text style={{ fontSize: 8, color: C.ink2 }}>Thanks for choosing {COMPANY_BILLING_INFO.legalName}.</Text>
             )}
@@ -492,6 +492,12 @@ const AdminTaxInvoiceDocument = ({ invoice }: { invoice: AdminTaxInvoiceData }) 
               <Text style={{ fontFamily: "Helvetica-Bold", color: C.gn }}>Balance Due</Text>
               <Text style={{ fontFamily: "Helvetica-Bold", color: C.gn }}>Rs. {fmtRs(tax.balanceDue)}</Text>
             </View>
+            {tax.excessPaid > 0 ? (
+              <View style={s.totalRow}>
+                <Text style={{ color: "#047857", fontFamily: "Helvetica-Bold" }}>Excess Paid / Credit</Text>
+                <Text style={{ color: "#047857", fontFamily: "Helvetica-Bold" }}>Rs. {fmtRs(tax.excessPaid)}</Text>
+              </View>
+            ) : null}
           </View>
         </View>
 

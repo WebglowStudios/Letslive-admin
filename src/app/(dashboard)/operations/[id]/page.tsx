@@ -6028,13 +6028,28 @@ export default function OperationDetailPage() {
       {/* TAX INVOICE */}
       {tab === "invoice" && (
         <AdminTaxInvoicePanel
-          defaultDraft={buildTaxInvoiceFromOperation({
-            op,
-            transports,
-            accommodations,
-            activities,
-            customerPayments,
-          })}
+          defaultDraft={buildTaxInvoiceFromOperation(
+            {
+              op,
+              transports,
+              accommodations,
+              activities,
+              customerPayments,
+            },
+            ((op as any)?.taxInvoice || (op?.booking as any)?.taxInvoice)?.itemDisplayMode || "category"
+          )}
+          buildDraftForMode={(mode) =>
+            buildTaxInvoiceFromOperation(
+              {
+                op,
+                transports,
+                accommodations,
+                activities,
+                customerPayments,
+              },
+              mode
+            )
+          }
           savedConfig={(op as any)?.taxInvoice || (op?.booking as any)?.taxInvoice}
           contextLabel="Post-Sales Operations"
           onSave={async (invoiceData) => {

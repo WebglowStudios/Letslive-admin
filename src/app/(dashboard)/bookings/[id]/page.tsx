@@ -519,7 +519,8 @@ export default function BookingDetailPage() {
 
         {activeTab === "invoice" ? (
           <AdminTaxInvoicePanel
-            defaultDraft={buildTaxInvoiceFromBooking(booking)}
+            defaultDraft={buildTaxInvoiceFromBooking(booking, booking.taxInvoice?.itemDisplayMode || "category")}
+            buildDraftForMode={(mode) => buildTaxInvoiceFromBooking(booking, mode)}
             savedConfig={booking.taxInvoice || booking.operationSummary?.taxInvoice}
             contextLabel="Booking"
             onSave={canUpdate ? async (invoiceData) => {

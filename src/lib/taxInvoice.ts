@@ -8,6 +8,12 @@ export { COMPANY_BILLING_INFO, INDIAN_STATES, numberToIndianRupeesWords };
 
 export type AdminTaxMode = "inclusive" | "exclusive" | "none";
 
+export type AdminInvoiceItemMode =
+  | "consolidated"
+  | "category"
+  | "individual_hotels"
+  | "fully_itemized";
+
 export type AdminTaxLineCategory =
   | "package"
   | "flight"
@@ -51,6 +57,8 @@ export interface AdminTaxInvoiceData {
   billingAddress?: string;
   customerGstin?: string;
   tcsRate?: number; // 0 | 5 | 20 (optional TCS for overseas tour packages)
+  itemDisplayMode?: AdminInvoiceItemMode;
+  targetBilledAmount?: number; // reference Booking / Ops billed total for reconciliation warnings
   paymentMade: number;
   lines: AdminTaxLineItem[];
   excludedNotes: string[];
@@ -94,6 +102,7 @@ export interface ComputedAdminTaxSummary {
   grandTotal: number;
   paymentMade: number;
   balanceDue: number;
+  excessPaid: number;
   hasExclusive: boolean;
   hasInclusive: boolean;
   totalInWords: string;
@@ -203,8 +212,9 @@ export function computeAdminTaxSummary(data: AdminTaxInvoiceData): ComputedAdmin
   const tcsRate = Math.max(0, Number(data.tcsRate) || 0);
   const tcsAmount = tcsRate > 0 ? round2((preTcsTotal * tcsRate) / 100) : 0;
   const grandTotal = round2(preTcsTotal + tcsAmount);
-  const paymentMade = round2(Number(data.paymentMade) || 0);
+  const paymentMade = round2(Math.max(0, Number(data.paymentMade) || 0));
   const balanceDue = round2(Math.max(0, grandTotal - paymentMade));
+  const excessPaid = round2(Math.max(0, paymentMade - grandTotal));
 
   const hasExclusive = lines.some((l) => l.taxMode === "exclusive");
   const hasInclusive = lines.some((l) => l.taxMode === "inclusive");
@@ -245,6 +255,7 @@ export function computeAdminTaxSummary(data: AdminTaxInvoiceData): ComputedAdmin
     grandTotal,
     paymentMade,
     balanceDue,
+    excessPaid,
     hasExclusive,
     hasInclusive,
     totalInWords: numberToIndianRupeesWords(grandTotal),
@@ -271,13 +282,124 @@ export interface BuildOperationInvoiceInput {
   customerPayments: any[];
 }
 
-export function buildTaxInvoiceFromOperation({
-  op,
-  transports,
-  accommodations,
-  activities,
-  customerPayments,
-}: BuildOperationInvoiceInput): AdminTaxInvoiceData {
+function pickFiniteNonNegative(...candidates: unknown[]): number {
+  for (const c of candidates) {
+    if (c === undefined || c === null || c === "") continue;
+    const n = Number(c);
+    if (Number.isFinite(n) && n >= 0) return n;
+  }
+  return 0;
+}
+
+function reconcileInvoiceLines(params: {
+  rawLines: AdminTaxLineItem[];
+  targetTotalBilled: number;
+  pkgName?: string;
+  destination?: string;
+  travelDatesLabel?: string;
+  pax: number;
+  mode: AdminInvoiceItemMode;
+  baseLineId?: string;
+}): AdminTaxLineItem[] {
+  const { rawLines, targetTotalBilled, pkgName, destination, travelDatesLabel, pax, mode, baseLineId = "line-package-base" } = params;
+  const excludedOnly = rawLines.filter((l) => Boolean(l.excluded));
+  const includedOnly = rawLines.filter((l) => !l.excluded);
+  const pkgTitle = pkgName ? `Tour Package — ${pkgName}` : `Complete Tour Package (${destination || "Trip"})`;
+
+  if (mode === "consolidated") {
+    const summarySpecs: string[] = [
+      travelDatesLabel ? `Travel Dates: ${travelDatesLabel} | Travellers: ${pax} Pax` : `Travellers: ${pax} Pax`,
+    ];
+    includedOnly.forEach((il) => {
+      const detail = (il.specs || []).slice(0, 2).join("; ");
+      summarySpecs.push(detail ? `${il.title}: ${detail}` : il.title);
+    });
+    return [
+      {
+        id: baseLineId,
+        category: "package",
+        title: pkgTitle,
+        specs: summarySpecs,
+        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.package.code,
+        qty: pax,
+        qtyUnit: "Pax",
+        sellingAmount: targetTotalBilled,
+        gstRate: 5,
+        taxMode: targetTotalBilled > 0 ? "inclusive" : "none",
+      },
+      ...excludedOnly,
+    ];
+  }
+
+  const preserveZeroHotels = mode === "individual_hotels" || mode === "fully_itemized";
+  const allocatedSum = includedOnly.reduce((s, l) => s + (Number(l.sellingAmount) || 0), 0);
+  const unallocated = round2(targetTotalBilled - allocatedSum);
+
+  if (unallocated > 0.5) {
+    const keepLine = (l: AdminTaxLineItem) =>
+      Boolean(l.excluded) ||
+      (Number(l.sellingAmount) || 0) > 0 ||
+      (preserveZeroHotels && (l.category === "hotel" || mode === "fully_itemized"));
+
+    const collapsed = includedOnly.filter((l) => !keepLine(l));
+    const bundledSpecs: string[] = [];
+    collapsed.forEach((zl) => {
+      const detail = (zl.specs || []).slice(0, 3).join("; ");
+      bundledSpecs.push(detail ? `${zl.title}: ${detail}` : zl.title);
+    });
+
+    const kept = rawLines.filter(keepLine);
+    return [
+      {
+        id: baseLineId,
+        category: "package",
+        title: pkgTitle,
+        specs: [
+          travelDatesLabel ? `Travel Dates: ${travelDatesLabel} | Travellers: ${pax} Pax` : `Travellers: ${pax} Pax`,
+          ...bundledSpecs,
+        ].filter(Boolean),
+        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.package.code,
+        qty: pax,
+        qtyUnit: "Pax",
+        sellingAmount: unallocated,
+        gstRate: 5,
+        taxMode: "inclusive",
+      },
+      ...kept,
+    ];
+  }
+
+  if (includedOnly.length === 0) {
+    return [
+      ...excludedOnly,
+      {
+        id: baseLineId,
+        category: "package",
+        title: pkgTitle,
+        specs: [`${pax} Pax`],
+        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.package.code,
+        qty: pax,
+        qtyUnit: "Pax",
+        sellingAmount: targetTotalBilled,
+        gstRate: 5,
+        taxMode: targetTotalBilled > 0 ? "inclusive" : "none",
+      },
+    ];
+  }
+
+  return rawLines;
+}
+
+export function buildTaxInvoiceFromOperation(
+  {
+    op,
+    transports,
+    accommodations,
+    activities,
+    customerPayments,
+  }: BuildOperationInvoiceInput,
+  mode: AdminInvoiceItemMode = "category"
+): AdminTaxInvoiceData {
   const bkg = op?.booking || (op?.bookings && op.bookings[0]) || null;
   const pkg = bkg?.package || op?.package || null;
   const leadCust =
@@ -294,23 +416,32 @@ export function buildTaxInvoiceFromOperation({
   const priceUnit = op?.priceUnit || pkg?.priceUnit || "person";
   const mult = getUnitMultiplier(priceUnit, pax);
 
-  const getPaidVal = (p: any) =>
-    p.paidAmount !== undefined && p.paidAmount !== null && p.paidAmount > 0
+  const getPaidVal = (p: any) => {
+    if (p?.financeStatus === "pending_approval" || p?.financeStatus === "rejected") return 0;
+    return p.paidAmount !== undefined && p.paidAmount !== null && p.paidAmount > 0
       ? Number(p.paidAmount)
       : p.status === "paid"
       ? Number(p.amount) || 0
       : 0;
+  };
+
+  const bookingsTotalSum = Array.isArray(op?.bookings) && op.bookings.length > 0
+    ? op.bookings.reduce((s: number, b: any) => s + (Number(b?.totalAmount) || 0), 0)
+    : Number(bkg?.totalAmount) || 0;
+  const bookingsPaidSum = Array.isArray(op?.bookings) && op.bookings.length > 0
+    ? op.bookings.reduce((s: number, b: any) => s + (Number(b?.paidAmount) || 0), 0)
+    : Number(bkg?.paidAmount) || 0;
 
   const totalBilledFromPayments = (customerPayments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const totalPaidFromPayments = (customerPayments || []).reduce((s, p) => s + getPaidVal(p), 0);
   const targetTotalBilled =
     totalBilledFromPayments > 0
       ? totalBilledFromPayments
-      : Number(op?.effectiveSelling) || Number(op?.sellingPrice) || Number(bkg?.totalAmount) || 0;
+      : pickFiniteNonNegative(op?.effectiveSelling, op?.sellingPrice, bookingsTotalSum);
   const totalPaid =
     customerPayments && customerPayments.length > 0
       ? totalPaidFromPayments
-      : Number(op?.totalReceived) ?? Number(bkg?.paidAmount) ?? 0;
+      : pickFiniteNonNegative(op?.totalReceived, bookingsPaidSum);
 
   const refId = op?.operationId || bkg?.bookingId || "";
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -337,7 +468,50 @@ export function buildTaxInvoiceFromOperation({
     (priceUnit === "group" ? 1 : mult);
   const flightAmount = flightItemsSelling > 0 ? flightItemsSelling : Math.max(pkgFlightTotal, flightPaymentBilled);
 
-  if (flightTransports.length > 0 || flightAmount > 0 || pkg?.flights?.length > 0) {
+  if (mode === "fully_itemized") {
+    flightTransports.forEach((t: any, idx: number) => {
+      const legs = Array.isArray(t.legs) ? t.legs : [];
+      const specs = legs.map((leg: any) => {
+        const route = [leg.from, leg.to].filter(Boolean).join(" → ");
+        const meta = [leg.airline || t.airline || t.title, leg.flightNumber || t.flightNumber, leg.pnr || t.pnr ? `PNR: ${leg.pnr || t.pnr}` : "", leg.date ? formatShortDate(leg.date) : ""]
+          .filter(Boolean)
+          .join(" | ");
+        return `${route}${route && meta ? " — " : ""}${meta}`;
+      }).filter(Boolean);
+      const amt = Number(t.sellingPrice) || (idx === 0 && flightItemsSelling === 0 ? flightAmount : 0);
+      lines.push({
+        id: `line-flight-${t._id || idx}`,
+        category: "flight",
+        title: t.title || `Flight ${idx + 1}`,
+        specs: specs.length > 0 ? specs : ["Flight ticket as per booking"],
+        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.flight.code,
+        qty: pax,
+        qtyUnit: "Pax",
+        sellingAmount: amt,
+        gstRate: 0,
+        taxMode: "none",
+      });
+    });
+    if (flightTransports.length === 0 && (flightAmount > 0 || pkg?.flightsIncluded === false || pkg?.flights?.length > 0)) {
+      const specs = Array.isArray(pkg?.flights)
+        ? pkg.flights.map((f: any) => [f.from, f.to].filter(Boolean).join(" → ")).filter(Boolean)
+        : [];
+      lines.push({
+        id: "line-flights",
+        category: "flight",
+        title: "Airfare / Flight Tickets",
+        specs: specs.length > 0 ? specs : ["Flight sectors as per itinerary"],
+        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.flight.code,
+        qty: pax,
+        qtyUnit: "Pax",
+        sellingAmount: flightAmount,
+        gstRate: 0,
+        taxMode: "none",
+        excluded: pkg?.flightsIncluded === false && flightAmount === 0,
+        excludedReason: pkg?.flightsIncluded === false && flightAmount === 0 ? "Airfare not included in package (booked directly)" : undefined,
+      });
+    }
+  } else if (flightTransports.length > 0 || flightAmount > 0 || pkg?.flights?.length > 0) {
     const specs: string[] = [];
     flightTransports.forEach((t) => {
       (t.legs || []).forEach((leg: any) => {
@@ -364,7 +538,7 @@ export function buildTaxInvoiceFromOperation({
       qty: pax,
       qtyUnit: "Pax",
       sellingAmount: flightAmount,
-      gstRate: flightAmount > 0 ? 0 : 0,
+      gstRate: 0,
       taxMode: "none",
       excluded: pkg?.flightsIncluded === false && flightAmount === 0,
       excludedReason: pkg?.flightsIncluded === false && flightAmount === 0 ? "Airfare not included in package (booked directly)" : undefined,
@@ -446,7 +620,51 @@ export function buildTaxInvoiceFromOperation({
     totalHotelUpgrades;
   const hotelAmount = hotelItemsSelling > 0 ? hotelItemsSelling : Math.max(pkgHotelTotal, hotelPaymentBilled);
 
-  if ((accommodations && accommodations.length > 0) || hotelAmount > 0 || (pkg?.stays && pkg.stays.length > 0)) {
+  const showIndividualHotels = mode === "individual_hotels" || mode === "fully_itemized";
+  if (showIndividualHotels && ((accommodations && accommodations.length > 0) || (pkg?.stays && pkg.stays.length > 0))) {
+    if (accommodations && accommodations.length > 0) {
+      accommodations.forEach((a: any, idx: number) => {
+        const nights = Math.max(1, Number(a.nights) || 1);
+        const amt = Number(a.sellingPrice) || (idx === 0 && hotelItemsSelling === 0 ? hotelAmount : 0);
+        const specs = [
+          a.area ? `Location: ${a.area}` : "",
+          a.roomCategory ? `${a.rooms > 1 ? `${a.rooms}x ` : ""}${a.roomCategory}` : "",
+          a.mealPlan ? `Meal: ${a.mealPlan}` : "",
+          a.checkIn ? `${formatShortDate(a.checkIn)} → ${formatShortDate(a.checkOut)}` : "",
+        ].filter(Boolean);
+        lines.push({
+          id: `line-hotel-${a._id || idx}`,
+          category: "hotel",
+          title: `Hotel — ${a.name || `Stay #${idx + 1}`}`,
+          specs: specs.length > 0 ? specs : [`${nights} Night(s) stay`],
+          hsnSac: CATEGORY_HSN_SAC_DEFAULTS.hotel.code,
+          qty: nights,
+          qtyUnit: "Night",
+          sellingAmount: amt,
+          gstRate: amt > 0 ? 5 : 0,
+          taxMode: amt > 0 ? "inclusive" : "none",
+        });
+      });
+    } else if (Array.isArray(pkg?.stays)) {
+      pkg.stays.forEach((st: any, idx: number) => {
+        const nights = Math.max(1, Number(st.nights) || 1);
+        const amt = idx === 0 ? hotelAmount : 0;
+        const specs = [st.stayLocation, st.roomType, st.mealPlan].filter(Boolean);
+        lines.push({
+          id: `line-stay-${idx}`,
+          category: "hotel",
+          title: `Hotel — ${st.hotelName || st.name || `Stay #${idx + 1}`}`,
+          specs: specs.length > 0 ? specs : [`${nights} Night(s) stay`],
+          hsnSac: CATEGORY_HSN_SAC_DEFAULTS.hotel.code,
+          qty: nights,
+          qtyUnit: "Night",
+          sellingAmount: amt,
+          gstRate: amt > 0 ? 5 : 0,
+          taxMode: amt > 0 ? "inclusive" : "none",
+        });
+      });
+    }
+  } else if ((accommodations && accommodations.length > 0) || hotelAmount > 0 || (pkg?.stays && pkg.stays.length > 0)) {
     const specs: string[] = [];
     let totalNights = 0;
     if (accommodations && accommodations.length > 0) {
@@ -480,7 +698,7 @@ export function buildTaxInvoiceFromOperation({
       qty: Math.max(1, totalNights || 1),
       qtyUnit: "Night",
       sellingAmount: hotelAmount,
-      gstRate: 5,
+      gstRate: hotelAmount > 0 ? 5 : 0,
       taxMode: hotelAmount > 0 ? "inclusive" : "none",
     });
   }
@@ -501,31 +719,66 @@ export function buildTaxInvoiceFromOperation({
     .reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const landAmount = actSelling + roadSelling > 0 ? actSelling + roadSelling : Math.max(pkgLandTotal, landPaymentBilled);
 
-  const actSpecs: string[] = [];
-  (activities || []).slice(0, 6).forEach((a: any, i: number) => {
-    if (a.title) actSpecs.push(`${a.tripDay || `Day ${i + 1}`}: ${a.title}`);
-  });
-  if ((activities || []).length > 6) {
-    actSpecs.push(`+ ${activities.length - 6} more itinerary day(s) & sightseeing`);
-  }
-  roadTransports.forEach((t: any) => {
-    const legsTxt = (t.legs || []).map((l: any) => [l.from, l.to].filter(Boolean).join(" → ")).filter(Boolean).join(", ");
-    if (t.title || legsTxt) actSpecs.push(`Transfer: ${t.title || legsTxt}`);
-  });
-
-  if (landAmount > 0 || actSpecs.length > 0) {
-    lines.push({
-      id: "line-land-activities",
-      category: "activity",
-      title: "Ground Transfers, Sightseeing & Activities",
-      specs: actSpecs.length > 0 ? actSpecs : ["Private / SIC transfers and sightseeing as per itinerary"],
-      hsnSac: CATEGORY_HSN_SAC_DEFAULTS.activity.code,
-      qty: pax,
-      qtyUnit: "Pax",
-      sellingAmount: landAmount,
-      gstRate: 5,
-      taxMode: landAmount > 0 ? "inclusive" : "none",
+  if (mode === "fully_itemized" && ((activities && activities.length > 0) || roadTransports.length > 0)) {
+    roadTransports.forEach((t: any, idx: number) => {
+      const amt = Number(t.sellingPrice) || 0;
+      const legsTxt = (t.legs || []).map((l: any) => [l.from, l.to].filter(Boolean).join(" → ")).filter(Boolean);
+      lines.push({
+        id: `line-road-${t._id || idx}`,
+        category: "transfer",
+        title: `Transfer — ${t.title || `Ground Transport #${idx + 1}`}`,
+        specs: legsTxt.length > 0 ? legsTxt : ["Private / SIC transfer"],
+        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.transfer.code,
+        qty: 1,
+        qtyUnit: "Vehicle",
+        sellingAmount: amt,
+        gstRate: amt > 0 ? 5 : 0,
+        taxMode: amt > 0 ? "inclusive" : "none",
+      });
     });
+    (activities || []).forEach((a: any, idx: number) => {
+      const transferSelling = (a.transfers || []).reduce((ts: number, tr: any) => ts + (tr.hasPricing ? Number(tr.sellingPrice) || 0 : 0), 0);
+      const amt = (Number(a.sellingPrice) || 0) + transferSelling;
+      lines.push({
+        id: `line-act-${a._id || idx}`,
+        category: "activity",
+        title: `${a.tripDay ? `${a.tripDay}: ` : ""}${a.title || `Itinerary Activity #${idx + 1}`}`,
+        specs: [a.location, a.notes].filter(Boolean),
+        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.activity.code,
+        qty: pax,
+        qtyUnit: "Pax",
+        sellingAmount: amt,
+        gstRate: amt > 0 ? 5 : 0,
+        taxMode: amt > 0 ? "inclusive" : "none",
+      });
+    });
+  } else {
+    const actSpecs: string[] = [];
+    (activities || []).slice(0, 6).forEach((a: any, i: number) => {
+      if (a.title) actSpecs.push(`${a.tripDay || `Day ${i + 1}`}: ${a.title}`);
+    });
+    if ((activities || []).length > 6) {
+      actSpecs.push(`+ ${activities.length - 6} more itinerary day(s) & sightseeing`);
+    }
+    roadTransports.forEach((t: any) => {
+      const legsTxt = (t.legs || []).map((l: any) => [l.from, l.to].filter(Boolean).join(" → ")).filter(Boolean).join(", ");
+      if (t.title || legsTxt) actSpecs.push(`Transfer: ${t.title || legsTxt}`);
+    });
+
+    if (landAmount > 0 || actSpecs.length > 0) {
+      lines.push({
+        id: "line-land-activities",
+        category: "activity",
+        title: "Ground Transfers, Sightseeing & Activities",
+        specs: actSpecs.length > 0 ? actSpecs : ["Private / SIC transfers and sightseeing as per itinerary"],
+        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.activity.code,
+        qty: pax,
+        qtyUnit: "Pax",
+        sellingAmount: landAmount,
+        gstRate: landAmount > 0 ? 5 : 0,
+        taxMode: landAmount > 0 ? "inclusive" : "none",
+      });
+    }
   }
 
   // 4. Visa
@@ -621,52 +874,17 @@ export function buildTaxInvoiceFromOperation({
     }
   });
 
-  // 7. Reconcile package selling price if individual component prices were 0 or partial.
-  // Consolidate 0-priced included components into the main Package line specs so there are no confusing ₹0.00 rows.
-  const allocatedSum = lines.filter((l) => !l.excluded).reduce((s, l) => s + (Number(l.sellingAmount) || 0), 0);
-  const unallocated = round2(targetTotalBilled - allocatedSum);
-  let finalLines = lines;
-  if (unallocated > 0.5) {
-    const zeroIncluded = lines.filter((l) => !l.excluded && (Number(l.sellingAmount) || 0) <= 0);
-    const bundledSpecs: string[] = [];
-    zeroIncluded.forEach((zl) => {
-      const detail = (zl.specs || []).slice(0, 3).join("; ");
-      bundledSpecs.push(detail ? `${zl.title}: ${detail}` : zl.title);
-    });
-    finalLines = lines.filter((l) => l.excluded || (Number(l.sellingAmount) || 0) > 0);
-    const pkgTitle = pkg?.name ? `Tour Package — ${pkg.name}` : `Complete Tour Package (${op?.destination || "Trip"})`;
-    finalLines.unshift({
-      id: "line-package-base",
-      category: "package",
-      title: pkgTitle,
-      specs: [
-        travelDatesLabel ? `Travel Dates: ${travelDatesLabel} | Travellers: ${pax} Pax` : `Travellers: ${pax} Pax`,
-        ...bundledSpecs,
-      ].filter(Boolean),
-      hsnSac: CATEGORY_HSN_SAC_DEFAULTS.package.code,
-      qty: pax,
-      qtyUnit: "Pax",
-      sellingAmount: unallocated,
-      gstRate: 5,
-      taxMode: "inclusive",
-    });
-  } else if (lines.filter((l) => !l.excluded).length === 0) {
-    finalLines = [
-      ...lines,
-      {
-        id: "line-package-base",
-        category: "package",
-        title: pkg?.name || `Tour Package (${op?.destination || "Trip"})`,
-        specs: [`${pax} Pax`],
-        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.package.code,
-        qty: pax,
-        qtyUnit: "Pax",
-        sellingAmount: targetTotalBilled,
-        gstRate: 5,
-        taxMode: targetTotalBilled > 0 ? "inclusive" : "none",
-      },
-    ];
-  }
+  // 7. Reconcile package selling price according to selected itemDisplayMode
+  const finalLines = reconcileInvoiceLines({
+    rawLines: lines,
+    targetTotalBilled,
+    pkgName: pkg?.name,
+    destination: op?.destination || "",
+    travelDatesLabel,
+    pax,
+    mode,
+    baseLineId: "line-package-base",
+  });
 
   const pkgExclusions: string[] = Array.isArray(pkg?.exclusions)
     ? pkg.exclusions.map((e: any) => String(e || "").trim()).filter(Boolean)
@@ -687,6 +905,8 @@ export function buildTaxInvoiceFromOperation({
     billingAddress: "",
     customerGstin: "",
     tcsRate: 0,
+    itemDisplayMode: mode,
+    targetBilledAmount: targetTotalBilled,
     paymentMade: totalPaid,
     lines: finalLines,
     excludedNotes: pkgExclusions,
@@ -702,34 +922,41 @@ export function mergeTaxInvoiceData(
     ...draft,
     ...saved,
     paymentMade: draft.paymentMade,
+    targetBilledAmount: draft.targetBilledAmount,
     lines: Array.isArray(saved.lines) && saved.lines.length > 0 ? saved.lines : draft.lines,
     excludedNotes: Array.isArray(saved.excludedNotes) ? saved.excludedNotes : draft.excludedNotes,
   };
 }
 
-export function buildTaxInvoiceFromBooking(booking: any): AdminTaxInvoiceData {
+export function buildTaxInvoiceFromBooking(
+  booking: any,
+  mode: AdminInvoiceItemMode = "category"
+): AdminTaxInvoiceData {
   const opSum = booking?.operationSummary;
   if (opSum) {
-    return buildTaxInvoiceFromOperation({
-      op: {
-        ...opSum,
-        destination: booking?.destination?.name || booking?.package?.customDestinationText || "",
-        customer: {
-          name:
-            booking?.primaryTraveller?.firstName
-              ? `${booking.primaryTraveller.firstName} ${booking.primaryTraveller.lastName || ""}`.trim()
-              : `${booking?.user?.firstName || ""} ${booking?.user?.lastName || ""}`.trim() || "Valued Customer",
-          email: booking?.primaryTraveller?.email || booking?.contactEmail || booking?.user?.email || "",
-          phone: booking?.primaryTraveller?.phone || booking?.contactPhone || booking?.user?.phone || "",
-          pax: (booking?.travellers?.adults || 1) + (booking?.travellers?.children || 0) + (booking?.travellers?.infants || 0),
+    return buildTaxInvoiceFromOperation(
+      {
+        op: {
+          ...opSum,
+          destination: booking?.destination?.name || booking?.package?.customDestinationText || "",
+          customer: {
+            name:
+              booking?.primaryTraveller?.firstName
+                ? `${booking.primaryTraveller.firstName} ${booking.primaryTraveller.lastName || ""}`.trim()
+                : `${booking?.user?.firstName || ""} ${booking?.user?.lastName || ""}`.trim() || "Valued Customer",
+            email: booking?.primaryTraveller?.email || booking?.contactEmail || booking?.user?.email || "",
+            phone: booking?.primaryTraveller?.phone || booking?.contactPhone || booking?.user?.phone || "",
+            pax: (booking?.travellers?.adults || 1) + (booking?.travellers?.children || 0) + (booking?.travellers?.infants || 0),
+          },
+          booking,
         },
-        booking,
+        transports: opSum.transports || [],
+        accommodations: opSum.accommodations || [],
+        activities: opSum.activities || [],
+        customerPayments: opSum.customerPayments || [],
       },
-      transports: opSum.transports || [],
-      accommodations: opSum.accommodations || [],
-      activities: opSum.activities || [],
-      customerPayments: opSum.customerPayments || [],
-    });
+      mode
+    );
   }
 
   // Fallback directly from Booking + Package when Operation isn't created yet
@@ -776,7 +1003,34 @@ export function buildTaxInvoiceFromBooking(booking: any): AdminTaxInvoiceData {
     });
   }
 
-  if (hotelPrice > 0 || (pkg?.stays && pkg.stays.length > 0) || (booking?.selectedHotelOptions && booking.selectedHotelOptions.length > 0)) {
+  const showIndividualHotels = mode === "individual_hotels" || mode === "fully_itemized";
+  if (showIndividualHotels && ((booking?.selectedHotelOptions && booking.selectedHotelOptions.length > 0) || (pkg?.stays && pkg.stays.length > 0))) {
+    const stayList = booking?.selectedHotelOptions && booking.selectedHotelOptions.length > 0
+      ? booking.selectedHotelOptions
+      : (pkg?.stays || []);
+    stayList.forEach((o: any, idx: number) => {
+      const stayPkg = Array.isArray(pkg?.stays) ? pkg.stays[o.stayIndex ?? idx] : null;
+      const nights = Math.max(1, Number(stayPkg?.nights || o.nights) || 1);
+      const amt = idx === 0 ? hotelPrice : 0;
+      const specs = [
+        o.stayLocation || stayPkg?.stayLocation,
+        o.roomType || stayPkg?.roomType,
+        o.rating ? `${o.rating} Star` : "",
+      ].filter(Boolean);
+      lines.push({
+        id: `line-bkg-hotel-${idx}`,
+        category: "hotel",
+        title: `Hotel — ${o.hotelName || o.name || stayPkg?.hotelName || `Stay #${idx + 1}`}`,
+        specs: specs.length > 0 ? specs : [`${nights} Night(s)`],
+        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.hotel.code,
+        qty: nights,
+        qtyUnit: "Night",
+        sellingAmount: amt,
+        gstRate: amt > 0 ? 5 : 0,
+        taxMode: amt > 0 ? "inclusive" : "none",
+      });
+    });
+  } else if (hotelPrice > 0 || (pkg?.stays && pkg.stays.length > 0) || (booking?.selectedHotelOptions && booking.selectedHotelOptions.length > 0)) {
     const staySpecs =
       booking?.selectedHotelOptions && booking.selectedHotelOptions.length > 0
         ? booking.selectedHotelOptions.map((o: any) => `${o.stayLocation ? `${o.stayLocation}: ` : ""}${o.hotelName}${o.roomType ? ` (${o.roomType})` : ""}`)
@@ -790,7 +1044,7 @@ export function buildTaxInvoiceFromBooking(booking: any): AdminTaxInvoiceData {
       qty: Math.max(1, pkg?.duration?.nights || 1),
       qtyUnit: "Night",
       sellingAmount: hotelPrice,
-      gstRate: 5,
+      gstRate: hotelPrice > 0 ? 5 : 0,
       taxMode: hotelPrice > 0 ? "inclusive" : "none",
     });
   }
@@ -827,33 +1081,16 @@ export function buildTaxInvoiceFromBooking(booking: any): AdminTaxInvoiceData {
     });
   }
 
-  const allocated = lines.filter((l) => !l.excluded).reduce((s, l) => s + l.sellingAmount, 0);
-  const remaining = round2(totalAmount - allocated);
-  let finalLines = lines;
-  if (remaining > 0.5 || lines.filter((l) => !l.excluded).length === 0) {
-    const zeroIncluded = lines.filter((l) => !l.excluded && (Number(l.sellingAmount) || 0) <= 0);
-    const bundledSpecs: string[] = [];
-    zeroIncluded.forEach((zl) => {
-      const detail = (zl.specs || []).slice(0, 3).join("; ");
-      bundledSpecs.push(detail ? `${zl.title}: ${detail}` : zl.title);
-    });
-    finalLines = lines.filter((l) => l.excluded || (Number(l.sellingAmount) || 0) > 0);
-    finalLines.unshift({
-      id: "line-bkg-package",
-      category: "package",
-      title: pkg?.name ? `Tour Package — ${pkg.name}` : "Tour Package Booking",
-      specs: [
-        travelDatesLabel ? `Travel Dates: ${travelDatesLabel} | Travellers: ${pax} Pax` : `Travellers: ${pax} Pax`,
-        ...bundledSpecs,
-      ].filter(Boolean),
-      hsnSac: CATEGORY_HSN_SAC_DEFAULTS.package.code,
-      qty: pax,
-      qtyUnit: "Pax",
-      sellingAmount: remaining > 0 ? remaining : totalAmount,
-      gstRate: 5,
-      taxMode: (remaining > 0 ? remaining : totalAmount) > 0 ? "inclusive" : "none",
-    });
-  }
+  const finalLines = reconcileInvoiceLines({
+    rawLines: lines,
+    targetTotalBilled: totalAmount,
+    pkgName: pkg?.name,
+    destination: booking?.destination?.name || pkg?.customDestinationText || "",
+    travelDatesLabel,
+    pax,
+    mode,
+    baseLineId: "line-bkg-package",
+  });
 
   const custName = booking?.primaryTraveller?.firstName
     ? `${booking.primaryTraveller.firstName} ${booking.primaryTraveller.lastName || ""}`.trim()
@@ -874,6 +1111,8 @@ export function buildTaxInvoiceFromBooking(booking: any): AdminTaxInvoiceData {
     billingAddress: "",
     customerGstin: "",
     tcsRate: 0,
+    itemDisplayMode: mode,
+    targetBilledAmount: totalAmount,
     paymentMade: paidAmount,
     lines: finalLines,
     excludedNotes: Array.isArray(pkg?.exclusions)

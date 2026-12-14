@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
+  AdminInvoiceItemMode,
   AdminTaxInvoiceData,
   AdminTaxLineCategory,
   AdminTaxLineItem,
@@ -13,7 +14,18 @@ import {
   mergeTaxInvoiceData,
 } from "@/lib/taxInvoice";
 import { formatDate } from "@/lib/utils";
-import { Download, Printer, Plus, Trash2, RefreshCw, Save, Ban, CheckCircle2 } from "lucide-react";
+import { Download, Printer, Plus, Trash2, RefreshCw, Save, Ban, CheckCircle2, Sparkles, Building2, AlertTriangle } from "lucide-react";
+
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+const ITEM_MODE_OPTIONS: { id: AdminInvoiceItemMode; label: string; hint: string }[] = [
+  { id: "consolidated", label: "Package Total", hint: "Single Tour Package row" },
+  { id: "category", label: "Accommodation Total", hint: "Hotels grouped + categories" },
+  { id: "individual_hotels", label: "Individual Hotels", hint: "Each hotel as separate row" },
+  { id: "fully_itemized", label: "All Items Detailed", hint: "Each hotel, flight & activity" },
+];
+
+const QTY_UNITS = ["Pax", "Night", "Room", "Room-Night", "Day", "Vehicle", "Item", "Package"];
 
 function fmtInr2(val: number): string {
   return (Number(val) || 0).toLocaleString("en-IN", {
@@ -25,6 +37,8 @@ function fmtInr2(val: number): string {
 interface AdminTaxInvoicePanelProps {
   /** Freshly generated invoice draft derived from current Booking/Operations data */
   defaultDraft: AdminTaxInvoiceData;
+  /** Optional builder that re-generates a draft in consolidated / category / individual_hotels / fully_itemized mode */
+  buildDraftForMode?: (mode: AdminInvoiceItemMode) => AdminTaxInvoiceData;
   /** Optional saved taxInvoice snapshot persisted on Operation/Booking */
   savedConfig?: Partial<AdminTaxInvoiceData> | null;
   /** Optional persist callback to save overrides to backend */
@@ -35,6 +49,7 @@ interface AdminTaxInvoicePanelProps {
 
 export function AdminTaxInvoicePanel({
   defaultDraft,
+  buildDraftForMode,
   savedConfig,
   onSave,
   contextLabel,
@@ -44,29 +59,62 @@ export function AdminTaxInvoicePanel({
   );
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [newExclusionText, setNewExclusionText] = useState("");
 
-  // Keep live paymentMade synced when payments change on the page
+  // Keep live paymentMade & reference billed total synced when payments change on the page
   useEffect(() => {
     setInvoice((prev) => ({
       ...prev,
       paymentMade: defaultDraft.paymentMade,
+      targetBilledAmount: defaultDraft.targetBilledAmount,
       tripRef: prev.tripRef || defaultDraft.tripRef,
       destination: prev.destination || defaultDraft.destination,
     }));
-  }, [defaultDraft.paymentMade, defaultDraft.tripRef, defaultDraft.destination]);
+  }, [defaultDraft.paymentMade, defaultDraft.targetBilledAmount, defaultDraft.tripRef, defaultDraft.destination]);
+
+  const updateInvoice = (updater: (prev: AdminTaxInvoiceData) => AdminTaxInvoiceData) => {
+    setInvoice((prev) => updater(prev));
+    setHasUnsavedChanges(true);
+  };
 
   const tax = computeAdminTaxSummary(invoice);
+  const currentMode: AdminInvoiceItemMode = invoice.itemDisplayMode || "category";
 
-  const handleDownloadPdf = async () => {
+  const flashBanner = (msg: string) => {
+    setSaveMessage(msg);
+    setTimeout(() => setSaveMessage((cur) => (cur === msg ? null : cur)), 3200);
+  };
+
+  const getFreshDraft = (mode: AdminInvoiceItemMode): AdminTaxInvoiceData =>
+    buildDraftForMode ? buildDraftForMode(mode) : { ...defaultDraft, itemDisplayMode: mode };
+
+  const persistInvoice = async (dataToSave: AdminTaxInvoiceData) => {
+    if (!onSave) return;
+    setSavingConfig(true);
+    try {
+      await onSave(dataToSave);
+      setHasUnsavedChanges(false);
+      flashBanner("Tax invoice saved!");
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleSaveAndDownloadPdf = async () => {
     setDownloadingPdf(true);
     try {
+      if (onSave && hasUnsavedChanges) {
+        await onSave(invoice);
+        setHasUnsavedChanges(false);
+        flashBanner("Saved & generated PDF!");
+      }
       const { generateTaxInvoicePdf } = await import("@/lib/generateTaxInvoicePdf");
       await generateTaxInvoicePdf(invoice);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to generate Tax Invoice PDF:", err);
-      alert("Failed to generate Tax Invoice PDF.");
+      alert(err?.message || "Failed to generate Tax Invoice PDF.");
     } finally {
       setDownloadingPdf(false);
     }
@@ -74,57 +122,145 @@ export function AdminTaxInvoicePanel({
 
   const handleSave = async () => {
     if (!onSave) return;
-    setSavingConfig(true);
-    setSaveMessage(null);
     try {
-      await onSave(invoice);
-      setSaveMessage("Tax invoice settings saved!");
-      setTimeout(() => setSaveMessage(null), 3000);
+      await persistInvoice(invoice);
     } catch (err: any) {
       alert(err?.message || "Failed to save tax invoice settings.");
-    } finally {
-      setSavingConfig(false);
     }
   };
 
-  const handleResetFromLiveData = () => {
-    if (!confirm("Reset invoice line items, excluded items & billing amounts back to live Booking/Operations data?")) {
+  const handleSwitchItemMode = (mode: AdminInvoiceItemMode) => {
+    const fresh = getFreshDraft(mode);
+    updateInvoice((prev) => ({
+      ...prev,
+      itemDisplayMode: mode,
+      lines: fresh.lines,
+      excludedNotes: fresh.excludedNotes.length > 0 ? fresh.excludedNotes : prev.excludedNotes,
+      targetBilledAmount: fresh.targetBilledAmount,
+    }));
+    const label = ITEM_MODE_OPTIONS.find((m) => m.id === mode)?.label || mode;
+    flashBanner(`Autofetched items (${label})`);
+  };
+
+  const handleAutofetchPart = (scope: "all" | "hotels" | "transport_activities" | "exclusions") => {
+    const fresh = getFreshDraft(currentMode);
+    if (scope === "all") {
+      updateInvoice((prev) => ({
+        ...prev,
+        customerName: prev.customerName || fresh.customerName,
+        customerPhone: prev.customerPhone || fresh.customerPhone,
+        customerEmail: prev.customerEmail || fresh.customerEmail,
+        travelDatesLabel: fresh.travelDatesLabel || prev.travelDatesLabel,
+        lines: fresh.lines,
+        excludedNotes: fresh.excludedNotes,
+        targetBilledAmount: fresh.targetBilledAmount,
+      }));
+      flashBanner("Autofetched all items & exclusions from live data");
       return;
     }
-    setInvoice(defaultDraft);
+
+    if (scope === "hotels") {
+      const freshHotelMode: AdminInvoiceItemMode =
+        currentMode === "individual_hotels" || currentMode === "fully_itemized"
+          ? currentMode
+          : "individual_hotels";
+      const hotelDraft = getFreshDraft(freshHotelMode);
+      const hotelLines = hotelDraft.lines.filter((l) => l.category === "hotel");
+      updateInvoice((prev) => ({
+        ...prev,
+        itemDisplayMode: freshHotelMode === "individual_hotels" && prev.itemDisplayMode === "category" ? "individual_hotels" : prev.itemDisplayMode,
+        lines: [
+          ...prev.lines.filter((l) => l.category !== "hotel"),
+          ...hotelLines,
+        ],
+      }));
+      flashBanner(`Autofetched ${hotelLines.length} hotel item(s)`);
+      return;
+    }
+
+    if (scope === "transport_activities") {
+      const cats = new Set<AdminTaxLineCategory>(["flight", "train", "bus", "transfer", "activity"]);
+      const syncedLines = fresh.lines.filter((l) => cats.has(l.category));
+      updateInvoice((prev) => ({
+        ...prev,
+        lines: [
+          ...prev.lines.filter((l) => !cats.has(l.category)),
+          ...syncedLines,
+        ],
+      }));
+      flashBanner(`Autofetched ${syncedLines.length} transport & activity item(s)`);
+      return;
+    }
+
+    if (scope === "exclusions") {
+      updateInvoice((prev) => ({
+        ...prev,
+        excludedNotes: fresh.excludedNotes,
+      }));
+      flashBanner("Autofetched package exclusions");
+    }
+  };
+
+  const handleScaleToMatchBookingTotal = () => {
+    const target = Number(invoice.targetBilledAmount) || 0;
+    if (target <= 0) return;
+    const activeTotal = tax.grandTotal;
+    if (activeTotal <= 0) return;
+    const ratio = target / activeTotal;
+    updateInvoice((prev) => ({
+      ...prev,
+      lines: prev.lines.map((l) => {
+        if (l.excluded) return l;
+        return {
+          ...l,
+          sellingAmount: Math.max(0, Math.round((Number(l.sellingAmount) || 0) * ratio)),
+        };
+      }),
+    }));
+    flashBanner(`Adjusted line items to match ₹${target.toLocaleString("en-IN")}`);
+  };
+
+  const handleResetAllFromLiveData = () => {
+    if (!confirm("Reset EVERYTHING (metadata, customer info, line items & exclusions) back to live Booking/Operations data?")) {
+      return;
+    }
+    setInvoice(getFreshDraft(currentMode));
+    setHasUnsavedChanges(true);
+    flashBanner("Reset entire invoice from live data");
   };
 
   const updateLine = (lineId: string, patch: Partial<AdminTaxLineItem>) => {
-    setInvoice((prev) => ({
+    updateInvoice((prev) => ({
       ...prev,
       lines: prev.lines.map((l) => (l.id === lineId ? { ...l, ...patch } : l)),
     }));
   };
 
   const removeLine = (lineId: string) => {
-    setInvoice((prev) => ({
+    updateInvoice((prev) => ({
       ...prev,
       lines: prev.lines.filter((l) => l.id !== lineId),
     }));
   };
 
-  const handleAddLine = () => {
-    const id = `line-custom-${Date.now()}`;
-    setInvoice((prev) => ({
+  const handleAddLine = (presetCategory: AdminTaxLineCategory = "custom") => {
+    const def = CATEGORY_HSN_SAC_DEFAULTS[presetCategory] || CATEGORY_HSN_SAC_DEFAULTS.custom;
+    const id = `line-${presetCategory}-${Date.now()}`;
+    updateInvoice((prev) => ({
       ...prev,
       lines: [
         ...prev.lines,
         {
           id,
-          category: "custom",
-          title: "Additional Travel Service / Expense",
-          specs: ["Custom expense or add-on item"],
-          hsnSac: CATEGORY_HSN_SAC_DEFAULTS.custom.code,
+          category: presetCategory,
+          title: presetCategory === "hotel" ? "Hotel / Resort Stay" : "Additional Travel Service / Expense",
+          specs: [presetCategory === "hotel" ? "City · Room Category · Meal Plan" : "Custom expense or add-on item"],
+          hsnSac: def.code,
           qty: 1,
-          qtyUnit: "Item",
+          qtyUnit: def.unit,
           sellingAmount: 0,
-          gstRate: 5,
-          taxMode: "inclusive",
+          gstRate: def.gstRate,
+          taxMode: def.taxMode,
           excluded: false,
         },
       ],
@@ -132,7 +268,7 @@ export function AdminTaxInvoicePanel({
   };
 
   const applyGlobalTaxMode = (gstRate: number, taxMode: AdminTaxMode) => {
-    setInvoice((prev) => ({
+    updateInvoice((prev) => ({
       ...prev,
       lines: prev.lines.map((l) =>
         l.excluded ? l : { ...l, gstRate, taxMode }
@@ -143,12 +279,25 @@ export function AdminTaxInvoicePanel({
   const handleAddExcludedNote = () => {
     const trimmed = newExclusionText.trim();
     if (!trimmed) return;
-    setInvoice((prev) => ({
+    updateInvoice((prev) => ({
       ...prev,
       excludedNotes: [...(prev.excludedNotes || []), trimmed],
     }));
     setNewExclusionText("");
   };
+
+  const trimmedGstin = (invoice.customerGstin || "").trim().toUpperCase();
+  const isGstinInvalid = Boolean(trimmedGstin && !GSTIN_REGEX.test(trimmedGstin));
+  const gstinStatePrefix = trimmedGstin.length >= 2 ? trimmedGstin.slice(0, 2) : "";
+  const matchingStateOption = gstinStatePrefix
+    ? INDIAN_STATES.find((s) => s.includes(`(${gstinStatePrefix})`))
+    : undefined;
+  const gstinStateMismatch = Boolean(
+    !isGstinInvalid && matchingStateOption && invoice.placeOfSupply !== matchingStateOption
+  );
+  const targetDiff = invoice.targetBilledAmount && invoice.targetBilledAmount > 0
+    ? Math.round((tax.grandTotal - invoice.targetBilledAmount) * 100) / 100
+    : 0;
 
   return (
     <div className="space-y-4">
@@ -156,21 +305,31 @@ export function AdminTaxInvoicePanel({
       <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
-              GST &amp; Tax Invoice Settings {contextLabel ? `(${contextLabel})` : ""}
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+              <span>GST &amp; Tax Invoice Settings {contextLabel ? `(${contextLabel})` : ""}</span>
+              {hasUnsavedChanges && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                  Unsaved Changes
+                </span>
+              )}
+              {saveMessage && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                  ✓ {saveMessage}
+                </span>
+              )}
             </p>
             <p className="text-[11px] text-slate-400">
-              Review all expenses (Flights, Hotels, Transfers, Activities, Visa, Insurance), exclusions, Place of Supply &amp; GST/TCS before sending to client.
+              Switch between Package Total, Accommodation Total, or Individual Hotels, autofetch items, edit fields &amp; generate PDF right here.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleResetFromLiveData}
+              onClick={handleResetAllFromLiveData}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 cursor-pointer"
-              title="Re-sync line items from live Booking / Operations data"
+              title="Reset entire invoice (header & items) from live Booking / Operations data"
             >
-              <RefreshCw size={13} /> Sync Live Data
+              <RefreshCw size={13} /> Reset All
             </button>
             {onSave && (
               <button
@@ -179,16 +338,16 @@ export function AdminTaxInvoicePanel({
                 onClick={handleSave}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold hover:bg-cyan-700 disabled:opacity-60 cursor-pointer"
               >
-                <Save size={13} /> {savingConfig ? "Saving..." : saveMessage ? "✓ Saved" : "Save Invoice"}
+                <Save size={13} /> {savingConfig ? "Saving..." : "Save Invoice"}
               </button>
             )}
             <button
               type="button"
-              disabled={downloadingPdf}
-              onClick={handleDownloadPdf}
+              disabled={downloadingPdf || savingConfig}
+              onClick={handleSaveAndDownloadPdf}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-60 cursor-pointer shadow-xs"
             >
-              <Download size={14} /> {downloadingPdf ? "Generating PDF..." : "Download Tax Invoice PDF"}
+              <Download size={14} /> {downloadingPdf ? "Generating PDF..." : onSave && hasUnsavedChanges ? "Save & Download PDF" : "Download Tax Invoice PDF"}
             </button>
             <button
               type="button"
@@ -200,6 +359,112 @@ export function AdminTaxInvoicePanel({
           </div>
         </div>
 
+        {/* Display Mode & Autofetch Bar */}
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+              <Sparkles size={12} className="text-cyan-600" /> Item Breakdown &amp; Hotel Display Mode
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {ITEM_MODE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSwitchItemMode(opt.id)}
+                  title={opt.hint}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer border ${
+                    currentMode === opt.id
+                      ? "bg-[#004d5e] text-white border-[#004d5e] shadow-xs"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/70">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+              Autofetch Live Data:
+            </span>
+            <button
+              type="button"
+              onClick={() => handleAutofetchPart("all")}
+              className="px-2.5 py-1 rounded-md bg-white border border-cyan-200 text-cyan-800 hover:bg-cyan-50 text-[11px] font-semibold cursor-pointer"
+            >
+              ↻ Autofetch All Items
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAutofetchPart("hotels")}
+              className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 text-[11px] font-semibold cursor-pointer"
+            >
+              🏨 Autofetch Individual Hotels
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAutofetchPart("transport_activities")}
+              className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 text-[11px] font-semibold cursor-pointer"
+            >
+              ✈️ Autofetch Flights &amp; Activities
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAutofetchPart("exclusions")}
+              className="px-2.5 py-1 rounded-md bg-white border border-amber-200 text-amber-800 hover:bg-amber-50 text-[11px] font-semibold cursor-pointer"
+            >
+              🚫 Autofetch Exclusions
+            </button>
+          </div>
+        </div>
+
+        {/* Reconciliation / GSTIN Edge-Case Alerts */}
+        {(Math.abs(targetDiff) > 1 || isGstinInvalid || gstinStateMismatch) && (
+          <div className="space-y-2">
+            {Math.abs(targetDiff) > 1 && invoice.targetBilledAmount && (
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle size={14} className="text-amber-600 shrink-0" />
+                  <span>
+                    Invoice Total (<strong>₹{fmtInr2(tax.grandTotal)}</strong>) differs from Booking/Ops Billed Total (
+                    <strong>₹{fmtInr2(invoice.targetBilledAmount)}</strong>) by{" "}
+                    <strong>{targetDiff > 0 ? `+₹${fmtInr2(targetDiff)}` : `-₹${fmtInr2(Math.abs(targetDiff))}`}</strong>.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleScaleToMatchBookingTotal}
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  Scale Items to Match ₹{invoice.targetBilledAmount.toLocaleString("en-IN")}
+                </button>
+              </div>
+            )}
+            {isGstinInvalid && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+                <AlertTriangle size={14} className="text-rose-600 shrink-0" />
+                <span>Customer GSTIN looks invalid — standard format is 15 characters (e.g. 27ABCDE1234F1Z5).</span>
+              </div>
+            )}
+            {gstinStateMismatch && matchingStateOption && (
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
+                <span>
+                  Customer GSTIN starts with state code <strong>{gstinStatePrefix}</strong>, while Place of Supply is{" "}
+                  <strong>{invoice.placeOfSupply}</strong>.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateInvoice((p) => ({ ...p, placeOfSupply: matchingStateOption }))}
+                  className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  Match Place of Supply to {matchingStateOption}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Invoice Metadata Inputs */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
           <div>
@@ -207,7 +472,7 @@ export function AdminTaxInvoicePanel({
             <input
               type="text"
               value={invoice.invoiceNumber}
-              onChange={(e) => setInvoice((p) => ({ ...p, invoiceNumber: e.target.value }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, invoiceNumber: e.target.value }))}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
             />
           </div>
@@ -215,7 +480,7 @@ export function AdminTaxInvoicePanel({
             <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Place of Supply</label>
             <select
               value={invoice.placeOfSupply}
-              onChange={(e) => setInvoice((p) => ({ ...p, placeOfSupply: e.target.value }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, placeOfSupply: e.target.value }))}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
             >
               {INDIAN_STATES.map((st) => (
@@ -228,7 +493,7 @@ export function AdminTaxInvoicePanel({
             <input
               type="text"
               value={invoice.customerGstin || ""}
-              onChange={(e) => setInvoice((p) => ({ ...p, customerGstin: e.target.value.toUpperCase() }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, customerGstin: e.target.value.toUpperCase() }))}
               placeholder="e.g. 27ABCDE1234F1Z5"
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono uppercase"
             />
@@ -238,7 +503,7 @@ export function AdminTaxInvoicePanel({
             <input
               type="text"
               value={invoice.tripRef}
-              onChange={(e) => setInvoice((p) => ({ ...p, tripRef: e.target.value.toUpperCase() }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, tripRef: e.target.value.toUpperCase() }))}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono uppercase"
             />
           </div>
@@ -248,7 +513,7 @@ export function AdminTaxInvoicePanel({
             <input
               type="date"
               value={invoice.invoiceDate}
-              onChange={(e) => setInvoice((p) => ({ ...p, invoiceDate: e.target.value }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, invoiceDate: e.target.value }))}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
             />
           </div>
@@ -257,7 +522,7 @@ export function AdminTaxInvoicePanel({
             <input
               type="date"
               value={invoice.dueDate}
-              onChange={(e) => setInvoice((p) => ({ ...p, dueDate: e.target.value }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, dueDate: e.target.value }))}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
             />
           </div>
@@ -266,7 +531,7 @@ export function AdminTaxInvoicePanel({
             <input
               type="text"
               value={invoice.terms}
-              onChange={(e) => setInvoice((p) => ({ ...p, terms: e.target.value }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, terms: e.target.value }))}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
             />
           </div>
@@ -274,7 +539,7 @@ export function AdminTaxInvoicePanel({
             <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">TCS % (Overseas Packages)</label>
             <select
               value={invoice.tcsRate || 0}
-              onChange={(e) => setInvoice((p) => ({ ...p, tcsRate: Number(e.target.value) || 0 }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, tcsRate: Number(e.target.value) || 0 }))}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
             >
               <option value={0}>0% (No TCS)</option>
@@ -285,13 +550,33 @@ export function AdminTaxInvoicePanel({
         </div>
 
         {/* Bill To Details Override */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div>
             <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Bill To Name</label>
             <input
               type="text"
               value={invoice.customerName}
-              onChange={(e) => setInvoice((p) => ({ ...p, customerName: e.target.value }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, customerName: e.target.value }))}
+              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Customer Phone</label>
+            <input
+              type="text"
+              value={invoice.customerPhone || ""}
+              onChange={(e) => updateInvoice((p) => ({ ...p, customerPhone: e.target.value }))}
+              placeholder="+91 ..."
+              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Customer Email</label>
+            <input
+              type="email"
+              value={invoice.customerEmail || ""}
+              onChange={(e) => updateInvoice((p) => ({ ...p, customerEmail: e.target.value }))}
+              placeholder="client@email.com"
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
             />
           </div>
@@ -300,8 +585,18 @@ export function AdminTaxInvoicePanel({
             <input
               type="text"
               value={invoice.billingAddress || ""}
-              onChange={(e) => setInvoice((p) => ({ ...p, billingAddress: e.target.value }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, billingAddress: e.target.value }))}
               placeholder="City, State, PIN..."
+              className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Travel Dates Label</label>
+            <input
+              type="text"
+              value={invoice.travelDatesLabel || ""}
+              onChange={(e) => updateInvoice((p) => ({ ...p, travelDatesLabel: e.target.value }))}
+              placeholder="e.g. 14 Oct 2026 → 20 Oct 2026"
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
             />
           </div>
@@ -311,10 +606,20 @@ export function AdminTaxInvoicePanel({
               type="number"
               min={0}
               value={invoice.paymentMade}
-              onChange={(e) => setInvoice((p) => ({ ...p, paymentMade: Number(e.target.value) || 0 }))}
+              onChange={(e) => updateInvoice((p) => ({ ...p, paymentMade: Math.max(0, Number(e.target.value) || 0) }))}
               className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono"
             />
           </div>
+        </div>
+        <div>
+          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Invoice Remarks / Custom Note (Optional)</label>
+          <input
+            type="text"
+            value={invoice.notes || ""}
+            onChange={(e) => updateInvoice((p) => ({ ...p, notes: e.target.value }))}
+            placeholder="Optional note shown in the bottom-left block of the invoice & PDF..."
+            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+          />
         </div>
 
         {/* Service / Expense-Wise GST & Inclusion Config */}
@@ -347,7 +652,14 @@ export function AdminTaxInvoicePanel({
               </button>
               <button
                 type="button"
-                onClick={handleAddLine}
+                onClick={() => handleAddLine("hotel")}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-indigo-50 border border-indigo-200 text-indigo-800 hover:bg-indigo-100 rounded cursor-pointer"
+              >
+                <Building2 size={12} /> + Add Hotel
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddLine("custom")}
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-[#004d5e] text-white hover:bg-[#003a47] rounded cursor-pointer"
               >
                 <Plus size={12} /> Add Expense / Line
@@ -359,6 +671,7 @@ export function AdminTaxInvoicePanel({
             {invoice.lines.map((line) => {
               const curGst = line.gstRate ?? 0;
               const curMode: AdminTaxMode = line.taxMode || (curGst > 0 ? "inclusive" : "none");
+              const computedRow = tax.lines.find((cl) => cl.id === line.id);
               return (
                 <div
                   key={line.id}
@@ -422,6 +735,18 @@ export function AdminTaxInvoicePanel({
                       />
                     </div>
                     <div className="sm:col-span-1">
+                      <label className="text-[9px] text-slate-400 uppercase block mb-0.5">Unit</label>
+                      <select
+                        value={QTY_UNITS.includes(line.qtyUnit) ? line.qtyUnit : "Item"}
+                        onChange={(e) => updateLine(line.id, { qtyUnit: e.target.value })}
+                        className="w-full px-1 py-1 border border-slate-200 rounded bg-white text-xs"
+                      >
+                        {QTY_UNITS.map((u) => (
+                          <option key={u} value={u}>{u}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="sm:col-span-1">
                       <label className="text-[9px] text-slate-400 uppercase block mb-0.5">Amount (₹)</label>
                       <input
                         type="number"
@@ -452,17 +777,17 @@ export function AdminTaxInvoicePanel({
                         <option value={18}>18%</option>
                       </select>
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-1">
                       <label className="text-[9px] text-slate-400 uppercase block mb-0.5">Tax Mode</label>
                       <select
                         value={curMode}
                         disabled={curGst === 0 || Boolean(line.excluded)}
                         onChange={(e) => updateLine(line.id, { taxMode: e.target.value as AdminTaxMode })}
-                        className="w-full px-2 py-1 border border-slate-200 rounded bg-white text-xs disabled:opacity-50"
+                        className="w-full px-1.5 py-1 border border-slate-200 rounded bg-white text-xs disabled:opacity-50"
                       >
-                        <option value="inclusive">Inclusive</option>
-                        <option value="exclusive">Exclusive</option>
-                        <option value="none">No Tax</option>
+                        <option value="inclusive">Incl.</option>
+                        <option value="exclusive">Excl.</option>
+                        <option value="none">None</option>
                       </select>
                     </div>
                     <div className="sm:col-span-1 flex items-end justify-end gap-1 pt-3">
@@ -488,7 +813,7 @@ export function AdminTaxInvoicePanel({
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
                     <input
                       type="text"
                       value={(line.specs || []).join(" | ")}
@@ -503,7 +828,7 @@ export function AdminTaxInvoicePanel({
                       placeholder="Line item details separated by | (e.g. Flight sector | Hotel room | Dates)"
                       className="w-full px-2 py-1 border border-slate-200 rounded bg-white text-[11px] text-slate-600"
                     />
-                    {line.excluded && (
+                    {line.excluded ? (
                       <input
                         type="text"
                         value={line.excludedReason || ""}
@@ -511,7 +836,12 @@ export function AdminTaxInvoicePanel({
                         placeholder="Exclusion reason (e.g. Booked directly by client)"
                         className="w-full px-2 py-1 border border-amber-300 rounded bg-white text-[11px] text-amber-900"
                       />
-                    )}
+                    ) : computedRow ? (
+                      <div className="text-[11px] text-slate-500 sm:text-right font-mono">
+                        Base: ₹{fmtInr2(computedRow.baseAmount)} · Tax: ₹{fmtInr2(computedRow.cgstAmount + computedRow.sgstAmount + computedRow.igstAmount)} · Total:{" "}
+                        <strong className="text-slate-800">₹{fmtInr2(computedRow.lineTotal)}</strong>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               );
@@ -552,7 +882,7 @@ export function AdminTaxInvoicePanel({
                   <button
                     type="button"
                     onClick={() =>
-                      setInvoice((p) => ({
+                      updateInvoice((p) => ({
                         ...p,
                         excludedNotes: p.excludedNotes.filter((_, i) => i !== idx),
                       }))
@@ -794,9 +1124,13 @@ export function AdminTaxInvoicePanel({
               <p className="font-bold italic text-slate-800 mt-0.5">{tax.totalInWords}</p>
             </div>
 
-            <p className="text-slate-600">
-              Thanks for choosing {COMPANY_BILLING_INFO.legalName} for your journey.
-            </p>
+            {invoice.notes ? (
+              <p className="text-slate-700 bg-white border border-slate-200 rounded-lg px-3 py-2">{invoice.notes}</p>
+            ) : (
+              <p className="text-slate-600">
+                Thanks for choosing {COMPANY_BILLING_INFO.legalName} for your journey.
+              </p>
+            )}
 
             <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-1 text-[11px] text-slate-600">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#004d5e] mb-1">
@@ -876,6 +1210,12 @@ export function AdminTaxInvoicePanel({
               <span>Balance Due</span>
               <span className="font-mono">₹{fmtInr2(tax.balanceDue)}</span>
             </div>
+            {tax.excessPaid > 0 && (
+              <div className="flex justify-between items-center py-1 text-emerald-700 font-bold text-xs">
+                <span>Excess Paid / Credit</span>
+                <span className="font-mono">₹{fmtInr2(tax.excessPaid)}</span>
+              </div>
+            )}
           </div>
         </div>
 
