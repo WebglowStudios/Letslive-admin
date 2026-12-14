@@ -96,6 +96,7 @@ interface BookingDetail {
   paidAmount: number;
   paymentStatus: string;
   paymentFinanceStatus?: string;
+  financeDetails?: { paidAmount?: number; mode?: string };
   bookingStatus: string;
   specialRequests?: string;
   paymentHistory: { amount: number; method: string; transactionId?: string; date: string; status: string }[];
@@ -329,9 +330,10 @@ export default function BookingDetailPage() {
 
   const handleGeneratePaymentLink = () => {
     if (!booking) return;
-    const amountDue = booking.totalAmount - (booking.paidAmount || 0);
+    const pendingFin = booking.paymentFinanceStatus === 'pending_approval' ? Math.max(0, Number(booking.financeDetails?.paidAmount) || 0) : 0;
+    const onlinePayable = Math.max(0, booking.totalAmount - (booking.paidAmount || 0) - pendingFin);
     setPaymentLinkData({
-      amount: amountDue > 0 ? amountDue.toString() : "0",
+      amount: onlinePayable > 0 ? onlinePayable.toString() : "0",
       description: `Payment for Booking ${booking.bookingId}`
     });
     setGeneratedPayUrl("");
@@ -386,6 +388,8 @@ export default function BookingDetailPage() {
   const pax = booking.travellers;
   const totalPax = (pax?.adults || 0) + (pax?.children || 0) + (pax?.infants || 0);
   const amountDue = booking.totalAmount - (booking.paidAmount || 0);
+  const pendingFinanceAmount = booking.paymentFinanceStatus === 'pending_approval' ? Math.max(0, Number(booking.financeDetails?.paidAmount) || 0) : 0;
+  const onlinePayableDue = Math.max(0, amountDue - pendingFinanceAmount);
 
   return (
     <RoleGuard permission="bookings.view">
@@ -1012,7 +1016,7 @@ export default function BookingDetailPage() {
                     <CreditCard size={12} />
                     {booking.paymentStatus}
                   </span>
-                  {amountDue > 0 && (
+                  {onlinePayableDue > 0 && booking.bookingStatus !== 'cancelled' && (
                     <button
                       onClick={handleGeneratePaymentLink}
                       className="text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-full transition-colors flex items-center gap-1.5"

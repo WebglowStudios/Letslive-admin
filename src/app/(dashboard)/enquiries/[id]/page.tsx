@@ -1355,6 +1355,11 @@ function OfflineBookingModal({
           {/* ── Section 1: Customer Account ── */}
           <div>
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">1. Customer Account</p>
+            {(enquiry as any).bookingRef && typeof (enquiry as any).bookingRef === 'object' && (enquiry as any).bookingRef.bookingStatus === 'pending' && (
+              <div className="mb-3 p-3 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900">
+                Note: Booking <strong>#{(enquiry as any).bookingRef.bookingId}</strong> is already pending payment on this enquiry. Submitting below will replace the pending booking reference with a new one.
+              </div>
+            )}
             <div className="flex gap-2">
               <input
                 type="email"
@@ -1373,6 +1378,20 @@ function OfflineBookingModal({
                 <Search size={14} /> {searchLoading ? '...' : 'Search'}
               </button>
             </div>
+            {!emailSearch.trim() && enquiry.phone && !foundUser && (
+              <button
+                type="button"
+                onClick={() => {
+                  const digits = enquiry.phone.replace(/\D/g, '').slice(-10) || String(enquiry._id).slice(-8);
+                  const placeholderEmail = `guest.${digits}@client.letslivetours.com`;
+                  setEmailSearch(placeholderEmail);
+                  handleSearchUser(placeholderEmail);
+                }}
+                className="mt-1.5 text-[11px] font-semibold text-cyan-700 hover:underline"
+              >
+                Client has no email? Use phone-based client email ({enquiry.phone})
+              </button>
+            )}
             {foundUser && (
               <div className="mt-3 p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
                 <div className="flex items-center gap-3">
@@ -3707,9 +3726,9 @@ export default function EnquiryDetailPage() {
               {/* Ready-to-pay client link banner if a pending booking already has a token */}
               {(() => {
                 const br = (enquiry as any).bookingRef;
-                if (!br || typeof br !== 'object' || !br._id || !br.paymentLinkToken || br.paymentStatus === 'paid') return null;
+                if (!br || typeof br !== 'object' || !br._id || !br.paymentLinkToken || br.paymentStatus === 'paid' || br.bookingStatus === 'cancelled') return null;
                 const dueAmt = Math.max(0, (Number(br.totalAmount) || 0) - (Number(br.paidAmount) || 0));
-                if (dueAmt <= 0) return null;
+                if (dueAmt <= 0 || br.paymentFinanceStatus === 'pending_approval') return null;
                 const reqAmt = br.paymentLinkAmount && br.paymentLinkAmount > 0 && br.paymentLinkAmount <= dueAmt
                   ? br.paymentLinkAmount
                   : dueAmt;
@@ -3752,38 +3771,67 @@ export default function EnquiryDetailPage() {
                         <MessageCircle size={11} /> WhatsApp
                       </a>
                     </div>
+                    <Link
+                      href={`/bookings/${br._id}`}
+                      className="block text-center text-[11px] font-semibold text-cyan-700 hover:underline pt-0.5"
+                    >
+                      Open Booking Details →
+                    </Link>
                   </div>
                 );
               })()}
 
-              {/* Fill Booking Info / Offline Booking / Pay Link */}
-              <button
-                onClick={() => {
-                  let selectedPackage: { _id: string; name: string; isInternational?: boolean; price?: number } | null = null;
-                  if (enquiry.linkedItineraries && enquiry.linkedItineraries.length > 0) {
-                    const firstLinked = enquiry.linkedItineraries[0];
-                    selectedPackage = { 
-                      _id: firstLinked._id, 
-                      name: firstLinked.name, 
-                      price: firstLinked.price,
-                      isInternational: (firstLinked as any).isInternational 
-                    };
-                  } else if (enquiry.package && typeof enquiry.package === 'object') {
-                    selectedPackage = { 
-                      _id: (enquiry.package as any)._id, 
-                      name: (enquiry.package as any).name || enquiry.packageName || 'Package', 
-                      price: (enquiry.package as any).price,
-                      isInternational: (enquiry.package as any).isInternational 
-                    };
-                  }
-                  setOfflinePrefilledPackage(selectedPackage);
-                  setShowOfflineModal(true);
-                }}
-                className="w-full flex items-center gap-3 px-4 py-3 border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-semibold hover:bg-emerald-100 transition-colors text-left"
-              >
-                <Banknote size={16} className="shrink-0" />
-                <span>Fill Booking &amp; Send Pay Link</span>
-              </button>
+              {/* Fill Booking Info / Offline Booking / Pay Link — block duplicates if booking is already committed */}
+              {(() => {
+                const br = (enquiry as any).bookingRef;
+                const hasCommittedBooking = Boolean(
+                  enquiry.status === 'converted' ||
+                  (br && typeof br === 'object' && br.bookingStatus !== 'cancelled' && (
+                    br.bookingStatus !== 'pending' ||
+                    (Number(br.paidAmount) || 0) > 0 ||
+                    br.paymentFinanceStatus === 'pending_approval'
+                  ))
+                );
+                if (hasCommittedBooking && br && typeof br === 'object' && br._id) {
+                  return (
+                    <Link
+                      href={`/bookings/${br._id}`}
+                      className="w-full flex items-center justify-center gap-2 px-4 py-3 border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-semibold hover:bg-emerald-100 transition-colors"
+                    >
+                      <CheckCircle size={16} /> View Booking #{br.bookingId || ''} →
+                    </Link>
+                  );
+                }
+                return (
+                  <button
+                    onClick={() => {
+                      let selectedPackage: { _id: string; name: string; isInternational?: boolean; price?: number } | null = null;
+                      if (enquiry.linkedItineraries && enquiry.linkedItineraries.length > 0) {
+                        const firstLinked = enquiry.linkedItineraries[0];
+                        selectedPackage = { 
+                          _id: firstLinked._id, 
+                          name: firstLinked.name, 
+                          price: firstLinked.price,
+                          isInternational: (firstLinked as any).isInternational 
+                        };
+                      } else if (enquiry.package && typeof enquiry.package === 'object') {
+                        selectedPackage = { 
+                          _id: (enquiry.package as any)._id, 
+                          name: (enquiry.package as any).name || enquiry.packageName || 'Package', 
+                          price: (enquiry.package as any).price,
+                          isInternational: (enquiry.package as any).isInternational 
+                        };
+                      }
+                      setOfflinePrefilledPackage(selectedPackage);
+                      setShowOfflineModal(true);
+                    }}
+                    className="w-full flex items-center gap-3 px-4 py-3 border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-semibold hover:bg-emerald-100 transition-colors text-left"
+                  >
+                    <Banknote size={16} className="shrink-0" />
+                    <span>Fill Booking &amp; Send Pay Link</span>
+                  </button>
+                );
+              })()}
 
               {/* Convert to Booking */}
               {enquiry.status !== "converted" && enquiry.status !== "closed" && (
