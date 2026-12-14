@@ -15,6 +15,7 @@ import {
 
 import Link from "next/link";
 import { generatePackagePdf } from "@/lib/generatePackagePdf";
+import { buildClientPayBookingUrl, buildClientPayWhatsAppUrl } from "@/lib/clientPayLink";
 import { useAuthStore } from "@/stores/authStore";
 import { usePermission } from "@/hooks/usePermission";
 import RoleGuard from "@/components/guards/RoleGuard";
@@ -932,7 +933,16 @@ function OfflineBookingModal({
   onSuccess: () => void;
 }) {
   const [step, setStep] = useState<'form' | 'success'>('form');
-  const [createdBookingInfo, setCreatedBookingInfo] = useState<{ bookingId?: string; paidAmount: number; totalAmount: number } | null>(null);
+  const [createdBookingInfo, setCreatedBookingInfo] = useState<{
+    _id?: string;
+    bookingId?: string;
+    paidAmount: number;
+    totalAmount: number;
+    collectionMethod: 'online_link' | 'offline';
+    paymentLinkToken?: string;
+    requestedAmount?: number;
+  } | null>(null);
+  const [copiedPayLink, setCopiedPayLink] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -1011,6 +1021,8 @@ function OfflineBookingModal({
     paidAmount: 0,
     transactionId: '',
     paymentRemarks: '',
+    collectionMethod: 'online_link' as 'online_link' | 'offline',
+    onlinePaymentAmount: 0,
   });
 
   const handleItineraryChange = (packageId: string) => {
@@ -1144,7 +1156,16 @@ function OfflineBookingModal({
     setSubmitting(true);
     setError('');
     try {
-      const paidVal = Number(form.paidAmount) || 0;
+      const paidVal = form.collectionMethod === 'offline' ? (Number(form.paidAmount) || 0) : 0;
+      const requestedOnline = form.collectionMethod === 'online_link'
+        ? (Number(form.onlinePaymentAmount) > 0 ? Number(form.onlinePaymentAmount) : Number(form.totalAmount))
+        : 0;
+      if (form.collectionMethod === 'online_link' && requestedOnline > Number(form.totalAmount)) {
+        setError('Requested online payment amount cannot exceed the total booking amount.');
+        setSubmitting(false);
+        return;
+      }
+
       const res = await api.post('/bookings/manual', {
         enquiryId: enquiry._id,
         packageId: form.packageId,
@@ -1196,6 +1217,8 @@ function OfflineBookingModal({
           } : {}),
         },
         totalAmount: Number(form.totalAmount),
+        collectionMethod: form.collectionMethod,
+        ...(form.collectionMethod === 'online_link' ? { onlinePaymentAmount: requestedOnline } : {}),
         offlinePayment: {
           paidAmount: paidVal,
           mode: form.paymentMode,
@@ -1205,9 +1228,13 @@ function OfflineBookingModal({
         specialRequests: form.specialRequests,
       });
       setCreatedBookingInfo({
+        _id: res?.data?._id,
         bookingId: res?.data?.bookingId || res?.data?._id,
         paidAmount: paidVal,
         totalAmount: Number(form.totalAmount),
+        collectionMethod: form.collectionMethod,
+        paymentLinkToken: res?.data?.paymentLinkToken,
+        requestedAmount: res?.data?.paymentLinkAmount || requestedOnline,
       });
       setStep('success');
     } catch (err: any) {
@@ -1239,9 +1266,15 @@ function OfflineBookingModal({
               <CheckCircle size={22} className="text-emerald-600 shrink-0 mt-0.5" />
               <div>
                 <p className="font-bold text-slate-800 text-sm">
-                  Manual Booking Created {createdBookingInfo.bookingId ? `(#${createdBookingInfo.bookingId})` : ""}
+                  {createdBookingInfo.collectionMethod === 'online_link'
+                    ? `Booking Ready for Client Payment ${createdBookingInfo.bookingId ? `(#${createdBookingInfo.bookingId})` : ""}`
+                    : `Manual Booking Created ${createdBookingInfo.bookingId ? `(#${createdBookingInfo.bookingId})` : ""}`}
                 </p>
-                {createdBookingInfo.paidAmount > 0 ? (
+                {createdBookingInfo.collectionMethod === 'online_link' ? (
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    All passenger &amp; trip details are saved. Send the link below to <strong>{foundUser?.firstName}</strong> — they only review and pay <strong>₹{(createdBookingInfo.requestedAmount || createdBookingInfo.totalAmount).toLocaleString('en-IN')}</strong> (no login or form filling). Operations &amp; conversion happen automatically once paid.
+                  </p>
+                ) : createdBookingInfo.paidAmount > 0 ? (
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     Payment of <strong>₹{createdBookingInfo.paidAmount.toLocaleString('en-IN')}</strong> has been routed to <strong>Finance Approvals</strong>. Once Admin approves the payment, the lead will mark Converted and Post-Sales Operations will be created automatically.
                   </p>
@@ -1252,6 +1285,61 @@ function OfflineBookingModal({
                 )}
               </div>
             </div>
+
+            {createdBookingInfo.collectionMethod === 'online_link' && createdBookingInfo._id && createdBookingInfo.paymentLinkToken && (() => {
+              const payUrl = buildClientPayBookingUrl(createdBookingInfo._id, createdBookingInfo.paymentLinkToken);
+              const waUrl = buildClientPayWhatsAppUrl({
+                customerName: `${foundUser?.firstName || ''} ${foundUser?.lastName || ''}`.trim() || enquiry.firstName,
+                phone: foundUser?.phone || enquiry.phone,
+                packageName: selectedItinerary?.name || enquiry.packageName || 'Holiday Package',
+                bookingCode: createdBookingInfo.bookingId,
+                amount: createdBookingInfo.requestedAmount || createdBookingInfo.totalAmount,
+                url: payUrl,
+              });
+              return (
+                <div className="p-4 rounded-xl border border-cyan-200 bg-cyan-50/70 space-y-3">
+                  <p className="text-xs font-bold text-cyan-900 uppercase tracking-wider">Client Review &amp; Pay Link (No Login)</p>
+                  <div className="flex items-center gap-2 bg-white border border-cyan-200 rounded-lg px-3 py-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={payUrl}
+                      className="flex-1 text-xs font-mono text-slate-700 bg-transparent focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(payUrl).catch(() => {});
+                        setCopiedPayLink(true);
+                        setTimeout(() => setCopiedPayLink(false), 2000);
+                      }}
+                      className="flex items-center justify-center gap-1.5 px-3 py-2 bg-white border border-cyan-300 text-cyan-800 rounded-xl text-xs font-bold hover:bg-cyan-100"
+                    >
+                      <Copy size={13} /> {copiedPayLink ? "Copied!" : "Copy Link"}
+                    </button>
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-1.5 px-3 py-2 bg-green-600 text-white rounded-xl text-xs font-bold hover:bg-green-700"
+                    >
+                      <MessageCircle size={13} /> Send on WhatsApp
+                    </a>
+                    <a
+                      href={payUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-900"
+                    >
+                      <ExternalLink size={13} /> Preview Page
+                    </a>
+                  </div>
+                </div>
+              );
+            })()}
+
             <button
               type="button"
               onClick={onSuccess}
@@ -1494,15 +1582,79 @@ function OfflineBookingModal({
             </div>
           )}
 
-          {/* ── Offline Payment ── */}
+          {/* ── Payment Collection Mode ── */}
           <div>
             <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">{isInternational ? '5' : '3'}. Offline Payment</p>
-              <span className="text-[10px] bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded-full">
-                Routes to Finance Approval
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">{isInternational ? '5' : '3'}. Payment Collection</p>
+              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                form.collectionMethod === 'online_link'
+                  ? 'bg-cyan-100 text-cyan-800'
+                  : 'bg-amber-100 text-amber-800'
+              }`}>
+                {form.collectionMethod === 'online_link' ? 'Client Only Reviews & Pays' : 'Routes to Finance Approval'}
               </span>
             </div>
 
+            <div className="grid grid-cols-2 gap-2 mb-4 p-1 bg-slate-100 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, collectionMethod: 'online_link' })}
+                className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${
+                  form.collectionMethod === 'online_link'
+                    ? 'bg-white text-cyan-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-800'
+                }`}
+              >
+                Send Client Pay Link (No Form)
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, collectionMethod: 'offline' })}
+                className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${
+                  form.collectionMethod === 'offline'
+                    ? 'bg-white text-emerald-700 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-800'
+                }`}
+              >
+                Offline Payment / Pay Later
+              </button>
+            </div>
+
+            {form.collectionMethod === 'online_link' ? (
+              <div className="space-y-3">
+                <div className="p-3 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900 leading-relaxed">
+                  <strong>For clients who prefer not to fill forms:</strong> You enter all trip &amp; passenger details above, and the client gets a direct payment link showing only a clean summary and a <strong>Pay Now</strong> button (no login required).
+                </div>
+                <div>
+                  <label className={labelCls}>Amount to Request Online Now (₹)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={Number(form.totalAmount) || undefined}
+                    value={form.onlinePaymentAmount || ''}
+                    onChange={(e) => setForm({ ...form, onlinePaymentAmount: Number(e.target.value) })}
+                    className={inputCls}
+                    placeholder={`Leave blank to request full ₹${Number(form.totalAmount || 0).toLocaleString('en-IN')}`}
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Leave blank for full payment, or enter an advance/deposit amount (e.g. ₹25,000).
+                  </p>
+                </div>
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-600">Total Booking Amount:</span>
+                    <span className="font-bold text-slate-800">₹{Number(form.totalAmount || 0).toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-600">Payable via Link Now:</span>
+                    <span className="font-bold text-cyan-700">
+                      ₹{Number((form.onlinePaymentAmount > 0 ? form.onlinePaymentAmount : form.totalAmount) || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelCls}>Amount Paid by Client (₹)</label>
@@ -1559,6 +1711,8 @@ function OfflineBookingModal({
                 </div>
               )}
             </div>
+            </>
+            )}
           </div>
 
         </div>
@@ -1575,7 +1729,11 @@ function OfflineBookingModal({
               disabled={submitting || !foundUser}
               className="flex-1 px-4 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 disabled:opacity-40 flex items-center justify-center gap-2"
             >
-              {submitting ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Creating...</> : <><CheckCircle size={16} /> Confirm & Create Booking</>}
+              {submitting
+                ? <><div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Creating...</>
+                : form.collectionMethod === 'online_link'
+                  ? <><CheckCircle size={16} /> Save Info &amp; Generate Pay Link</>
+                  : <><CheckCircle size={16} /> Confirm &amp; Create Booking</>}
             </button>
           </div>
         </div>
@@ -3546,7 +3704,59 @@ export default function EnquiryDetailPage() {
                 <Send size={16} /> Send Booking Link
               </button>
 
-              {/* Manual / Offline Booking */}
+              {/* Ready-to-pay client link banner if a pending booking already has a token */}
+              {(() => {
+                const br = (enquiry as any).bookingRef;
+                if (!br || typeof br !== 'object' || !br._id || !br.paymentLinkToken || br.paymentStatus === 'paid') return null;
+                const dueAmt = Math.max(0, (Number(br.totalAmount) || 0) - (Number(br.paidAmount) || 0));
+                if (dueAmt <= 0) return null;
+                const reqAmt = br.paymentLinkAmount && br.paymentLinkAmount > 0 && br.paymentLinkAmount <= dueAmt
+                  ? br.paymentLinkAmount
+                  : dueAmt;
+                const payUrl = buildClientPayBookingUrl(br._id, br.paymentLinkToken);
+                const waUrl = buildClientPayWhatsAppUrl({
+                  customerName: fullName,
+                  phone: enquiry.phone,
+                  packageName: enquiry.packageName || 'Holiday Package',
+                  bookingCode: br.bookingId,
+                  amount: reqAmt,
+                  url: payUrl,
+                });
+                return (
+                  <div className="p-3 bg-cyan-50 border border-cyan-200 rounded-xl space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-cyan-900">
+                        Client Pay Link Ready {br.bookingId ? `(#${br.bookingId})` : ''}
+                      </span>
+                      <span className="text-[11px] font-extrabold text-cyan-800">
+                        ₹{reqAmt.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(payUrl).catch(() => {});
+                          alert("Client payment link copied!");
+                        }}
+                        className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 bg-white border border-cyan-300 text-cyan-800 rounded-lg text-[11px] font-semibold hover:bg-cyan-100"
+                      >
+                        <Copy size={11} /> Copy Link
+                      </button>
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 bg-green-600 text-white rounded-lg text-[11px] font-semibold hover:bg-green-700"
+                      >
+                        <MessageCircle size={11} /> WhatsApp
+                      </a>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Fill Booking Info / Offline Booking / Pay Link */}
               <button
                 onClick={() => {
                   let selectedPackage: { _id: string; name: string; isInternational?: boolean; price?: number } | null = null;
@@ -3569,9 +3779,10 @@ export default function EnquiryDetailPage() {
                   setOfflinePrefilledPackage(selectedPackage);
                   setShowOfflineModal(true);
                 }}
-                className="w-full flex items-center gap-3 px-4 py-3 border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-semibold hover:bg-emerald-100 transition-colors"
+                className="w-full flex items-center gap-3 px-4 py-3 border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-semibold hover:bg-emerald-100 transition-colors text-left"
               >
-                <Banknote size={16} /> Proceed as Manual Booking
+                <Banknote size={16} className="shrink-0" />
+                <span>Fill Booking &amp; Send Pay Link</span>
               </button>
 
               {/* Convert to Booking */}

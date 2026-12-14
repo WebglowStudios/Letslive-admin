@@ -8,7 +8,8 @@ import {
   ArrowLeft, User, Package, MapPin, Calendar, Users, CreditCard,
   CheckCircle, Clock, XCircle, AlertCircle, Phone, Mail,
   RefreshCw, MessageSquare, ExternalLink, ChevronRight, Link as LinkIcon,
-  Building2, Star, BedDouble, Edit2, Check, Download, Coins, Wallet, Receipt, FileText
+  Building2, Star, BedDouble, Edit2, Check, Download, Coins, Wallet, Receipt, FileText,
+  Copy, MessageCircle
 } from "lucide-react";
 import Link from "next/link";
 import RoleGuard from "@/components/guards/RoleGuard";
@@ -16,6 +17,7 @@ import { usePermission, useRole } from "@/hooks/usePermission";
 import { generateBookingPdf } from "@/lib/generateBookingPdf";
 import { AdminTaxInvoicePanel } from "@/components/invoices/AdminTaxInvoicePanel";
 import { buildTaxInvoiceFromBooking } from "@/lib/taxInvoice";
+import { buildClientPayBookingUrl, buildClientPayWhatsAppUrl } from "@/lib/clientPayLink";
 import {
   RefundToCoinsModal,
   CoinsWalletAndCheckoutModal,
@@ -163,6 +165,8 @@ export default function BookingDetailPage() {
   // Payment Link Modal State
   const [showPaymentLinkModal, setShowPaymentLinkModal] = useState(false);
   const [paymentLinkData, setPaymentLinkData] = useState<{ amount: string; description: string } | null>(null);
+  const [generatedPayUrl, setGeneratedPayUrl] = useState<string>("");
+  const [copiedGeneratedLink, setCopiedGeneratedLink] = useState(false);
   const [paymentLinkLoading, setPaymentLinkLoading] = useState(false);
 
   const canUpdate = usePermission("bookings.update");
@@ -330,12 +334,14 @@ export default function BookingDetailPage() {
       amount: amountDue > 0 ? amountDue.toString() : "0",
       description: `Payment for Booking ${booking.bookingId}`
     });
+    setGeneratedPayUrl("");
+    setCopiedGeneratedLink(false);
     setShowPaymentLinkModal(true);
   };
 
   const submitPaymentLink = async () => {
     if (!paymentLinkData || !booking) return;
-    const { amount, description } = paymentLinkData;
+    const { amount } = paymentLinkData;
 
     const amountNum = Number(amount);
     if (isNaN(amountNum) || amountNum <= 0) {
@@ -345,23 +351,22 @@ export default function BookingDetailPage() {
 
     setPaymentLinkLoading(true);
     try {
-      const res = await api.post('/payments/create-link', {
-        amount: amountNum,
-        description,
-        bookingId: booking._id,
-        customerName: booking.user?.firstName || 'Customer',
-        customerEmail: booking.user?.email,
-        customerPhone: booking.user?.phone
+      const res = await api.post(`/payments/booking-link/${booking._id}`, {
+        requestedAmount: amountNum,
       });
-      if (res.data?.short_url) {
-        setShowPaymentLinkModal(false);
-        alert(`Payment link generated! Copied to clipboard.\n${res.data.short_url}`);
-        navigator.clipboard.writeText(res.data.short_url).catch(() => { });
+      if (res.data?.token) {
+        const payUrl = buildClientPayBookingUrl(booking._id, res.data.token);
+        setGeneratedPayUrl(payUrl);
+        navigator.clipboard.writeText(payUrl).catch(() => {});
+        setCopiedGeneratedLink(true);
+        setTimeout(() => setCopiedGeneratedLink(false), 2500);
       } else {
-        alert("Failed to get link");
+        alert("Failed to generate client payment link");
       }
     } catch (error: any) {
-      alert(error.response?.data?.message || "Failed to generate link");
+      alert(error?.response?.data?.message || error?.message || "Failed to generate link");
+    } finally {
+      setPaymentLinkLoading(false);
     }
   };
 
@@ -1122,33 +1127,84 @@ export default function BookingDetailPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-800">Generate Payment Link</h3>
+              <div>
+                <h3 className="text-lg font-bold text-slate-800">Send Client Pay Link</h3>
+                <p className="text-xs text-slate-400">Client reviews pre-filled details &amp; pays (no login or forms)</p>
+              </div>
               <button onClick={() => setShowPaymentLinkModal(false)} className="text-slate-400 hover:text-slate-600">&times;</button>
             </div>
             <div className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Amount (₹)</label>
+                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Amount to Request (₹)</label>
                 <input
                   type="number"
                   value={paymentLinkData.amount}
-                  onChange={(e) => setPaymentLinkData({ ...paymentLinkData, amount: e.target.value })}
+                  onChange={(e) => {
+                    setPaymentLinkData({ ...paymentLinkData, amount: e.target.value });
+                    setGeneratedPayUrl("");
+                  }}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Description</label>
-                <input
-                  type="text"
-                  value={paymentLinkData.description}
-                  onChange={(e) => setPaymentLinkData({ ...paymentLinkData, description: e.target.value })}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                />
-              </div>
+
+              {generatedPayUrl && (() => {
+                const customerName = booking?.primaryTraveller?.firstName
+                  ? `${booking.primaryTraveller.firstName} ${booking.primaryTraveller.lastName || ''}`.trim()
+                  : `${booking?.user?.firstName || ''} ${booking?.user?.lastName || ''}`.trim();
+                const waUrl = buildClientPayWhatsAppUrl({
+                  customerName,
+                  phone: booking?.primaryTraveller?.phone || booking?.user?.phone,
+                  packageName: pkg?.name || 'Holiday Package',
+                  bookingCode: booking?.bookingId,
+                  amount: Number(paymentLinkData.amount || 0),
+                  url: generatedPayUrl,
+                });
+                return (
+                  <div className="p-3.5 bg-cyan-50 border border-cyan-200 rounded-xl space-y-2.5">
+                    <p className="text-[11px] font-bold text-cyan-900 uppercase tracking-wider">Link Ready to Share</p>
+                    <input
+                      type="text"
+                      readOnly
+                      value={generatedPayUrl}
+                      className="w-full px-2.5 py-1.5 bg-white border border-cyan-200 rounded-lg text-xs font-mono text-slate-700"
+                    />
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(generatedPayUrl).catch(() => {});
+                          setCopiedGeneratedLink(true);
+                          setTimeout(() => setCopiedGeneratedLink(false), 2000);
+                        }}
+                        className="flex items-center justify-center gap-1 px-2.5 py-2 bg-white border border-cyan-300 text-cyan-800 rounded-lg text-xs font-bold hover:bg-cyan-100"
+                      >
+                        <Copy size={12} /> {copiedGeneratedLink ? "Copied!" : "Copy"}
+                      </button>
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-center gap-1 px-2.5 py-2 bg-green-600 text-white rounded-lg text-xs font-bold hover:bg-green-700"
+                      >
+                        <MessageCircle size={12} /> WhatsApp
+                      </a>
+                      <a
+                        href={generatedPayUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-center gap-1 px-2.5 py-2 bg-slate-800 text-white rounded-lg text-xs font-bold hover:bg-slate-900"
+                      >
+                        <ExternalLink size={12} /> Preview
+                      </a>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
             <div className="p-5 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
-              <button onClick={() => setShowPaymentLinkModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg transition-colors">Cancel</button>
+              <button onClick={() => setShowPaymentLinkModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-lg transition-colors">Close</button>
               <button onClick={submitPaymentLink} disabled={paymentLinkLoading} className="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-semibold rounded-lg transition-colors disabled:opacity-50 flex items-center gap-2">
-                {paymentLinkLoading ? "Generating..." : "Generate Link"}
+                {paymentLinkLoading ? "Generating..." : generatedPayUrl ? "Update Amount & Link" : "Generate Client Link"}
               </button>
             </div>
           </div>
