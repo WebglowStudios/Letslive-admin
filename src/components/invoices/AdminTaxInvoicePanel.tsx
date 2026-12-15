@@ -10,6 +10,7 @@ import {
   CATEGORY_HSN_SAC_DEFAULTS,
   COMPANY_BILLING_INFO,
   INDIAN_STATES,
+  combineTransportInvoiceLines,
   computeAdminTaxSummary,
   mergeTaxInvoiceData,
 } from "@/lib/taxInvoice";
@@ -134,12 +135,42 @@ export function AdminTaxInvoicePanel({
     updateInvoice((prev) => ({
       ...prev,
       itemDisplayMode: mode,
-      lines: fresh.lines,
+      lines: prev.combineTransport ? combineTransportInvoiceLines(fresh.lines) : fresh.lines,
       excludedNotes: fresh.excludedNotes.length > 0 ? fresh.excludedNotes : prev.excludedNotes,
       targetBilledAmount: fresh.targetBilledAmount,
     }));
     const label = ITEM_MODE_OPTIONS.find((m) => m.id === mode)?.label || mode;
     flashBanner(`Autofetched items (${label})`);
+  };
+
+  const handleToggleCombineTransport = (combine: boolean) => {
+    if (combine) {
+      updateInvoice((prev) => ({
+        ...prev,
+        combineTransport: true,
+        lines: combineTransportInvoiceLines(prev.lines),
+      }));
+      flashBanner("Combined Flight, Train, Bus & Ferry into one Transport line");
+      return;
+    }
+
+    const fresh = getFreshDraft(currentMode);
+    const transportCats = new Set<AdminTaxLineCategory>(["flight", "train", "bus", "ferry"]);
+    const separatedTransportLines = fresh.lines.filter((l) => transportCats.has(l.category));
+    updateInvoice((prev) => {
+      const withoutCombined = prev.lines.filter(
+        (l) => l.id !== "line-transport-combined" && !transportCats.has(l.category)
+      );
+      return {
+        ...prev,
+        combineTransport: false,
+        lines:
+          separatedTransportLines.length > 0
+            ? [...separatedTransportLines, ...withoutCombined]
+            : prev.lines,
+      };
+    });
+    flashBanner("Restored separate Flight, Train, Bus & Ferry items");
   };
 
   const handleAutofetchPart = (scope: "all" | "hotels" | "transport_activities" | "exclusions") => {
@@ -179,7 +210,7 @@ export function AdminTaxInvoicePanel({
     }
 
     if (scope === "transport_activities") {
-      const cats = new Set<AdminTaxLineCategory>(["flight", "train", "bus", "transfer", "activity"]);
+      const cats = new Set<AdminTaxLineCategory>(["flight", "train", "bus", "ferry", "transfer", "activity"]);
       const syncedLines = fresh.lines.filter((l) => cats.has(l.category));
       updateInvoice((prev) => ({
         ...prev,
@@ -407,7 +438,7 @@ export function AdminTaxInvoicePanel({
               onClick={() => handleAutofetchPart("transport_activities")}
               className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 text-[11px] font-semibold cursor-pointer"
             >
-              ✈️ Autofetch Flights &amp; Activities
+              ✈️ Autofetch Flights / Ferry &amp; Activities
             </button>
             <button
               type="button"
@@ -416,6 +447,32 @@ export function AdminTaxInvoicePanel({
             >
               🚫 Autofetch Exclusions
             </button>
+            <div className="ml-auto inline-flex bg-white border border-slate-200 rounded-lg p-0.5">
+              <button
+                type="button"
+                onClick={() => handleToggleCombineTransport(false)}
+                className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                  !invoice.combineTransport
+                    ? "bg-[#004d5e] text-white"
+                    : "text-slate-600 hover:text-slate-800"
+                }`}
+                title="Show Flights, Trains, Intercity Bus, and Ferry separately"
+              >
+                Separate Transport
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleCombineTransport(true)}
+                className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                  invoice.combineTransport
+                    ? "bg-[#004d5e] text-white"
+                    : "text-slate-600 hover:text-slate-800"
+                }`}
+                title="Combine Flights, Trains, Bus & Ferry into one Transport Services row"
+              >
+                Combine Transport
+              </button>
+            </div>
           </div>
         </div>
 
@@ -706,6 +763,7 @@ export function AdminTaxInvoicePanel({
                         <option value="flight">Flight</option>
                         <option value="train">Train</option>
                         <option value="bus">Intercity Bus</option>
+                        <option value="ferry">Ferry / Cruise</option>
                         <option value="hotel">Hotel / Stay</option>
                         <option value="transfer">Transfer / Cab</option>
                         <option value="activity">Activities</option>
@@ -814,19 +872,24 @@ export function AdminTaxInvoicePanel({
                     </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
-                    <input
-                      type="text"
-                      value={(line.specs || []).join(" | ")}
+                    <textarea
+                      rows={Math.min(3, Math.max(1, (line.specs || []).length))}
+                      value={(line.specs || []).join("\n")}
                       onChange={(e) =>
                         updateLine(line.id, {
+                          specs: e.target.value.split("\n"),
+                        })
+                      }
+                      onBlur={(e) =>
+                        updateLine(line.id, {
                           specs: e.target.value
-                            .split("|")
+                            .split("\n")
                             .map((s) => s.trim())
                             .filter(Boolean),
                         })
                       }
-                      placeholder="Line item details separated by | (e.g. Flight sector | Hotel room | Dates)"
-                      className="w-full px-2 py-1 border border-slate-200 rounded bg-white text-[11px] text-slate-600"
+                      placeholder="Line item details (press Enter for new line)"
+                      className="w-full px-2 py-1 border border-slate-200 rounded bg-white text-[11px] text-slate-600 resize-y"
                     />
                     {line.excluded ? (
                       <input

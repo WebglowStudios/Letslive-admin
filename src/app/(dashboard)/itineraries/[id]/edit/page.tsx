@@ -17,6 +17,7 @@ import PhoneInput from "@/components/ui/PhoneInput";
 import TimePicker from "@/components/ui/TimePicker";
 import { DayTemplateModal } from "@/components/ui/DayTemplateModal";
 import { SaveDayTemplateModal } from "@/components/ui/SaveDayTemplateModal";
+import { applyDayTemplateToDay } from "@/lib/dayTemplateUtils";
 import { useRecentEdits } from "@/hooks/useRecentEdits";
 
 interface ItineraryDay {
@@ -2649,37 +2650,7 @@ export default function EditCustomItineraryPage() {
           if (loadTemplateDayIndex !== null) {
             // Apply all template fields atomically to prevent stale-closure overwrites
             setItinerary(prev => prev.map((d, i) =>
-              i === loadTemplateDayIndex
-                ? {
-                    ...d,
-                    title: template.title || "",
-                    description: template.description || "",
-                    activities: (template.activities || []).map((a: any) => {
-                      if (typeof a === "string") {
-                        return { title: a, description: "", image: "", images: [] };
-                      }
-                      const img = a.image || (a.images && a.images[0]) || "";
-                      return {
-                        title: a.title || a.name || "",
-                        description: a.description || "",
-                        image: img,
-                        images: a.images && a.images.length > 0 ? a.images : (img ? [img] : []),
-                      };
-                    }),
-                    recommendations: (template.recommendations || []).map((a: any) => {
-                      if (typeof a === "string") {
-                        return { title: a, description: "" };
-                      }
-                      return {
-                        title: a.title || a.name || "",
-                        description: a.description || "",
-                      };
-                    }),
-                    meals: template.meals || [],
-                    accommodation: template.accommodation || "",
-                    images: template.images || [],
-                  }
-                : d
+              i === loadTemplateDayIndex ? applyDayTemplateToDay(d, template) : d
             ));
           }
           setShowDayTemplateModal(false);

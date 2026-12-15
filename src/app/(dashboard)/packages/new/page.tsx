@@ -15,6 +15,7 @@ import MealPicker from "@/components/ui/MealPicker";
 import TextTemplateControls from "@/components/ui/TextTemplateControls";
 import { DayTemplateModal } from "@/components/ui/DayTemplateModal";
 import { SaveDayTemplateModal } from "@/components/ui/SaveDayTemplateModal";
+import { normalizeDayActivityItems } from "@/lib/dayTemplateUtils";
 import { ImportModal } from "@/components/ui/ImportModal";
 import BadgeSelect from "@/components/ui/BadgeSelect";
 
@@ -2912,15 +2913,7 @@ export default function NewPackagePage() {
                         images: a.images && a.images.length > 0 ? a.images : (img ? [img] : []),
                       };
                     }),
-                    recommendations: (template.recommendations || []).map((a: any) => {
-                      if (typeof a === "string") {
-                        return { title: a, description: "" };
-                      }
-                      return {
-                        title: a.title || a.name || "",
-                        description: a.description || "",
-                      };
-                    }),
+                    recommendations: normalizeDayActivityItems(template.recommendations || []),
                     meals: template.meals || [],
                     accommodation: template.accommodation || "",
                     images: template.images || [],

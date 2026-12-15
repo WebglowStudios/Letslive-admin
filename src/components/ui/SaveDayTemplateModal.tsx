@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Save, X, Loader2, Folder, FolderPlus, Plus, Check } from "lucide-react";
 import { api } from "@/lib/api";
+import { normalizeDayActivityItems } from "@/lib/dayTemplateUtils";
 
 interface Props {
   open: boolean;
@@ -24,9 +25,11 @@ export function SaveDayTemplateModal({ open, onClose, dayData }: Props) {
   useEffect(() => {
     if (!open) return;
 
-    // Pre-populate template name from day title if empty
-    if (!name && dayData?.title) {
+    // Pre-populate template name from day title when opening
+    if (dayData?.title) {
       setName(`Day Template: ${dayData.title}`);
+    } else {
+      setName("");
     }
 
     const lastFolder = typeof window !== "undefined"
@@ -107,21 +110,8 @@ export function SaveDayTemplateModal({ open, onClose, dayData }: Props) {
         folder: targetFolder,
         title: dayData.title || "",
         description: dayData.description || "",
-        activities: (dayData.activities || []).map((a: any) => {
-          if (typeof a === "string") {
-            return { title: a, description: "", image: "", images: [] };
-          }
-          const img = a.image || (a.images && a.images[0]) || "";
-          return {
-            title: a.title || a.name || "",
-            description: a.description || "",
-            image: img,
-            images: a.images && a.images.length > 0 ? a.images : (img ? [img] : []),
-          };
-        }),
-        recommendations: (dayData.recommendations || [])
-          .map((a: any) => (typeof a === "string" ? a : (a.title || a.name || "")).trim())
-          .filter(Boolean),
+        activities: normalizeDayActivityItems(dayData.activities || []),
+        recommendations: normalizeDayActivityItems(dayData.recommendations || []),
         meals: dayData.meals || [],
         accommodation: dayData.accommodation || "",
         images: dayData.images || []

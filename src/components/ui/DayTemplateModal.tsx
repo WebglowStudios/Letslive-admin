@@ -926,10 +926,16 @@ export function DayTemplateModal({ open, onClose, onSelect }: Props) {
                       {previewTemplate.recommendations.map((rec: any, idx: number) => {
                         const recTitle = typeof rec === "string" ? rec : (rec.title || rec.name || "");
                         const recDesc = typeof rec === "string" ? "" : (rec.description || "");
+                        const recImg = typeof rec === "string" ? "" : (rec.image || (rec.images && rec.images[0]) || "");
                         return (
-                          <div key={idx} className="p-2.5 bg-amber-50/50 border border-amber-200/50 rounded-lg">
-                            <span className="font-semibold text-slate-800 block">{recTitle}</span>
-                            {recDesc && <p className="text-slate-600 text-[11px] mt-0.5">{recDesc}</p>}
+                          <div key={idx} className="p-2.5 bg-amber-50/50 border border-amber-200/50 rounded-lg flex gap-2.5 items-center">
+                            {recImg && (
+                              <img src={recImg} alt={recTitle} className="w-10 h-10 rounded-md object-cover shrink-0 border border-amber-200/70" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <span className="font-semibold text-slate-800 block">{recTitle}</span>
+                              {recDesc && <p className="text-slate-600 text-[11px] mt-0.5">{recDesc}</p>}
+                            </div>
                           </div>
                         );
                       })}

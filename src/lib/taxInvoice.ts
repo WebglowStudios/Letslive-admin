@@ -19,6 +19,7 @@ export type AdminTaxLineCategory =
   | "flight"
   | "train"
   | "bus"
+  | "ferry"
   | "hotel"
   | "transfer"
   | "activity"
@@ -58,6 +59,7 @@ export interface AdminTaxInvoiceData {
   customerGstin?: string;
   tcsRate?: number; // 0 | 5 | 20 (optional TCS for overseas tour packages)
   itemDisplayMode?: AdminInvoiceItemMode;
+  combineTransport?: boolean; // when true, merges flight/train/bus/ferry into one combined Transport row
   targetBilledAmount?: number; // reference Booking / Ops billed total for reconciliation warnings
   paymentMade: number;
   lines: AdminTaxLineItem[];
@@ -116,6 +118,7 @@ export const CATEGORY_HSN_SAC_DEFAULTS: Record<
   flight: { code: "996451", unit: "Pax", gstRate: 0, taxMode: "none", label: "Flight Tickets" },
   train: { code: "996421", unit: "Pax", gstRate: 0, taxMode: "none", label: "Train Tickets" },
   bus: { code: "996412", unit: "Pax", gstRate: 5, taxMode: "inclusive", label: "Intercity Bus" },
+  ferry: { code: "996415", unit: "Pax", gstRate: 5, taxMode: "inclusive", label: "Ferry / Cruise" },
   hotel: { code: "996311", unit: "Night", gstRate: 12, taxMode: "inclusive", label: "Hotel / Stay" },
   transfer: { code: "998559", unit: "Vehicle", gstRate: 18, taxMode: "inclusive", label: "Transfers / Cab" },
   activity: { code: "998555", unit: "Pax", gstRate: 5, taxMode: "inclusive", label: "Sightseeing & Activities" },
@@ -280,6 +283,59 @@ export interface BuildOperationInvoiceInput {
   accommodations: any[];
   activities: any[];
   customerPayments: any[];
+}
+
+const TRANSPORT_LINE_CATEGORIES = new Set<AdminTaxLineCategory>(["flight", "train", "bus", "ferry"]);
+
+export function combineTransportInvoiceLines(lines: AdminTaxLineItem[], defaultPax = 1): AdminTaxLineItem[] {
+  const activeTransport = lines.filter((l) => !l.excluded && TRANSPORT_LINE_CATEGORIES.has(l.category));
+  if (activeTransport.length <= 1 && activeTransport[0]?.id === "line-transport-combined") {
+    return lines;
+  }
+  if (activeTransport.length === 0) return lines;
+
+  const totalSelling = round2(activeTransport.reduce((s, l) => s + (Number(l.sellingAmount) || 0), 0));
+  const modeLabels = Array.from(
+    new Set(
+      activeTransport.map((l) =>
+        l.category === "flight"
+          ? "Flights"
+          : l.category === "train"
+          ? "Trains"
+          : l.category === "bus"
+          ? "Bus"
+          : "Ferry"
+      )
+    )
+  );
+  const combinedSpecs: string[] = [];
+  activeTransport.forEach((l) => {
+    const detail = (l.specs || []).slice(0, 3).join("; ");
+    combinedSpecs.push(detail ? `${l.title}: ${detail}` : l.title);
+  });
+
+  const hasTaxableCarrier = activeTransport.some(
+    (l) => (l.category === "bus" || l.category === "ferry") && (Number(l.sellingAmount) || 0) > 0
+  );
+  const firstIdx = lines.findIndex((l) => !l.excluded && TRANSPORT_LINE_CATEGORIES.has(l.category));
+  const remaining = lines.filter((l) => l.excluded || !TRANSPORT_LINE_CATEGORIES.has(l.category));
+
+  const combinedRow: AdminTaxLineItem = {
+    id: "line-transport-combined",
+    category: "transfer",
+    title: `Transport Services (${modeLabels.join(" · ")})`,
+    specs: combinedSpecs,
+    hsnSac: CATEGORY_HSN_SAC_DEFAULTS.transfer.code,
+    qty: Math.max(1, defaultPax || activeTransport[0]?.qty || 1),
+    qtyUnit: "Pax",
+    sellingAmount: totalSelling,
+    gstRate: totalSelling > 0 && hasTaxableCarrier ? 5 : 0,
+    taxMode: totalSelling > 0 && hasTaxableCarrier ? "inclusive" : "none",
+    excluded: false,
+  };
+
+  const insertAt = Math.min(Math.max(0, firstIdx), remaining.length);
+  return [...remaining.slice(0, insertAt), combinedRow, ...remaining.slice(insertAt)];
 }
 
 function pickFiniteNonNegative(...candidates: unknown[]): number {
@@ -451,12 +507,13 @@ export function buildTaxInvoiceFromOperation(
 
   const lines: AdminTaxLineItem[] = [];
 
-  // 1. Flights / Trains / Intercity Buses
+  // 1. Flights / Trains / Intercity Buses / Ferries
   const flightTransports = (transports || []).filter((t) => t.type === "flight");
   const trainTransports = (transports || []).filter((t) => t.type === "train");
   const busTransports = (transports || []).filter((t) => t.type === "bus");
+  const ferryTransports = (transports || []).filter((t) => t.type === "ferry" || t.type === "cruise");
   const roadTransports = (transports || []).filter(
-    (t) => t.type !== "flight" && t.type !== "train" && t.type !== "bus"
+    (t) => t.type !== "flight" && t.type !== "train" && t.type !== "bus" && t.type !== "ferry" && t.type !== "cruise"
   );
 
   const flightPaymentBilled = (customerPayments || [])
@@ -466,7 +523,7 @@ export function buildTaxInvoiceFromOperation(
   const pkgFlightTotal =
     (op?.customPricing?.flightPrice !== undefined ? Number(op.customPricing.flightPrice) : Number(pkg?.flightPrice) || 0) *
     (priceUnit === "group" ? 1 : mult);
-  const flightAmount = flightItemsSelling > 0 ? flightItemsSelling : Math.max(pkgFlightTotal, flightPaymentBilled);
+  const flightAmount = flightItemsSelling > 0 ? flightItemsSelling : (pkgFlightTotal > 0 ? pkgFlightTotal : flightPaymentBilled);
 
   if (mode === "fully_itemized") {
     flightTransports.forEach((t: any, idx: number) => {
@@ -604,6 +661,52 @@ export function buildTaxInvoiceFromOperation(
       gstRate: 5,
       taxMode: busAmount > 0 ? "inclusive" : "none",
     });
+  }
+
+  if (ferryTransports.length > 0) {
+    if (mode === "fully_itemized") {
+      ferryTransports.forEach((t: any, idx: number) => {
+        const amt = Number(t.sellingPrice) || 0;
+        const specs = (t.legs || []).map((leg: any) =>
+          [leg.from && leg.to ? `${leg.from} → ${leg.to}` : t.title, leg.airline || t.airline || leg.vehicleType, leg.pnr || t.pnr ? `PNR/Ref: ${leg.pnr || t.pnr}` : "", leg.date ? formatShortDate(leg.date) : ""]
+            .filter(Boolean)
+            .join(" | ")
+        ).filter(Boolean);
+        lines.push({
+          id: `line-ferry-${t._id || idx}`,
+          category: "ferry",
+          title: t.title || `Ferry / Cruise #${idx + 1}`,
+          specs: specs.length > 0 ? specs : ["Ferry / Cruise tickets as per itinerary"],
+          hsnSac: CATEGORY_HSN_SAC_DEFAULTS.ferry.code,
+          qty: pax,
+          qtyUnit: "Pax",
+          sellingAmount: amt,
+          gstRate: amt > 0 ? 5 : 0,
+          taxMode: amt > 0 ? "inclusive" : "none",
+        });
+      });
+    } else {
+      const ferryAmount = ferryTransports.reduce((s, t) => s + (Number(t.sellingPrice) || 0), 0);
+      const specs = ferryTransports.flatMap((t) =>
+        (t.legs || []).map((leg: any) =>
+          [leg.from && leg.to ? `${leg.from} → ${leg.to}` : t.title, leg.airline || t.airline || leg.vehicleType, leg.pnr || t.pnr ? `PNR/Ref: ${leg.pnr || t.pnr}` : "", leg.date ? formatShortDate(leg.date) : ""]
+            .filter(Boolean)
+            .join(" | ")
+        )
+      );
+      lines.push({
+        id: "line-ferries",
+        category: "ferry",
+        title: "Ferry / Cruise Tickets",
+        specs: specs.length > 0 ? specs : ["Ferry / Cruise transfers as per itinerary"],
+        hsnSac: CATEGORY_HSN_SAC_DEFAULTS.ferry.code,
+        qty: pax,
+        qtyUnit: "Pax",
+        sellingAmount: ferryAmount,
+        gstRate: ferryAmount > 0 ? 5 : 0,
+        taxMode: ferryAmount > 0 ? "inclusive" : "none",
+      });
+    }
   }
 
   // 2. Hotels & Accommodation

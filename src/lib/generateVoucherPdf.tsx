@@ -78,6 +78,7 @@ export interface VoucherData {
   flights: any[];   // flight-type entries only
   trains?: any[];   // train-type entries only (optional for backward compat)
   buses?: any[];    // intercity bus entries only (optional for backward compat)
+  ferries?: any[];  // ferry / cruise entries only (optional for backward compat)
   accommodations: any[];
   transports: any[];
   itinerary: any[];
@@ -431,13 +432,14 @@ const formatFlightRoute = (from?: string, to?: string, route?: string) => {
 
 // ─── Document Component ─────────────────────────────────────────────────────
 const VoucherDocument = ({ data }: { data: VoucherData }) => {
-  const { operationId, destination, travelDates, customerName, pax, adults, children, paymentStatus, totalAmount, paidAmount, isInternational, visaIncluded, flightsIncluded, trainsIncluded, hideTrainInfo, flights, trains, buses, accommodations, transports, itinerary, activities, transferSummary, travellersDetails } = data;
+  const { operationId, destination, travelDates, customerName, pax, adults, children, paymentStatus, totalAmount, paidAmount, isInternational, visaIncluded, flightsIncluded, trainsIncluded, hideTrainInfo, flights, trains, buses, ferries, accommodations, transports, itinerary, activities, transferSummary, travellersDetails } = data;
 
   const sortedItinerary = [...(itinerary || [])].sort((a: any, b: any) => (Number(a.day) || 0) - (Number(b.day) || 0));
   const totalDays = sortedItinerary.length;
   const sortedFlights = sortTransitsChronologically(flights || [], travelDates?.start, totalDays);
   const sortedTrains = sortTransitsChronologically(trains || [], travelDates?.start, totalDays);
   const sortedBuses = sortTransitsChronologically(buses || [], travelDates?.start, totalDays);
+  const sortedFerries = sortTransitsChronologically(ferries || [], travelDates?.start, totalDays);
   const sortedAccommodations = [...(accommodations || [])]
     .map((acc, idx) => ({ acc, idx }))
     .sort((a, b) => {
@@ -534,6 +536,26 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
         vehicleNumber: b.vehicleNumber,
         notes: b.notes || "",
         type: "bus",
+      });
+    }
+  });
+
+  sortedFerries.forEach((f: any) => {
+    const dayNum = computeTransitDayNum(f, travelDates?.start, totalDays);
+    if (dayNum !== null) {
+      const operator = f.airline || "Ferry / Cruise";
+      const svc = f.flightNumber || f.flightNo || "";
+      const titleParts = [operator, svc].filter(Boolean);
+      pushDayTransfer(dayNum, {
+        title: titleParts.join(" · "),
+        from: f.from,
+        to: f.to,
+        vehicleType: f.vehicleType || (svc ? `Ferry ${svc}` : "Ferry / Cruise"),
+        departureTime: f.departure || f.departureTime,
+        arrivalTime: f.arrival || f.arrivalTime,
+        pnr: f.pnr,
+        notes: f.notes || "",
+        type: "ferry",
       });
     }
   });
@@ -823,6 +845,38 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
                   <Text style={[s.td, { width: "31%" }]}>{formatFlightRoute(b.from, b.to, b.route)}</Text>
                   <Text style={[s.td, { width: "8%", textAlign: "center", paddingRight: 0 }]}>{b.departure || b.departureTime || "\u2014"}</Text>
                   <Text style={[s.td, { width: "8%", textAlign: "center", paddingRight: 0 }]}>{b.arrival || b.arrivalTime || "\u2014"}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* FERRY / CRUISE SCHEDULE */}
+        {sortedFerries.length > 0 && (
+          <View style={s.sectionWrapper} wrap={false}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.boat} color={C.gn3} size={14} />
+              <Text style={s.sectionTitle}>FERRY / CRUISE SCHEDULE</Text>
+            </View>
+            <View style={s.table}>
+              <View style={s.tableHeaderRow}>
+                <Text style={[s.th, { width: "16%" }]}>OPERATOR</Text>
+                <Text style={[s.th, { width: "12%", textAlign: "center" }]}>VESSEL / CLASS</Text>
+                <Text style={[s.th, { width: "12%", textAlign: "center" }]}>PNR / REF</Text>
+                <Text style={[s.th, { width: "13%" }]}>DATE</Text>
+                <Text style={[s.th, { width: "31%" }]}>ROUTE</Text>
+                <Text style={[s.th, { width: "8%", textAlign: "center", paddingRight: 0 }]}>DEP.</Text>
+                <Text style={[s.th, { width: "8%", textAlign: "center", paddingRight: 0 }]}>ARR.</Text>
+              </View>
+              {sortedFerries.map((f, i) => (
+                <View style={s.tableRow} key={i}>
+                  <Text style={[s.td, { width: "16%", fontFamily: "Helvetica-Bold" }]}>{f.airline || f.name || "\u2014"}</Text>
+                  <Text style={[s.td, { width: "12%", textAlign: "center" }]}>{f.flightNumber || f.flightNo || f.vehicleType || "\u2014"}</Text>
+                  <Text style={[s.td, { width: "12%", textAlign: "center", fontFamily: "Helvetica-Bold", color: C.gn3 }]}>{f.pnr || "\u2014"}</Text>
+                  <Text style={[s.td, { width: "13%" }]}>{f.date ? formatDateSafe(f.date) : (f.day ? `Day ${f.day}` : "\u2014")}</Text>
+                  <Text style={[s.td, { width: "31%" }]}>{formatFlightRoute(f.from, f.to, f.route)}</Text>
+                  <Text style={[s.td, { width: "8%", textAlign: "center", paddingRight: 0 }]}>{f.departure || f.departureTime || "\u2014"}</Text>
+                  <Text style={[s.td, { width: "8%", textAlign: "center", paddingRight: 0 }]}>{f.arrival || f.arrivalTime || "\u2014"}</Text>
                 </View>
               ))}
             </View>

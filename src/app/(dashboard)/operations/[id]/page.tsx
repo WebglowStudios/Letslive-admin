@@ -235,6 +235,7 @@ const TRANSPORT_TYPES = [
   { v: "flight", l: "Flight" },
   { v: "train", l: "Train" },
   { v: "bus", l: "Intercity Bus" },
+  { v: "ferry", l: "Ferry / Cruise" },
 ];
 const PAY_OPTS = [{ v: "pending", l: "Pending" }, { v: "partial", l: "Partial" }, { v: "paid", l: "Paid" }];
 
@@ -522,7 +523,7 @@ export default function OperationDetailPage() {
   const [opEditEnd, setOpEditEnd] = useState("");
   const [opDateReason, setOpDateReason] = useState("");
   const [savingOpDates, setSavingOpDates] = useState(false);
-  
+
   // Modals
   const [passengerModalOpen, setPassengerModalOpen] = useState(false);
   const [editCustomerModalOpen, setEditCustomerModalOpen] = useState(false);
@@ -581,7 +582,7 @@ export default function OperationDetailPage() {
     isCustom: false,
   });
   const [savingHotelModal, setSavingHotelModal] = useState(false);
-  
+
   const [transports, setTransports] = useState<Transport[]>([]);
   const [accommodations, setAccommodations] = useState<Accommodation[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
@@ -602,6 +603,7 @@ export default function OperationDetailPage() {
     "customer-payments": {},
   });
   const [selectedTransports, setSelectedTransports] = useState<Set<string>>(new Set());
+  const [transportViewMode, setTransportViewMode] = useState<"sections" | "combined">("sections");
   const [selectedAccommodations, setSelectedAccommodations] = useState<Set<string>>(new Set());
   const [selectedActivities, setSelectedActivities] = useState<Set<string>>(new Set());
   const [importing, setImporting] = useState(false);
@@ -675,7 +677,7 @@ export default function OperationDetailPage() {
       setSyncingPricing(false);
     }
   };
-  
+
   const currentRole = useRole();
   const isAdmin = currentRole === "admin";
   const isManager = currentRole ? ["admin", "manager", "ops-manager"].includes(currentRole) : false;
@@ -764,7 +766,7 @@ export default function OperationDetailPage() {
     try {
       const res = await api.get(`/operations/${id}`);
       if (res?.data?.operation) setOp(res.data.operation);
-    } catch {}
+    } catch { }
   }, [id]);
 
   const fetchAll = useCallback(async () => {
@@ -788,7 +790,7 @@ export default function OperationDetailPage() {
         setSnapshotVersion((v) => v + 1);
       }
       setVendorList(vRes?.data || []);
-    } catch {} finally { setLoading(false); }
+    } catch { } finally { setLoading(false); }
   }, [id]);
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
@@ -799,12 +801,12 @@ export default function OperationDetailPage() {
     api.get("/users/staff?department=ops").then((res) => {
       const list = res?.data || res || [];
       setStaffList(Array.isArray(list) ? list : []);
-    }).catch(() => {});
+    }).catch(() => { });
     // Fetch sales staff for Salesperson dropdown
     api.get("/users/staff?department=sales").then((res) => {
       const list = res?.data || res || [];
       setAllStaffList(Array.isArray(list) ? list : []);
-    }).catch(() => {});
+    }).catch(() => { });
   }, [isManager]);
 
   async function assignOperation(staffId: string) {
@@ -880,7 +882,7 @@ export default function OperationDetailPage() {
       })
     );
     if (!opts.skipRecalculate && ["accommodations", "transports", "activities", "customer-payments"].includes(endpoint)) {
-      try { await api.put(`/operations/${id}/recalculate`); } catch {}
+      try { await api.put(`/operations/${id}/recalculate`); } catch { }
     }
     applySavedDocsToSection(endpoint, results);
     await refreshOperationTotals();
@@ -941,7 +943,7 @@ export default function OperationDetailPage() {
         }
       }
       if (needsRecalc) {
-        try { await api.put(`/operations/${id}/recalculate`); } catch {}
+        try { await api.put(`/operations/${id}/recalculate`); } catch { }
         await refreshOperationTotals();
       }
       if (!opts.silent) {
@@ -967,7 +969,7 @@ export default function OperationDetailPage() {
       else if (endpoint === "activities") setActivities(filterOut);
       else if (endpoint === "customer-payments") setCustomerPayments(filterOut);
       setSnapshotVersion((v) => v + 1);
-      try { await api.put(`/operations/${id}/recalculate`); } catch {}
+      try { await api.put(`/operations/${id}/recalculate`); } catch { }
       await refreshOperationTotals();
     } catch {
       alert("Failed to delete item.");
@@ -1144,7 +1146,7 @@ export default function OperationDetailPage() {
     const currentRoom = opsAcc?.roomCategory || selectedOption?.roomType || stay?.roomType || "";
     const currentRating = selectedOption?.hotelRating || selectedOption?.rating || stay?.hotelRating || stay?.rating || "";
     const currentOptId = selectedOption?.optionId || selectedOption?.selectedOptionId || "";
-    
+
     const hasMatchingOpt = stay?.options?.some((o: any) => o.optionId === currentOptId || o.hotelName === currentName);
 
     setHotelModalData({
@@ -1184,7 +1186,7 @@ export default function OperationDetailPage() {
       if (singleB?._id) {
         const currentOpts = [...(singleB.selectedHotelOptions || [])];
         let optIdx = currentOpts.findIndex(o => o.stayIndex === idx);
-        
+
         const priceDiff = hotelModalData.optionId
           ? (hotelModalData.options?.find(o => o.optionId === hotelModalData.optionId)?.priceDifference || 0)
           : (optIdx !== -1 ? currentOpts[optIdx].priceDifferenceApplied : 0);
@@ -1374,9 +1376,9 @@ export default function OperationDetailPage() {
         const otherMode = fallbackLabel === "Flight" ? "train" : "flight";
         const resolvedAirline = leg.airline || (t as any).airline || (
           t.title &&
-          !t.title.toLowerCase().includes("transfer") &&
-          !t.title.toLowerCase().includes("group") &&
-          !t.title.toLowerCase().includes(otherMode)
+            !t.title.toLowerCase().includes("transfer") &&
+            !t.title.toLowerCase().includes("group") &&
+            !t.title.toLowerCase().includes(otherMode)
             ? (fallbackLabel === "Flight" ? t.title.replace(/\s*flight$/i, "").trim() : t.title)
             : ""
         ) || fallbackLabel;
@@ -1414,8 +1416,12 @@ export default function OperationDetailPage() {
         .filter(t => t.type === 'bus')
         .flatMap(t => t.legs.map(leg => mapVoucherLeg(t, leg, "Intercity Bus")));
 
-      // Fallback: Only use package flights/trains if NO flight/train/bus has been added in Operations transports
-      const hasMainTransports = transports.some(t => t.type === 'flight' || t.type === 'train' || t.type === 'bus');
+      const pdfFerries: any[] = transports
+        .filter(t => t.type === 'ferry' || t.type === 'cruise')
+        .flatMap(t => t.legs.map(leg => mapVoucherLeg(t, leg, "Ferry / Cruise")));
+
+      // Fallback: Only use package flights/trains if NO flight/train/bus/ferry has been added in Operations transports
+      const hasMainTransports = transports.some(t => t.type === 'flight' || t.type === 'train' || t.type === 'bus' || t.type === 'ferry' || t.type === 'cruise');
       if (!hasMainTransports && pdfFlights.length === 0 && pdfTrains.length === 0) {
         const pkgFlights = (op?.package?.flights || bkg?.package?.flights || pkgDataFull?.flights || []);
         pkgFlights.filter((f: any) => f && (f.airline || f.from || f.to || f.flightNumber || f.flightNo)).forEach((f: any) => {
@@ -1441,8 +1447,8 @@ export default function OperationDetailPage() {
         });
       }
 
-      // Road-only transports (exclude flights, trains and intercity buses which have dedicated tables)
-      const pdfTransports = transports.filter(t => t.type !== 'flight' && t.type !== 'train' && t.type !== 'bus');
+      // Road-only transports (exclude flights, trains, buses, and ferries which have dedicated tables)
+      const pdfTransports = transports.filter(t => t.type !== 'flight' && t.type !== 'train' && t.type !== 'bus' && t.type !== 'ferry' && t.type !== 'cruise');
 
       // Build unified, deduplicated passenger list matching the Operations Passengers panel
       const bookingsToInclude: any[] = (op?.bookings && op.bookings.length > 0)
@@ -1546,6 +1552,7 @@ export default function OperationDetailPage() {
         flights: pdfFlights,
         trains: pdfTrains,
         buses: pdfBuses,
+        ferries: pdfFerries,
         accommodations: accommodations,
         transports: pdfTransports,
         itinerary,
@@ -1586,7 +1593,7 @@ export default function OperationDetailPage() {
       // Generate the link to our custom website payment page
       const baseUrl = getWebsiteBaseUrl(op?.booking?.brand, op?.booking?.bookingId, op?.operationId);
       const customLink = `${baseUrl}/pay-installment/${cp._id}`;
-      
+
       // Send only link + metadata so a stale tab cannot overwrite an online payment just received
       const linkPatch = {
         milestone: cp.milestone,
@@ -1612,7 +1619,7 @@ export default function OperationDetailPage() {
         return;
       }
 
-      navigator.clipboard.writeText(customLink).catch(() => {});
+      navigator.clipboard.writeText(customLink).catch(() => { });
       const existing = document.getElementById('payment-link-toast');
       if (existing) existing.remove();
       const toast = document.createElement('div');
@@ -1660,7 +1667,7 @@ export default function OperationDetailPage() {
     if (billExtra && finalExtraAmount <= 0) {
       return alert("Please enter a valid extra amount or select components to charge for this passenger");
     }
-    
+
     const isGroupTour = !!(op?.departureId || (op?.bookings && op.bookings.length > 1));
     const modeToUse = isGroupTour ? addPassengerMode : "existing";
 
@@ -1671,10 +1678,10 @@ export default function OperationDetailPage() {
     const targetBookingId = isGroupTour
       ? linkedBookingId
       : (
-          (op?.bookings && op.bookings.length > 0 ? op.bookings[0]._id : null) ||
-          (op?.booking && typeof op.booking === 'object' ? (op.booking as any)._id : op?.booking) ||
-          null
-        );
+        (op?.bookings && op.bookings.length > 0 ? op.bookings[0]._id : null) ||
+        (op?.booking && typeof op.booking === 'object' ? (op.booking as any)._id : op?.booking) ||
+        null
+      );
 
     if (modeToUse === "existing" && !targetBookingId) return alert("No booking linked to this operation. Cannot add passenger.");
     if (isGroupTour && modeToUse === "existing" && !linkedBookingId) return alert("Please select which booking group to add this passenger to.");
@@ -1763,14 +1770,22 @@ export default function OperationDetailPage() {
   const getPaidVal = (p: any) => (p.paidAmount !== undefined && p.paidAmount !== null && p.paidAmount > 0) ? p.paidAmount : (p.status === 'paid' ? (p.amount || 0) : 0);
 
   // Categorized payments filter helpers
-  const isFlightPayment = (p: any) => p.category === 'flight' || ((!p.category || p.category === 'all') && ((p.milestone || '').toLowerCase().includes('flight') || (p.milestone || '').toLowerCase().includes('train') || (p.milestone || '').toLowerCase().includes('bus')));
+  const isFlightPayment = (p: any) => p.category === 'flight' || ((!p.category || p.category === 'all') && ((p.milestone || '').toLowerCase().includes('flight') || (p.milestone || '').toLowerCase().includes('train') || (p.milestone || '').toLowerCase().includes('bus') || (p.milestone || '').toLowerCase().includes('ferry') || (p.milestone || '').toLowerCase().includes('cruise')));
   const hasTrainTransports = transports.some((t) => t.type === 'train') || Boolean(pkgData?.trainsIncluded);
   const hasBusTransports = transports.some((t) => t.type === 'bus');
+  const hasFerryTransports = transports.some((t) => t.type === 'ferry' || t.type === 'cruise');
   const hasFlightTransports = transports.some((t) => t.type === 'flight') || Boolean(pkgData?.flightsIncluded);
-  const isTrainOnlyTransport = hasTrainTransports && !hasFlightTransports && !hasBusTransports;
-  const isBusOnlyTransport = hasBusTransports && !hasFlightTransports && !hasTrainTransports;
-  const transportTerm = isTrainOnlyTransport ? "Train" : isBusOnlyTransport ? "Intercity Bus" : ([hasFlightTransports && "Flight", hasTrainTransports && "Train", hasBusTransports && "Bus"].filter(Boolean).join(" / ") || "Flight");
-  const transportEmoji = isTrainOnlyTransport ? "🚆" : isBusOnlyTransport ? "🚌" : "✈️";
+  const isTrainOnlyTransport = hasTrainTransports && !hasFlightTransports && !hasBusTransports && !hasFerryTransports;
+  const isBusOnlyTransport = hasBusTransports && !hasFlightTransports && !hasTrainTransports && !hasFerryTransports;
+  const isFerryOnlyTransport = hasFerryTransports && !hasFlightTransports && !hasTrainTransports && !hasBusTransports;
+  const transportTerm = isTrainOnlyTransport
+    ? "Train"
+    : isBusOnlyTransport
+      ? "Intercity Bus"
+      : isFerryOnlyTransport
+        ? "Ferry"
+        : ([hasFlightTransports && "Flight", hasTrainTransports && "Train", hasBusTransports && "Bus", hasFerryTransports && "Ferry"].filter(Boolean).join(" / ") || "Flight");
+  const transportEmoji = isTrainOnlyTransport ? "🚆" : isBusOnlyTransport ? "🚌" : isFerryOnlyTransport ? "⛴️" : "✈️";
   const isHotelPayment = (p: any) => p.category === 'hotel' || ((!p.category || p.category === 'all') && (p.milestone || '').toLowerCase().includes('hotel'));
   const isLandPayment = (p: any) => p.category === 'land' || ((!p.category || p.category === 'all') && (p.milestone || '').toLowerCase().includes('land'));
   const isVisaPayment = (p: any) => p.category === 'visa' || ((!p.category || p.category === 'all') && (p.milestone || '').toLowerCase().includes('visa'));
@@ -1792,7 +1807,9 @@ export default function OperationDetailPage() {
     : (pkgData?.flightPrice || 0);
   const pkgFlightPrice = rawFlight * (priceUnit === 'group' ? 1 : unitMultiplier);
   const flightMilestoneAmount = customerPayments.filter(isFlightPayment).reduce((s, p) => s + (p.amount || 0), 0);
-  const flightBilled = Math.max(flightSellingFromItems > 0 ? flightSellingFromItems : pkgFlightPrice, flightMilestoneAmount);
+  const flightBilled = flightSellingFromItems > 0
+    ? flightSellingFromItems
+    : (pkgFlightPrice > 0 ? pkgFlightPrice : flightMilestoneAmount);
 
   // 2. Visa Billed
   const rawVisa = op.customPricing?.visaPrice !== undefined
@@ -1835,21 +1852,21 @@ export default function OperationDetailPage() {
   const availableForHotelAndLand = Math.max(0, opSelling - fixedExternal);
 
   // Check if Hotel and Land Package are merged (combined into one line)
-  const isMergedHotelLand = forceMergeHotelLand !== null 
-    ? forceMergeHotelLand 
+  const isMergedHotelLand = forceMergeHotelLand !== null
+    ? forceMergeHotelLand
     : Boolean(
-        pkgData?.mergeHotelAndActivity || 
-        customerPayments.some(p => {
-          const m = (p.milestone || '').toLowerCase();
-          return (m.includes('land') && (m.includes('stay') || m.includes('hotel'))) ||
-                 (m.includes('stay') && m.includes('activit'));
-        }) ||
-        (hotelSellingFromItems === 0 && actSellingFromItems === 0 && (
-          (hotelBilled > 0 && landBilled > 0 && (flightBilled + hotelBilled + landBilled + visaBilled + insuranceBilled + miscBilled > opSelling)) ||
-          (rawLand > 0 && rawHotel > 0 && (rawFlight + rawHotel + rawLand > (opSelling / (priceUnit === 'group' ? 1 : unitMultiplier)))) ||
-          (rawHotel > 0 && rawLand === 0 && hotelBilled === availableForHotelAndLand)
-        ))
-      );
+      pkgData?.mergeHotelAndActivity ||
+      customerPayments.some(p => {
+        const m = (p.milestone || '').toLowerCase();
+        return (m.includes('land') && (m.includes('stay') || m.includes('hotel'))) ||
+          (m.includes('stay') && m.includes('activit'));
+      }) ||
+      (hotelSellingFromItems === 0 && actSellingFromItems === 0 && (
+        (hotelBilled > 0 && landBilled > 0 && (flightBilled + hotelBilled + landBilled + visaBilled + insuranceBilled + miscBilled > opSelling)) ||
+        (rawLand > 0 && rawHotel > 0 && (rawFlight + rawHotel + rawLand > (opSelling / (priceUnit === 'group' ? 1 : unitMultiplier)))) ||
+        (rawHotel > 0 && rawLand === 0 && hotelBilled === availableForHotelAndLand)
+      ))
+    );
 
   const combinedLandHotelBilled = (hotelSellingFromItems > 0 || actSellingFromItems > 0)
     ? (hotelSellingFromItems + actSellingFromItems)
@@ -2098,7 +2115,7 @@ export default function OperationDetailPage() {
 
   const tabs = [
     { id: "overview", label: "Overview", icon: <FileText size={14} />, dirtyCount: 0 },
-    { id: "transport", label: `Flights / Trains / Bus (${transports.length})`, icon: <Truck size={14} />, dirtyCount: dirtyTransportIds.size },
+    { id: "transport", label: `Flights / Trains / Bus / Ferry (${transports.length})`, icon: <Truck size={14} />, dirtyCount: dirtyTransportIds.size },
     { id: "accommodation", label: `Stay (${accommodations.length})`, icon: <Home size={14} />, dirtyCount: dirtyAccommodationIds.size },
     { id: "activities", label: `Itinerary Days (${activities.length})`, icon: <Compass size={14} />, dirtyCount: dirtyActivityIds.size },
     { id: "payments", label: `Payments (${customerPayments.length})`, icon: <CreditCard size={14} />, dirtyCount: dirtyPaymentIds.size },
@@ -2115,3931 +2132,4013 @@ export default function OperationDetailPage() {
   return (
     <>
       <div className="space-y-5">
-      <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={() => {
-            if (totalDirtyCount > 0 && !confirm(`You have ${totalDirtyCount} unsaved change(s). Leave without saving?`)) return;
-            router.push("/operations");
-          }}
-          className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"
-        >
-          <ArrowLeft size={20} />
-        </button>
-        <div className="flex-1">
-          <div className="flex items-center gap-3"><h1 className="text-lg font-bold text-slate-800">{op.operationId}</h1><span className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${op.status === "completed" ? "bg-emerald-100 text-emerald-700" : op.status === "planning" ? "bg-blue-100 text-blue-700" : op.status === "vendor-confirmed" ? "bg-teal-100 text-teal-700" : op.status === "booked" ? "bg-cyan-100 text-cyan-700" : op.status === "cancelled" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>{op.status.replace("-", " ")}</span></div>
-          <p className="text-xs text-slate-400">{displayCustomerName} | {op.destination} | {displayPax} pax</p>
-        </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-4">
           <button
             type="button"
-            onClick={() => setTab("invoice")}
-            className="flex items-center gap-2 text-xs border border-emerald-200 text-emerald-700 hover:bg-emerald-50 px-3 py-2 rounded-lg font-semibold transition-colors"
+            onClick={() => {
+              if (totalDirtyCount > 0 && !confirm(`You have ${totalDirtyCount} unsaved change(s). Leave without saving?`)) return;
+              router.push("/operations");
+            }}
+            className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"
           >
-            <Receipt size={14} />
-            Tax Invoice
+            <ArrowLeft size={20} />
           </button>
-          <button onClick={handleDownloadVoucher} disabled={downloadingVoucher} className="flex items-center gap-2 text-xs border border-cyan-200 text-cyan-700 hover:bg-cyan-50 px-3 py-2 rounded-lg font-medium transition-colors disabled:opacity-50">
-            <Download size={14} />
-            {downloadingVoucher ? "Generating..." : "Download Voucher"}
-          </button>
-          
+          <div className="flex-1">
+            <div className="flex items-center gap-3"><h1 className="text-lg font-bold text-slate-800">{op.operationId}</h1><span className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${op.status === "completed" ? "bg-emerald-100 text-emerald-700" : op.status === "planning" ? "bg-blue-100 text-blue-700" : op.status === "vendor-confirmed" ? "bg-teal-100 text-teal-700" : op.status === "booked" ? "bg-cyan-100 text-cyan-700" : op.status === "cancelled" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>{op.status.replace("-", " ")}</span></div>
+            <p className="text-xs text-slate-400">{displayCustomerName} | {op.destination} | {displayPax} pax</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTab("invoice")}
+              className="flex items-center gap-2 text-xs border border-emerald-200 text-emerald-700 hover:bg-emerald-50 px-3 py-2 rounded-lg font-semibold transition-colors"
+            >
+              <Receipt size={14} />
+              Tax Invoice
+            </button>
+            <button onClick={handleDownloadVoucher} disabled={downloadingVoucher} className="flex items-center gap-2 text-xs border border-cyan-200 text-cyan-700 hover:bg-cyan-50 px-3 py-2 rounded-lg font-medium transition-colors disabled:opacity-50">
+              <Download size={14} />
+              {downloadingVoucher ? "Generating..." : "Download Voucher"}
+            </button>
 
 
-          <select value={op.status} onChange={(e) => updateStatus(e.target.value)} className="text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white"><option value="planning">Planning</option><option value="booked">Booked</option><option value="vendor-confirmed">Vendor Confirmed</option><option value="in-progress">In Progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>
+
+            <select value={op.status} onChange={(e) => updateStatus(e.target.value)} className="text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white"><option value="planning">Planning</option><option value="booked">Booked</option><option value="vendor-confirmed">Vendor Confirmed</option><option value="in-progress">In Progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>
+          </div>
         </div>
-      </div>
 
-      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto">
-        {tabs.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)} className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${tab === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
-            {t.icon}
-            {t.label}
-            {t.dirtyCount > 0 && (
-              <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold" title={`${t.dirtyCount} unsaved item(s)`}>
-                {t.dirtyCount}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-
-    {/* OVERVIEW */}
-      {tab === "overview" && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-5 relative group">
-              {(op.booking || (op.bookings && op.bookings.length > 0)) && (() => {
-                const singleB = op.bookings && op.bookings.length > 0 ? op.bookings[0] : op.booking as any;
-                if (!singleB || (op.bookings && op.bookings.length > 1)) return null;
-                const prefill = (singleB as any).primaryTraveller || {
-                  firstName: op.customer?.name?.split(' ')[0] || op.customers?.[0]?.name?.split(' ')[0] || '',
-                  lastName: op.customer?.name?.split(' ').slice(1).join(' ') || op.customers?.[0]?.name?.split(' ').slice(1).join(' ') || '',
-                  email: op.customer?.email || op.customers?.[0]?.email || '',
-                  phone: op.customer?.phone || op.customers?.[0]?.phone || '',
-                  panCard: '',
-                };
-                return (
-                  <button onClick={() => openEditCustomerModal(singleB._id, prefill)} className="absolute top-4 right-4 text-slate-400 hover:text-cyan-600 transition-colors bg-white p-1 rounded border border-slate-100 shadow-sm opacity-0 group-hover:opacity-100" title="Edit Customer Details">
-                    <Edit2 size={12} />
-                  </button>
-                );
-              })()}
-              <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Customer</p>
-              <p className="text-sm font-semibold text-slate-800">{displayCustomerName}</p>
-              <p className="text-xs text-slate-500">{displayCustomerEmail} | {displayCustomerPhone}</p>
-              <p className="text-xs text-slate-400 mt-1">{displayPax} pax</p>
-              {(() => {
-                const singleB = (op.bookings && op.bookings.length > 0 ? op.bookings[0] : op.booking) as any;
-                const pan = singleB?.primaryTraveller?.panCard || (op.customers?.[0] as any)?.panCard;
-                if (!pan) return null;
-                return (
-                  <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-xs text-slate-600">
-                    <span className="text-[10px] font-semibold text-slate-400 uppercase">PAN:</span>
-                    <span className="font-mono font-bold text-slate-800 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded tracking-wide">{pan}</span>
-                  </div>
-                );
-              })()}
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-5">
-              <div className="flex items-center justify-between mb-2">
-                <p className="text-[10px] font-bold text-slate-400 uppercase">Trip</p>
-                {isManager && !editingOpDates && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpEditStart(op.travelDates?.start ? op.travelDates.start.split("T")[0] : "");
-                      setOpEditEnd(op.travelDates?.end ? op.travelDates.end.split("T")[0] : "");
-                      setOpDateReason("");
-                      setEditingOpDates(true);
-                    }}
-                    className="text-[10px] font-semibold text-cyan-600 hover:text-cyan-700 underline underline-offset-2"
-                  >
-                    Edit Dates
-                  </button>
-                )}
-              </div>
-              <p className="text-sm font-semibold text-slate-800">{op.destination}</p>
-              {!editingOpDates ? (
-                <p className="text-xs text-slate-500">{op.travelDates?.start ? formatDate(op.travelDates.start) : "—"} → {op.travelDates?.end ? formatDate(op.travelDates.end) : "—"}</p>
-              ) : (
-                <div className="mt-2 space-y-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="text-[9px] text-slate-500 uppercase block mb-0.5">Departure</label>
-                      <input
-                        type="date"
-                        value={opEditStart}
-                        onChange={(e) => {
-                          const newStart = e.target.value;
-                          if (opEditStart && opEditEnd && newStart) {
-                            const oldMs = new Date(opEditStart).getTime();
-                            const newMs = new Date(newStart).getTime();
-                            const endMs = new Date(opEditEnd).getTime();
-                            if (!isNaN(oldMs) && !isNaN(newMs) && !isNaN(endMs) && endMs >= oldMs) {
-                              setOpEditEnd(new Date(endMs + (newMs - oldMs)).toISOString().split("T")[0]);
-                            }
-                          }
-                          setOpEditStart(newStart);
-                        }}
-                        className="w-full px-2 py-1 text-xs border border-slate-200 rounded bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[9px] text-slate-500 uppercase block mb-0.5">Return (Optional)</label>
-                      <input
-                        type="date"
-                        value={opEditEnd}
-                        onChange={(e) => setOpEditEnd(e.target.value)}
-                        className="w-full px-2 py-1 text-xs border border-slate-200 rounded bg-white"
-                      />
-                    </div>
-                  </div>
-                  <input
-                    type="text"
-                    value={opDateReason}
-                    onChange={(e) => setOpDateReason(e.target.value)}
-                    placeholder="Reason for date change (optional)"
-                    className="w-full px-2 py-1 text-xs border border-slate-200 rounded bg-white"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={savingOpDates || !opEditStart}
-                      onClick={async () => {
-                        if (!opEditStart) return;
-                        setSavingOpDates(true);
-                        try {
-                          if (totalDirtyCount > 0) {
-                            const savedOk = await saveAllDirty(undefined, { silent: true });
-                            if (!savedOk) return;
-                          }
-                          await api.put(`/operations/${id}/dates`, {
-                            start: opEditStart,
-                            end: opEditEnd || undefined,
-                            reason: opDateReason.trim() || undefined,
-                          });
-                          setEditingOpDates(false);
-                          await fetchAll();
-                          showToast("✓ Travel dates updated & synced across system!");
-                        } catch (err: any) {
-                          alert(err?.message || "Failed to update travel dates");
-                        } finally {
-                          setSavingOpDates(false);
-                        }
-                      }}
-                      className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-700 text-white rounded text-[10px] font-bold disabled:opacity-50"
-                    >
-                      {savingOpDates ? "Saving..." : "Save Dates"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingOpDates(false)}
-                      className="px-2.5 py-1 bg-white border border-slate-200 text-slate-600 rounded text-[10px] font-semibold hover:bg-slate-100"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
+        <div className="flex gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto">
+          {tabs.map((t) => (
+            <button key={t.id} onClick={() => setTab(t.id)} className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${tab === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+              {t.icon}
+              {t.label}
+              {t.dirtyCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold" title={`${t.dirtyCount} unsaved item(s)`}>
+                  {t.dirtyCount}
+                </span>
               )}
-              {(() => {
-                const websiteBaseUrl = getWebsiteBaseUrl(op.booking?.brand, op.booking?.bookingId, op.operationId);
-                const pkg = op.booking?.package || op.package;
-                if (!op.booking && !pkg) return null;
+            </button>
+          ))}
+        </div>
 
-                return (
-                  <div className="mt-3 pt-3 border-t border-slate-100 space-y-1">
-                    {op.booking && (
-                      <p className="text-xs text-slate-500">
-                        Booking: <Link href={`/bookings/${op.booking._id}`} className="font-semibold text-slate-700 hover:text-cyan-600">{op.booking.bookingId}</Link>
-                      </p>
-                    )}
-                    {pkg && (
-                      pkg.isCustom ? (
-                        <div className="flex items-center gap-2 mt-1">
-                          <p className="text-xs font-medium text-slate-700 truncate max-w-[200px]" title={pkg.name}>Itinerary: {pkg.name}</p>
-                          <a
-                            href={`${websiteBaseUrl}/itinerary/${pkg._id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[10px] text-emerald-600 hover:underline bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded flex items-center gap-1 font-medium"
-                          >
-                            Visit
-                          </a>
-                          <Link
-                            href={`/itineraries/${pkg._id}/edit`}
-                            className="text-[10px] text-blue-600 hover:underline bg-blue-50 border border-blue-100 px-2 py-0.5 rounded flex items-center gap-1 font-medium"
-                          >
-                            Edit
-                          </Link>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2 mt-1">
-                          <p className="text-xs font-medium text-slate-700 truncate max-w-[200px]" title={pkg.name}>Package: {pkg.name}</p>
-                          <a
-                            href={`${websiteBaseUrl}/packages/${pkg.slug || pkg._id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[10px] text-emerald-600 hover:underline bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded flex items-center gap-1 font-medium"
-                          >
-                            Visit
-                          </a>
-                          <Link
-                            href={`/packages/${pkg._id}/edit`}
-                            className="text-[10px] text-blue-600 hover:underline bg-blue-50 border border-blue-100 px-2 py-0.5 rounded flex items-center gap-1 font-medium"
-                          >
-                            Edit
-                          </Link>
-                        </div>
-                      )
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-            
-            {/* Assignment Card */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5">
-              <p className="text-[10px] font-bold text-slate-400 uppercase mb-3 flex items-center gap-1.5">
-                <User size={12} /> Assignment
-              </p>
-
-              {/* Salesperson */}
-              <div className="mb-3">
-                <p className="text-[10px] font-semibold text-slate-500 uppercase mb-1.5 flex items-center gap-1">
-                  <span>💼</span> Salesperson
-                </p>
-                {isManager && allStaffList.length > 0 ? (
-                  <select
-                    value={(op.salesperson as any)?._id || ""}
-                    onChange={(e) => assignSalesperson(e.target.value)}
-                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                  >
-                    <option value="">Unassigned</option>
-                    {allStaffList.map((s) => (
-                      <option key={s._id} value={s._id}>{s.firstName} {s.lastName}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <p className="text-sm text-slate-700 font-medium">
-                    {(op.salesperson as any)
-                      ? `${(op.salesperson as any).firstName} ${(op.salesperson as any).lastName}`
-                      : <span className="text-slate-400 italic font-medium bg-slate-100 px-2 py-0.5 rounded-full text-xs">Unassigned</span>
-                    }
-                  </p>
-                )}
-              </div>
-
-              {/* Divider */}
-              <div className="border-t border-slate-100 my-3" />
-
-              {/* Ops Person */}
-              <div>
-                <p className="text-[10px] font-semibold text-slate-500 uppercase mb-1.5 flex items-center gap-1">
-                  <span>🔧</span> Ops Person
-                </p>
-                {isManager && staffList.length > 0 ? (
-                  <select
-                    value={op.assignedTo?._id || ""}
-                    onChange={(e) => assignOperation(e.target.value)}
-                    className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                  >
-                    <option value="">Unassigned</option>
-                    {staffList.map((s) => (
-                      <option key={s._id} value={s._id}>{s.firstName} {s.lastName}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <p className="text-sm text-slate-700 font-medium">
-                    {op.assignedTo
-                      ? `${op.assignedTo.firstName} ${op.assignedTo.lastName}`
-                      : <span className="text-slate-400 italic font-medium bg-slate-100 px-2 py-0.5 rounded-full text-xs">Unassigned</span>
-                    }
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between">
-              <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Financials</p>
-                <div className="flex justify-between mb-3">
-                  <div><p className="text-xs text-slate-500">Total Billed</p><p className="text-lg font-bold text-slate-800">{formatCurrency((op as any).effectiveSelling ?? op.sellingPrice)}</p></div>
-                  <div className="text-right"><p className="text-xs text-slate-500">Profit</p><p className={`text-lg font-bold ${op.grossProfit >= 0 ? "text-emerald-600" : "text-red-600"}`}>{formatCurrency(op.grossProfit)}</p></div>
-                </div>
-                <div className="flex justify-between text-xs border-t border-slate-100 pt-2">
-                  <div><p className="text-slate-400">Received</p><p className="font-bold text-emerald-600">{formatCurrency((op as any).totalReceived ?? 0)}</p></div>
-                  <div className="text-right"><p className="text-slate-400">Pending</p><p className="font-bold text-amber-600">{formatCurrency((op as any).pendingPayment ?? 0)}</p></div>
-                </div>
-                {/* PAYMENT SEPARATION MINI BREAKDOWN */}
-                <div className="mt-3 pt-3 border-t border-slate-100 space-y-1.5">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Payment Separation</p>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                      <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium"><span>{transportEmoji}</span> {transportTerm} Charge</p>
-                      <p className="font-bold text-slate-800 mt-0.5">{formatCurrency(flightBilled)}</p>
-                      <p className={`text-[10px] font-semibold mt-0.5 ${flightPaid >= flightBilled && flightBilled > 0 ? "text-emerald-600" : "text-amber-600"}`}>
-                        Paid: {formatCurrency(flightPaid)}
-                      </p>
+        {/* OVERVIEW */}
+        {tab === "overview" && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+              <div className="bg-white rounded-xl border border-slate-200 p-5 relative group">
+                {(op.booking || (op.bookings && op.bookings.length > 0)) && (() => {
+                  const singleB = op.bookings && op.bookings.length > 0 ? op.bookings[0] : op.booking as any;
+                  if (!singleB || (op.bookings && op.bookings.length > 1)) return null;
+                  const prefill = (singleB as any).primaryTraveller || {
+                    firstName: op.customer?.name?.split(' ')[0] || op.customers?.[0]?.name?.split(' ')[0] || '',
+                    lastName: op.customer?.name?.split(' ').slice(1).join(' ') || op.customers?.[0]?.name?.split(' ').slice(1).join(' ') || '',
+                    email: op.customer?.email || op.customers?.[0]?.email || '',
+                    phone: op.customer?.phone || op.customers?.[0]?.phone || '',
+                    panCard: '',
+                  };
+                  return (
+                    <button onClick={() => openEditCustomerModal(singleB._id, prefill)} className="absolute top-4 right-4 text-slate-400 hover:text-cyan-600 transition-colors bg-white p-1 rounded border border-slate-100 shadow-sm opacity-0 group-hover:opacity-100" title="Edit Customer Details">
+                      <Edit2 size={12} />
+                    </button>
+                  );
+                })()}
+                <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Customer</p>
+                <p className="text-sm font-semibold text-slate-800">{displayCustomerName}</p>
+                <p className="text-xs text-slate-500">{displayCustomerEmail} | {displayCustomerPhone}</p>
+                <p className="text-xs text-slate-400 mt-1">{displayPax} pax</p>
+                {(() => {
+                  const singleB = (op.bookings && op.bookings.length > 0 ? op.bookings[0] : op.booking) as any;
+                  const pan = singleB?.primaryTraveller?.panCard || (op.customers?.[0] as any)?.panCard;
+                  if (!pan) return null;
+                  return (
+                    <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-xs text-slate-600">
+                      <span className="text-[10px] font-semibold text-slate-400 uppercase">PAN:</span>
+                      <span className="font-mono font-bold text-slate-800 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded tracking-wide">{pan}</span>
                     </div>
-                    {isMergedHotelLand ? (
-                      <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                        <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium"><span>🏨🚗</span> Land & Stay</p>
-                        <p className="font-bold text-slate-800 mt-0.5">{formatCurrency(combinedLandHotelBilled)}</p>
-                        <p className={`text-[10px] font-semibold mt-0.5 ${(combinedLandHotelPaid + combinedLandHotelPoolCovered) >= combinedLandHotelBilled && combinedLandHotelBilled > 0 ? "text-emerald-600" : "text-amber-600"}`}>
-                          Paid: {formatCurrency(combinedLandHotelPaid + combinedLandHotelPoolCovered)}
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
-                        <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium"><span>🏨</span> Hotel Charge</p>
-                        <p className="font-bold text-slate-800 mt-0.5">{formatCurrency(hotelBilled)}</p>
-                        <p className={`text-[10px] font-semibold mt-0.5 ${(hotelPaid + hotelPoolCovered) >= hotelBilled && hotelBilled > 0 ? "text-emerald-600" : "text-amber-600"}`}>
-                          Paid: {formatCurrency(hotelPaid + hotelPoolCovered)}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
+                  );
+                })()}
               </div>
-
-              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-slate-700">Staff Incentive</p>
-                  {isAdmin ? (
-                    <div className="flex items-center gap-1 mt-1">
-                      <span className="text-xs text-slate-500">₹</span>
-                      <input 
-                        type="number" 
-                        value={op.incentiveAmount === undefined || op.incentiveAmount === null ? "" : op.incentiveAmount} 
-                        onChange={(e) => setOp({...op, incentiveAmount: e.target.value ? Number(e.target.value) : undefined})} 
-                        onBlur={async () => {
+              <div className="bg-white rounded-xl border border-slate-200 p-5">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">Trip</p>
+                  {isManager && !editingOpDates && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpEditStart(op.travelDates?.start ? op.travelDates.start.split("T")[0] : "");
+                        setOpEditEnd(op.travelDates?.end ? op.travelDates.end.split("T")[0] : "");
+                        setOpDateReason("");
+                        setEditingOpDates(true);
+                      }}
+                      className="text-[10px] font-semibold text-cyan-600 hover:text-cyan-700 underline underline-offset-2"
+                    >
+                      Edit Dates
+                    </button>
+                  )}
+                </div>
+                <p className="text-sm font-semibold text-slate-800">{op.destination}</p>
+                {!editingOpDates ? (
+                  <p className="text-xs text-slate-500">{op.travelDates?.start ? formatDate(op.travelDates.start) : "—"} → {op.travelDates?.end ? formatDate(op.travelDates.end) : "—"}</p>
+                ) : (
+                  <div className="mt-2 space-y-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[9px] text-slate-500 uppercase block mb-0.5">Departure</label>
+                        <input
+                          type="date"
+                          value={opEditStart}
+                          onChange={(e) => {
+                            const newStart = e.target.value;
+                            if (opEditStart && opEditEnd && newStart) {
+                              const oldMs = new Date(opEditStart).getTime();
+                              const newMs = new Date(newStart).getTime();
+                              const endMs = new Date(opEditEnd).getTime();
+                              if (!isNaN(oldMs) && !isNaN(newMs) && !isNaN(endMs) && endMs >= oldMs) {
+                                setOpEditEnd(new Date(endMs + (newMs - oldMs)).toISOString().split("T")[0]);
+                              }
+                            }
+                            setOpEditStart(newStart);
+                          }}
+                          className="w-full px-2 py-1 text-xs border border-slate-200 rounded bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[9px] text-slate-500 uppercase block mb-0.5">Return (Optional)</label>
+                        <input
+                          type="date"
+                          value={opEditEnd}
+                          onChange={(e) => setOpEditEnd(e.target.value)}
+                          className="w-full px-2 py-1 text-xs border border-slate-200 rounded bg-white"
+                        />
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={opDateReason}
+                      onChange={(e) => setOpDateReason(e.target.value)}
+                      placeholder="Reason for date change (optional)"
+                      className="w-full px-2 py-1 text-xs border border-slate-200 rounded bg-white"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={savingOpDates || !opEditStart}
+                        onClick={async () => {
+                          if (!opEditStart) return;
+                          setSavingOpDates(true);
                           try {
-                            await api.put(`/operations/${op._id}`, { incentiveAmount: op.incentiveAmount === undefined ? null : op.incentiveAmount });
-                            const t = document.createElement('div');
-                            t.className = 'fixed bottom-4 right-4 z-50 bg-emerald-600 text-white text-sm px-4 py-3 rounded-xl shadow-xl';
-                            t.innerText = '✓ Incentive saved';
-                            document.body.appendChild(t);
-                            setTimeout(() => t.remove(), 2000);
-                          } catch {
-                            alert("Failed to save incentive");
+                            if (totalDirtyCount > 0) {
+                              const savedOk = await saveAllDirty(undefined, { silent: true });
+                              if (!savedOk) return;
+                            }
+                            await api.put(`/operations/${id}/dates`, {
+                              start: opEditStart,
+                              end: opEditEnd || undefined,
+                              reason: opDateReason.trim() || undefined,
+                            });
+                            setEditingOpDates(false);
+                            await fetchAll();
+                            showToast("✓ Travel dates updated & synced across system!");
+                          } catch (err: any) {
+                            alert(err?.message || "Failed to update travel dates");
+                          } finally {
+                            setSavingOpDates(false);
                           }
                         }}
-                        placeholder="Pending"
-                        className="w-20 px-2 py-1 text-xs border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-cyan-500" 
-                      />
+                        className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-700 text-white rounded text-[10px] font-bold disabled:opacity-50"
+                      >
+                        {savingOpDates ? "Saving..." : "Save Dates"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingOpDates(false)}
+                        className="px-2.5 py-1 bg-white border border-slate-200 text-slate-600 rounded text-[10px] font-semibold hover:bg-slate-100"
+                      >
+                        Cancel
+                      </button>
                     </div>
+                  </div>
+                )}
+                {(() => {
+                  const websiteBaseUrl = getWebsiteBaseUrl(op.booking?.brand, op.booking?.bookingId, op.operationId);
+                  const pkg = op.booking?.package || op.package;
+                  if (!op.booking && !pkg) return null;
+
+                  return (
+                    <div className="mt-3 pt-3 border-t border-slate-100 space-y-1">
+                      {op.booking && (
+                        <p className="text-xs text-slate-500">
+                          Booking: <Link href={`/bookings/${op.booking._id}`} className="font-semibold text-slate-700 hover:text-cyan-600">{op.booking.bookingId}</Link>
+                        </p>
+                      )}
+                      {pkg && (
+                        pkg.isCustom ? (
+                          <div className="flex items-center gap-2 mt-1">
+                            <p className="text-xs font-medium text-slate-700 truncate max-w-[200px]" title={pkg.name}>Itinerary: {pkg.name}</p>
+                            <a
+                              href={`${websiteBaseUrl}/itinerary/${pkg._id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[10px] text-emerald-600 hover:underline bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded flex items-center gap-1 font-medium"
+                            >
+                              Visit
+                            </a>
+                            <Link
+                              href={`/itineraries/${pkg._id}/edit`}
+                              className="text-[10px] text-blue-600 hover:underline bg-blue-50 border border-blue-100 px-2 py-0.5 rounded flex items-center gap-1 font-medium"
+                            >
+                              Edit
+                            </Link>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2 mt-1">
+                            <p className="text-xs font-medium text-slate-700 truncate max-w-[200px]" title={pkg.name}>Package: {pkg.name}</p>
+                            <a
+                              href={`${websiteBaseUrl}/packages/${pkg.slug || pkg._id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[10px] text-emerald-600 hover:underline bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded flex items-center gap-1 font-medium"
+                            >
+                              Visit
+                            </a>
+                            <Link
+                              href={`/packages/${pkg._id}/edit`}
+                              className="text-[10px] text-blue-600 hover:underline bg-blue-50 border border-blue-100 px-2 py-0.5 rounded flex items-center gap-1 font-medium"
+                            >
+                              Edit
+                            </Link>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Assignment Card */}
+              <div className="bg-white rounded-xl border border-slate-200 p-5">
+                <p className="text-[10px] font-bold text-slate-400 uppercase mb-3 flex items-center gap-1.5">
+                  <User size={12} /> Assignment
+                </p>
+
+                {/* Salesperson */}
+                <div className="mb-3">
+                  <p className="text-[10px] font-semibold text-slate-500 uppercase mb-1.5 flex items-center gap-1">
+                    <span>💼</span> Salesperson
+                  </p>
+                  {isManager && allStaffList.length > 0 ? (
+                    <select
+                      value={(op.salesperson as any)?._id || ""}
+                      onChange={(e) => assignSalesperson(e.target.value)}
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    >
+                      <option value="">Unassigned</option>
+                      {allStaffList.map((s) => (
+                        <option key={s._id} value={s._id}>{s.firstName} {s.lastName}</option>
+                      ))}
+                    </select>
                   ) : (
-                    <p className={`text-sm font-bold mt-1 ${op.incentiveAmount === undefined || op.incentiveAmount === null ? "text-amber-500" : "text-emerald-600"}`}>
-                      {op.incentiveAmount === undefined || op.incentiveAmount === null ? "Pending" : formatCurrency(op.incentiveAmount)}
+                    <p className="text-sm text-slate-700 font-medium">
+                      {(op.salesperson as any)
+                        ? `${(op.salesperson as any).firstName} ${(op.salesperson as any).lastName}`
+                        : <span className="text-slate-400 italic font-medium bg-slate-100 px-2 py-0.5 rounded-full text-xs">Unassigned</span>
+                      }
                     </p>
                   )}
                 </div>
-                <button onClick={recalculate} className="text-[10px] text-cyan-600 font-semibold hover:underline mt-auto mb-1">Recalculate</button>
-              </div>
-            </div>
-          </div>
-          
-          {(op.booking || (op.bookings && op.bookings.length > 0)) && (
-            <div className="bg-white rounded-xl border border-slate-200 p-5 mt-4">
-              <div className="flex justify-between items-center mb-4">
+
+                {/* Divider */}
+                <div className="border-t border-slate-100 my-3" />
+
+                {/* Ops Person */}
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase">Passenger Details</p>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {(() => {
-                      const totalAdults = hasCustomers
-                        ? op.customers.reduce((sum: number, c: any) => sum + (c.adults || c.pax || 1), 0)
-                        : (op.customer?.adults || op.customer?.pax || op.booking?.package?.adultCount || 1);
-                      const totalChildren = hasCustomers
-                        ? op.customers.reduce((sum: number, c: any) => sum + (c.children || 0), 0)
-                        : (op.customer?.children || op.booking?.package?.childCount || 0);
-                      
-                      return `Total Pax: ${totalAdults} Adult(s)${totalChildren > 0 ? `, ${totalChildren} Child(ren)` : ''}`;
-                    })()}
+                  <p className="text-[10px] font-semibold text-slate-500 uppercase mb-1.5 flex items-center gap-1">
+                    <span>🔧</span> Ops Person
                   </p>
+                  {isManager && staffList.length > 0 ? (
+                    <select
+                      value={op.assignedTo?._id || ""}
+                      onChange={(e) => assignOperation(e.target.value)}
+                      className="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    >
+                      <option value="">Unassigned</option>
+                      {staffList.map((s) => (
+                        <option key={s._id} value={s._id}>{s.firstName} {s.lastName}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="text-sm text-slate-700 font-medium">
+                      {op.assignedTo
+                        ? `${op.assignedTo.firstName} ${op.assignedTo.lastName}`
+                        : <span className="text-slate-400 italic font-medium bg-slate-100 px-2 py-0.5 rounded-full text-xs">Unassigned</span>
+                      }
+                    </p>
+                  )}
                 </div>
-                <button onClick={() => {
-                  const defaultFlight = priceUnit === 'person' && paxCount > 0 ? Math.round(flightBilled / paxCount) : (rawFlight || 0);
-                  const defaultLand = priceUnit === 'person' && paxCount > 0 ? Math.round(landBilled / paxCount) : (rawLand || 0);
-                  const defaultVisa = priceUnit === 'person' && paxCount > 0 && visaBilled > 0 ? Math.round(visaBilled / paxCount) : (rawVisa || 0);
-                  setPassengerFlightEnabled(defaultFlight > 0);
-                  setPassengerFlightPrice(defaultFlight > 0 ? String(defaultFlight) : "");
-                  setPassengerLandEnabled(defaultLand > 0);
-                  setPassengerLandPrice(defaultLand > 0 ? String(defaultLand) : "");
-                  setPassengerVisaEnabled(defaultVisa > 0);
-                  setPassengerVisaPrice(defaultVisa > 0 ? String(defaultVisa) : "");
-                  setBillExtra(defaultFlight > 0 || defaultLand > 0 || defaultVisa > 0);
-                  setExtraAmount("");
-                  setPassengerModalOpen(true);
-                }} className="px-3 py-1.5 bg-cyan-50 text-cyan-700 hover:bg-cyan-100 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1">
-                  <Plus size={14} /> Add Passenger
-                </button>
               </div>
-              
-              {(() => {
-                // Shared passenger card renderer
-                const PassengerCard = ({ t, onRemove, onEdit }: { t: any; onRemove?: () => void, onEdit?: () => void }) => (
-                  <div className="p-3 border border-slate-100 bg-white shadow-sm rounded-lg relative group">
-                    <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-all flex items-center gap-1">
-                      {onEdit && (
-                        <button onClick={onEdit} className="text-slate-400 hover:text-cyan-600 p-1 rounded hover:bg-slate-100 transition" title="Edit Passenger Details">
-                          <Edit2 size={12} />
-                        </button>
-                      )}
-                      {onRemove && (
-                        <button onClick={onRemove} className="text-red-400 hover:text-red-600 p-1 rounded hover:bg-red-50 transition" title="Remove">
-                          <Trash2 size={14} />
-                        </button>
+
+              <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between">
+                <div>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Financials</p>
+                  <div className="flex justify-between mb-3">
+                    <div><p className="text-xs text-slate-500">Total Billed</p><p className="text-lg font-bold text-slate-800">{formatCurrency((op as any).effectiveSelling ?? op.sellingPrice)}</p></div>
+                    <div className="text-right"><p className="text-xs text-slate-500">Profit</p><p className={`text-lg font-bold ${op.grossProfit >= 0 ? "text-emerald-600" : "text-red-600"}`}>{formatCurrency(op.grossProfit)}</p></div>
+                  </div>
+                  <div className="flex justify-between text-xs border-t border-slate-100 pt-2">
+                    <div><p className="text-slate-400">Received</p><p className="font-bold text-emerald-600">{formatCurrency((op as any).totalReceived ?? 0)}</p></div>
+                    <div className="text-right"><p className="text-slate-400">Pending</p><p className="font-bold text-amber-600">{formatCurrency((op as any).pendingPayment ?? 0)}</p></div>
+                  </div>
+                  {/* PAYMENT SEPARATION MINI BREAKDOWN */}
+                  <div className="mt-3 pt-3 border-t border-slate-100 space-y-1.5">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Payment Separation</p>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                        <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium"><span>{transportEmoji}</span> {transportTerm} Charge</p>
+                        <p className="font-bold text-slate-800 mt-0.5">{formatCurrency(flightBilled)}</p>
+                        <p className={`text-[10px] font-semibold mt-0.5 ${flightPaid >= flightBilled && flightBilled > 0 ? "text-emerald-600" : "text-amber-600"}`}>
+                          Paid: {formatCurrency(flightPaid)}
+                        </p>
+                      </div>
+                      {isMergedHotelLand ? (
+                        <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                          <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium"><span>🏨🚗</span> Land & Stay</p>
+                          <p className="font-bold text-slate-800 mt-0.5">{formatCurrency(combinedLandHotelBilled)}</p>
+                          <p className={`text-[10px] font-semibold mt-0.5 ${(combinedLandHotelPaid + combinedLandHotelPoolCovered) >= combinedLandHotelBilled && combinedLandHotelBilled > 0 ? "text-emerald-600" : "text-amber-600"}`}>
+                            Paid: {formatCurrency(combinedLandHotelPaid + combinedLandHotelPoolCovered)}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
+                          <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium"><span>🏨</span> Hotel Charge</p>
+                          <p className="font-bold text-slate-800 mt-0.5">{formatCurrency(hotelBilled)}</p>
+                          <p className={`text-[10px] font-semibold mt-0.5 ${(hotelPaid + hotelPoolCovered) >= hotelBilled && hotelBilled > 0 ? "text-emerald-600" : "text-amber-600"}`}>
+                            Paid: {formatCurrency(hotelPaid + hotelPoolCovered)}
+                          </p>
+                        </div>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${t.type === 'child' ? 'bg-emerald-100 text-emerald-700' : t.type === 'infant' ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'}`}>
-                        {t.type || 'Adult'}
-                      </span>
-                      {t.gender && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-100 text-slate-700 border border-slate-200 capitalize">
-                          {t.gender}
-                        </span>
-                      )}
-                      <p
-                        onClick={onEdit}
-                        className={`text-sm font-bold text-slate-800 ${onEdit ? "cursor-pointer hover:text-cyan-700 transition" : ""}`}
-                        title={onEdit ? "Click to edit passenger" : undefined}
-                      >
-                        {t.name}
+                  </div>
+
+                </div>
+
+                <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-700">Staff Incentive</p>
+                    {isAdmin ? (
+                      <div className="flex items-center gap-1 mt-1">
+                        <span className="text-xs text-slate-500">₹</span>
+                        <input
+                          type="number"
+                          value={op.incentiveAmount === undefined || op.incentiveAmount === null ? "" : op.incentiveAmount}
+                          onChange={(e) => setOp({ ...op, incentiveAmount: e.target.value ? Number(e.target.value) : undefined })}
+                          onBlur={async () => {
+                            try {
+                              await api.put(`/operations/${op._id}`, { incentiveAmount: op.incentiveAmount === undefined ? null : op.incentiveAmount });
+                              const t = document.createElement('div');
+                              t.className = 'fixed bottom-4 right-4 z-50 bg-emerald-600 text-white text-sm px-4 py-3 rounded-xl shadow-xl';
+                              t.innerText = '✓ Incentive saved';
+                              document.body.appendChild(t);
+                              setTimeout(() => t.remove(), 2000);
+                            } catch {
+                              alert("Failed to save incentive");
+                            }
+                          }}
+                          placeholder="Pending"
+                          className="w-20 px-2 py-1 text-xs border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        />
+                      </div>
+                    ) : (
+                      <p className={`text-sm font-bold mt-1 ${op.incentiveAmount === undefined || op.incentiveAmount === null ? "text-amber-500" : "text-emerald-600"}`}>
+                        {op.incentiveAmount === undefined || op.incentiveAmount === null ? "Pending" : formatCurrency(op.incentiveAmount)}
                       </p>
-                      {t._isPrimary && <span className="text-[9px] font-bold text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.5 rounded-full uppercase">Lead</span>}
-                    </div>
-                    {/* Both DOB and Age clearly displayed together */}
-                    {(() => {
-                      const displayAge = (t.age !== undefined && t.age !== null && t.age !== '') ? t.age : calculateAgeFromDob(t.dob);
-                      if (!t.dob && (displayAge === undefined || displayAge === null || displayAge === '')) return null;
-                      return (
-                        <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
-                          {t.dob && (
-                            <span className="text-[10.5px] text-slate-600 font-medium bg-slate-50 border border-slate-200 px-2 py-0.5 rounded">
-                              DOB: {formatDate(t.dob)}
-                            </span>
-                          )}
-                          {displayAge !== undefined && displayAge !== null && displayAge !== '' && (
-                            <span className="text-[10.5px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
-                              Age: {displayAge} yrs
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })()}
-                    {(t.email || t.phone) && <p className="text-[10px] text-slate-400 mt-0.5">{[t.email, t.phone].filter(Boolean).join(' · ')}</p>}
-                    {t.panCard && (
-                      <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-xs text-slate-700">
-                        <span className="text-[10px] font-semibold text-slate-400 uppercase">PAN:</span>
-                        <span className="font-mono font-bold text-slate-800 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded tracking-wide text-[11px]">{t.panCard}</span>
-                      </div>
-                    )}
-                    {(t.passportNumber || t.issuingCountry) && (
-                      <div className={`mt-2 pt-2 ${!t.panCard ? "border-t border-slate-100" : ""}`}>
-                        <p className="text-[10px] text-slate-500">Passport: <span className="text-slate-800 font-bold font-mono text-[11px]">{t.passportNumber || '—'}</span></p>
-                        <div className="flex gap-3 mt-0.5">
-                          <p className="text-[10px] text-slate-500">Exp: <span className="text-slate-700 font-medium">{t.passportExpiry ? formatDate(t.passportExpiry) : '—'}</span></p>
-                          <p className="text-[10px] text-slate-500">Country: <span className="text-slate-700 font-medium">{t.issuingCountry || '—'}</span></p>
-                        </div>
-                      </div>
                     )}
                   </div>
-                );
-
-                // Build passenger list for a single booking object
-                const buildPassengerList = (b: any) => {
-                  const primary = b.primaryTraveller;
-                  const details: any[] = b.travellersDetails || [];
-                  const list: any[] = [];
-                  // Always include primaryTraveller as the lead card
-                  if (primary?.firstName) {
-                    const matchedDetail = details.find(d => d.name?.toLowerCase() === `${primary.firstName} ${primary.lastName || ''}`.trim().toLowerCase());
-                    list.push({
-                      name: `${primary.firstName} ${primary.lastName || ''}`.trim(),
-                      email: primary.email,
-                      phone: primary.phone,
-                      type: 'adult',
-                      gender: (primary as any).gender || matchedDetail?.gender,
-                      dob: (primary as any).dob || matchedDetail?.dob,
-                      age: (primary as any).age !== undefined ? (primary as any).age : matchedDetail?.age,
-                      passportNumber: (primary as any).passportNumber || matchedDetail?.passportNumber,
-                      passportExpiry: (primary as any).passportExpiry || matchedDetail?.passportExpiry,
-                      issuingCountry: (primary as any).issuingCountry || matchedDetail?.issuingCountry,
-                      panCard: primary.panCard || matchedDetail?.panCard,
-                      _isPrimary: true,
-                    });
-                  }
-                  // Add travellersDetails, skipping if name matches primary (dedup)
-                  details.forEach((d, dIdx) => {
-                    const isDuplicate = primary?.firstName && d.name?.toLowerCase() === `${primary.firstName} ${primary.lastName || ''}`.trim().toLowerCase();
-                    if (!isDuplicate) list.push({ ...d, _detailsIndex: dIdx });
-                  });
-                  return { list, details };
-                };
-
-                // GROUP TOUR: 2+ bookings — one section per booking/family
-                if (op.bookings && op.bookings.length > 1) {
-                  return (
-                    <div className="space-y-4">
-                      {op.bookings.map((b: any, bIdx: number) => {
-                        const { list, details } = buildPassengerList(b);
-                        const primaryName = b.primaryTraveller?.firstName
-                          ? `${b.primaryTraveller.firstName} ${b.primaryTraveller.lastName || ''}`.trim()
-                          : (op.customers?.[bIdx]?.name || `Customer ${bIdx + 1}`);
-                        return (
-                          <div key={b._id} className="border border-slate-200 rounded-xl overflow-hidden">
-                            <div className="bg-indigo-50/60 px-4 py-2.5 border-b border-slate-200 flex justify-between items-center">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-indigo-900">{primaryName}</span>
-                                <span className="text-[10px] text-slate-400 font-mono bg-white border border-slate-200 px-1.5 py-0.5 rounded">{b.bookingId || b._id}</span>
-                              </div>
-                              <span className="text-[10px] font-semibold text-indigo-700 bg-white border border-indigo-200 px-2 py-0.5 rounded">{list.length} Pax</span>
-                            </div>
-                            <div className="p-3 grid grid-cols-1 md:grid-cols-2 gap-3">
-                              {list.length === 0 && <p className="text-xs text-slate-400 p-2 col-span-2">No passenger details on this booking yet.</p>}
-                              {list.map((t: any, idx: number) => {
-                                const detailsIdx = t._detailsIndex !== undefined ? t._detailsIndex : (idx - (b.primaryTraveller?.firstName ? 1 : 0));
-                                return (
-                                  <PassengerCard
-                                    key={idx}
-                                    t={t}
-                                    onEdit={
-                                      t._isPrimary
-                                        ? () => openEditCustomerModal(b._id, b.primaryTraveller, t)
-                                        : () => openEditPassengerModal(b._id, detailsIdx, t)
-                                    }
-                                    onRemove={
-                                      t._isPrimary
-                                        ? undefined
-                                        : () => handleRemovePassenger(b._id, detailsIdx)
-                                    }
-                                  />
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                }
-
-                // PRIVATE TOUR: single booking
-                const singleBooking = (op.bookings && op.bookings.length === 1 ? op.bookings[0] : op.booking) as any;
-                if (singleBooking) {
-                  const { list } = buildPassengerList(singleBooking);
-                  
-                  // Fallback: if booking has no primaryTraveller, use op.customer snapshot
-                  const fallbackList = list.length === 0 && op.customer?.name ? [{
-                    name: op.customer.name,
-                    email: op.customer.email,
-                    phone: op.customer.phone,
-                    type: 'adult',
-                    _isPrimary: true,
-                  }] : list;
-
-                  if (fallbackList.length === 0) {
-                    return (
-                      <div className="text-center py-4 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-                        <p className="text-xs text-slate-500">No passenger details added yet.</p>
-                      </div>
-                    );
-                  }
-                  return (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {fallbackList.map((t: any, idx: number) => {
-                        const detailsIdx = t._detailsIndex !== undefined ? t._detailsIndex : (idx - (singleBooking.primaryTraveller?.firstName ? 1 : 0));
-                        return (
-                          <PassengerCard
-                            key={idx}
-                            t={t}
-                            onEdit={
-                              t._isPrimary
-                                ? () => openEditCustomerModal(singleBooking._id, singleBooking.primaryTraveller || { firstName: op.customer?.name?.split(' ')?.[0] || '', lastName: op.customer?.name?.split(' ').slice(1).join(' ') || '', email: op.customer?.email || '', phone: op.customer?.phone || '', panCard: '' }, t)
-                                : () => openEditPassengerModal(singleBooking._id, detailsIdx, t)
-                            }
-                            onRemove={
-                              t._isPrimary
-                                ? undefined
-                                : () => handleRemovePassenger(singleBooking._id, detailsIdx)
-                            }
-                          />
-                        );
-                      })}
-                    </div>
-                  );
-                }
-                return null;
-              })()}
+                  <button onClick={recalculate} className="text-[10px] text-cyan-600 font-semibold hover:underline mt-auto mb-1">Recalculate</button>
+                </div>
+              </div>
             </div>
-          )}
 
-          {/* ACCOMMODATIONS & HOTELS FROM PACKAGE / BOOKING */}
-          {(() => {
-            const singleB = (op.bookings && op.bookings.length > 0 ? op.bookings[0] : op.booking) as any;
-            const bookedStays: any[] = singleB?.package?.stays || op.package?.stays || op.booking?.package?.stays || [];
-            const selectedOptions: any[] = singleB?.selectedHotelOptions || op.booking?.selectedHotelOptions || [];
-
-            if (!bookedStays || bookedStays.length === 0) return null;
-
-            return (
+            {(op.booking || (op.bookings && op.bookings.length > 0)) && (
               <div className="bg-white rounded-xl border border-slate-200 p-5 mt-4">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <Building2 size={16} className="text-cyan-600" />
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      Accommodations & Hotels ({bookedStays.length})
+                <div className="flex justify-between items-center mb-4">
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">Passenger Details</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {(() => {
+                        const totalAdults = hasCustomers
+                          ? op.customers.reduce((sum: number, c: any) => sum + (c.adults || c.pax || 1), 0)
+                          : (op.customer?.adults || op.customer?.pax || op.booking?.package?.adultCount || 1);
+                        const totalChildren = hasCustomers
+                          ? op.customers.reduce((sum: number, c: any) => sum + (c.children || 0), 0)
+                          : (op.customer?.children || op.booking?.package?.childCount || 0);
+
+                        return `Total Pax: ${totalAdults} Adult(s)${totalChildren > 0 ? `, ${totalChildren} Child(ren)` : ''}`;
+                      })()}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setTab("accommodation")}
-                    className="text-xs font-semibold text-cyan-600 hover:text-cyan-700 bg-cyan-50 hover:bg-cyan-100 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
-                  >
-                    <Home size={13} />
-                    Manage in Stay Tab ({accommodations.length})
+                  <button onClick={() => {
+                    const defaultFlight = priceUnit === 'person' && paxCount > 0 ? Math.round(flightBilled / paxCount) : (rawFlight || 0);
+                    const defaultLand = priceUnit === 'person' && paxCount > 0 ? Math.round(landBilled / paxCount) : (rawLand || 0);
+                    const defaultVisa = priceUnit === 'person' && paxCount > 0 && visaBilled > 0 ? Math.round(visaBilled / paxCount) : (rawVisa || 0);
+                    setPassengerFlightEnabled(defaultFlight > 0);
+                    setPassengerFlightPrice(defaultFlight > 0 ? String(defaultFlight) : "");
+                    setPassengerLandEnabled(defaultLand > 0);
+                    setPassengerLandPrice(defaultLand > 0 ? String(defaultLand) : "");
+                    setPassengerVisaEnabled(defaultVisa > 0);
+                    setPassengerVisaPrice(defaultVisa > 0 ? String(defaultVisa) : "");
+                    setBillExtra(defaultFlight > 0 || defaultLand > 0 || defaultVisa > 0);
+                    setExtraAmount("");
+                    setPassengerModalOpen(true);
+                  }} className="px-3 py-1.5 bg-cyan-50 text-cyan-700 hover:bg-cyan-100 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1">
+                    <Plus size={14} /> Add Passenger
                   </button>
                 </div>
 
-                <div className="space-y-3">
-                  {bookedStays.map((stay: any, idx: number) => {
-                    const selected = selectedOptions.find((s: any) => s.stayIndex === idx || (s.stayName && (s.stayName === stay.name || s.stayName === stay.hotelName || s.stayName === stay.stayLocation)));
-                    const opsAcc = accommodations[idx];
-                    const hotelName = opsAcc?.name || selected?.hotelName || stay.hotelName || stay.name || "Standard Accommodation";
-                    const roomType = opsAcc?.roomCategory || selected?.roomType || stay.roomType;
-                    const rating = selected?.hotelRating || selected?.rating || stay.hotelRating || stay.rating;
-                    const priceDiff = selected?.priceDifferenceApplied || 0;
-                    const isOverriddenInOps = opsAcc?.name && selected?.hotelName && opsAcc.name.trim().toLowerCase() !== selected.hotelName.trim().toLowerCase();
+                {(() => {
+                  // Shared passenger card renderer
+                  const PassengerCard = ({ t, onRemove, onEdit }: { t: any; onRemove?: () => void, onEdit?: () => void }) => (
+                    <div className="p-3 border border-slate-100 bg-white shadow-sm rounded-lg relative group">
+                      <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-all flex items-center gap-1">
+                        {onEdit && (
+                          <button onClick={onEdit} className="text-slate-400 hover:text-cyan-600 p-1 rounded hover:bg-slate-100 transition" title="Edit Passenger Details">
+                            <Edit2 size={12} />
+                          </button>
+                        )}
+                        {onRemove && (
+                          <button onClick={onRemove} className="text-red-400 hover:text-red-600 p-1 rounded hover:bg-red-50 transition" title="Remove">
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${t.type === 'child' ? 'bg-emerald-100 text-emerald-700' : t.type === 'infant' ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'}`}>
+                          {t.type || 'Adult'}
+                        </span>
+                        {t.gender && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-100 text-slate-700 border border-slate-200 capitalize">
+                            {t.gender}
+                          </span>
+                        )}
+                        <p
+                          onClick={onEdit}
+                          className={`text-sm font-bold text-slate-800 ${onEdit ? "cursor-pointer hover:text-cyan-700 transition" : ""}`}
+                          title={onEdit ? "Click to edit passenger" : undefined}
+                        >
+                          {t.name}
+                        </p>
+                        {t._isPrimary && <span className="text-[9px] font-bold text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.5 rounded-full uppercase">Lead</span>}
+                      </div>
+                      {/* Both DOB and Age clearly displayed together */}
+                      {(() => {
+                        const displayAge = (t.age !== undefined && t.age !== null && t.age !== '') ? t.age : calculateAgeFromDob(t.dob);
+                        if (!t.dob && (displayAge === undefined || displayAge === null || displayAge === '')) return null;
+                        return (
+                          <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
+                            {t.dob && (
+                              <span className="text-[10.5px] text-slate-600 font-medium bg-slate-50 border border-slate-200 px-2 py-0.5 rounded">
+                                DOB: {formatDate(t.dob)}
+                              </span>
+                            )}
+                            {displayAge !== undefined && displayAge !== null && displayAge !== '' && (
+                              <span className="text-[10.5px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
+                                Age: {displayAge} yrs
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
+                      {(t.email || t.phone) && <p className="text-[10px] text-slate-400 mt-0.5">{[t.email, t.phone].filter(Boolean).join(' · ')}</p>}
+                      {t.panCard && (
+                        <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-xs text-slate-700">
+                          <span className="text-[10px] font-semibold text-slate-400 uppercase">PAN:</span>
+                          <span className="font-mono font-bold text-slate-800 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded tracking-wide text-[11px]">{t.panCard}</span>
+                        </div>
+                      )}
+                      {(t.passportNumber || t.issuingCountry) && (
+                        <div className={`mt-2 pt-2 ${!t.panCard ? "border-t border-slate-100" : ""}`}>
+                          <p className="text-[10px] text-slate-500">Passport: <span className="text-slate-800 font-bold font-mono text-[11px]">{t.passportNumber || '—'}</span></p>
+                          <div className="flex gap-3 mt-0.5">
+                            <p className="text-[10px] text-slate-500">Exp: <span className="text-slate-700 font-medium">{t.passportExpiry ? formatDate(t.passportExpiry) : '—'}</span></p>
+                            <p className="text-[10px] text-slate-500">Country: <span className="text-slate-700 font-medium">{t.issuingCountry || '—'}</span></p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
 
+                  // Build passenger list for a single booking object
+                  const buildPassengerList = (b: any) => {
+                    const primary = b.primaryTraveller;
+                    const details: any[] = b.travellersDetails || [];
+                    const list: any[] = [];
+                    // Always include primaryTraveller as the lead card
+                    if (primary?.firstName) {
+                      const matchedDetail = details.find(d => d.name?.toLowerCase() === `${primary.firstName} ${primary.lastName || ''}`.trim().toLowerCase());
+                      list.push({
+                        name: `${primary.firstName} ${primary.lastName || ''}`.trim(),
+                        email: primary.email,
+                        phone: primary.phone,
+                        type: 'adult',
+                        gender: (primary as any).gender || matchedDetail?.gender,
+                        dob: (primary as any).dob || matchedDetail?.dob,
+                        age: (primary as any).age !== undefined ? (primary as any).age : matchedDetail?.age,
+                        passportNumber: (primary as any).passportNumber || matchedDetail?.passportNumber,
+                        passportExpiry: (primary as any).passportExpiry || matchedDetail?.passportExpiry,
+                        issuingCountry: (primary as any).issuingCountry || matchedDetail?.issuingCountry,
+                        panCard: primary.panCard || matchedDetail?.panCard,
+                        _isPrimary: true,
+                      });
+                    }
+                    // Add travellersDetails, skipping if name matches primary (dedup)
+                    details.forEach((d, dIdx) => {
+                      const isDuplicate = primary?.firstName && d.name?.toLowerCase() === `${primary.firstName} ${primary.lastName || ''}`.trim().toLowerCase();
+                      if (!isDuplicate) list.push({ ...d, _detailsIndex: dIdx });
+                    });
+                    return { list, details };
+                  };
+
+                  // GROUP TOUR: 2+ bookings — one section per booking/family
+                  if (op.bookings && op.bookings.length > 1) {
                     return (
-                      <div key={idx} className="p-4 rounded-xl border border-slate-100 bg-slate-50/60 space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-cyan-100 text-cyan-700 font-bold text-xs flex items-center justify-center">
-                              {idx + 1}
-                            </span>
-                            <span className="text-xs font-bold text-slate-800">{stay.stayLocation || stay.address || stay.city || stay.name || `Stay ${idx + 1}`}</span>
-                            {stay.nights && (
-                              <span className="text-xs text-slate-400">({stay.nights} {stay.nights > 1 ? "Nights" : "Night"})</span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            {stay.hasOptions && stay.options && stay.options.length > 1 && (
-                              <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
-                                {stay.options.length} options available
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => openChangeHotelModal(idx, stay, selected, opsAcc)}
-                              className="flex items-center gap-1 text-[11px] font-bold text-cyan-700 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 px-2 py-0.5 rounded-lg transition-colors cursor-pointer"
-                              title="Change Hotel Selection"
-                            >
-                              <Edit2 size={11} /> Change Hotel
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-200/60">
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
-                                <Building2 size={14} className="text-slate-400" />
-                                {hotelName}
-                              </p>
-                              {isOverriddenInOps && (
-                                <span className="text-[10px] text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.2 rounded font-bold">
-                                  Assigned in Ops
-                                </span>
-                              )}
+                      <div className="space-y-4">
+                        {op.bookings.map((b: any, bIdx: number) => {
+                          const { list, details } = buildPassengerList(b);
+                          const primaryName = b.primaryTraveller?.firstName
+                            ? `${b.primaryTraveller.firstName} ${b.primaryTraveller.lastName || ''}`.trim()
+                            : (op.customers?.[bIdx]?.name || `Customer ${bIdx + 1}`);
+                          return (
+                            <div key={b._id} className="border border-slate-200 rounded-xl overflow-hidden">
+                              <div className="bg-indigo-50/60 px-4 py-2.5 border-b border-slate-200 flex justify-between items-center">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-bold text-indigo-900">{primaryName}</span>
+                                  <span className="text-[10px] text-slate-400 font-mono bg-white border border-slate-200 px-1.5 py-0.5 rounded">{b.bookingId || b._id}</span>
+                                </div>
+                                <span className="text-[10px] font-semibold text-indigo-700 bg-white border border-indigo-200 px-2 py-0.5 rounded">{list.length} Pax</span>
+                              </div>
+                              <div className="p-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                                {list.length === 0 && <p className="text-xs text-slate-400 p-2 col-span-2">No passenger details on this booking yet.</p>}
+                                {list.map((t: any, idx: number) => {
+                                  const detailsIdx = t._detailsIndex !== undefined ? t._detailsIndex : (idx - (b.primaryTraveller?.firstName ? 1 : 0));
+                                  return (
+                                    <PassengerCard
+                                      key={idx}
+                                      t={t}
+                                      onEdit={
+                                        t._isPrimary
+                                          ? () => openEditCustomerModal(b._id, b.primaryTraveller, t)
+                                          : () => openEditPassengerModal(b._id, detailsIdx, t)
+                                      }
+                                      onRemove={
+                                        t._isPrimary
+                                          ? undefined
+                                          : () => handleRemovePassenger(b._id, detailsIdx)
+                                      }
+                                    />
+                                  );
+                                })}
+                              </div>
                             </div>
-                            <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
-                              {rating && (
-                                <span className="flex items-center gap-1 text-amber-500 font-semibold">
-                                  <Star size={12} className="fill-amber-400 text-amber-400" />
-                                  {rating} Star
-                                </span>
-                              )}
-                              {roomType && (
-                                <span className="flex items-center gap-1 text-slate-600">
-                                  <BedDouble size={12} className="text-slate-400" />
-                                  {roomType}
-                                </span>
-                              )}
-                              {isOverriddenInOps && (
-                                <span className="text-[11px] text-slate-400">
-                                  (Original: {selected?.hotelName || stay.hotelName || stay.name})
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <div>
-                            {priceDiff > 0 ? (
-                              <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-full">
-                                +₹{priceDiff.toLocaleString()} / person upgrade
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                                Included (Default Hotel)
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                          );
+                        })}
                       </div>
                     );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
-
-          {(op.booking?.package?.description || op.package?.description || op.bookings?.[0]?.package?.description) && (
-            <div className="bg-white rounded-xl border border-slate-200 p-5 mt-4">
-              <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Package Description</p>
-              <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{op.booking?.package?.description || op.package?.description || op.bookings?.[0]?.package?.description}</p>
-            </div>
-          )}
-
-          {(() => {
-            let changes: any[] = [];
-            if (op.bookings && op.bookings.length > 0) changes = op.bookings.flatMap((b: any) => b.dateChangeHistory || []);
-            else if (op.booking) changes = op.booking.dateChangeHistory || [];
-            
-            if (changes.length === 0) return null;
-            return (
-              <div className="bg-amber-50 rounded-xl border border-amber-200 p-4 mt-4">
-                <p className="text-[10px] font-bold text-amber-800 uppercase flex items-center gap-2 mb-2">
-                  <Wand2 size={14} /> Date Change History
-                </p>
-                <div className="space-y-2">
-                  {changes.map((h: any, i: number) => (
-                    <div key={i} className="text-xs text-amber-900 border-l-2 border-amber-300 pl-2">
-                      <p>Travel dates changed from <span className="font-bold">{formatDate(h.oldDate)}</span> to <span className="font-bold">{formatDate(h.newDate)}</span></p>
-                      <p className="italic opacity-80 mt-1">"{h.reason}"</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
-          
-          {(() => {
-            const it = op.booking?.package?.itinerary || op.package?.itinerary || op.bookings?.[0]?.package?.itinerary;
-            if (!it || it.length === 0) return null;
-            return (
-              <div className="bg-white rounded-xl border border-slate-200 p-5 mt-4">
-                <p className="text-[10px] font-bold text-slate-400 uppercase mb-3">Package Itinerary ({it.length} Days)</p>
-                <div className="space-y-4">
-                  {it.map((day: any, i: number) => (
-                    <div key={i} className="border-l-2 border-cyan-300 pl-4 py-1">
-                      <p className="text-xs font-bold text-slate-800">Day {day.day}: {day.title}</p>
-                      {day.description && <p className="text-xs text-slate-600 mt-1">{day.description}</p>}
-                      {day.activities && day.activities.length > 0 && (
-                        <p className="text-[10px] text-slate-500 mt-1.5 font-medium bg-slate-50 px-2 py-1 rounded inline-block">
-                          Activities: {day.activities.map((a: any) => typeof a === 'string' ? a : (a.title || a.name || '')).filter(Boolean).join(', ')}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
-        </div>
-      )}
-
-      {/* TRANSPORTATION */}
-      {tab === "transport" && (
-        <div className="space-y-3">
-          {/* FLIGHT PAYMENT STATUS BANNER */}
-          <div className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
-            flightBilled === 0
-              ? "bg-slate-50 border-slate-200"
-              : flightPaid >= flightBilled
-              ? "bg-emerald-50 border-emerald-200"
-              : flightPaid > 0
-              ? "bg-amber-50 border-amber-200"
-              : "bg-red-50 border-red-200"
-          }`}>
-            <div className="flex items-center gap-3">
-              <span className="text-2xl">{transportEmoji}</span>
-              <div>
-                <p className="text-xs font-bold text-slate-800">
-                  {transportTerm} Charges & Payment Status (Customer)
-                </p>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Customer {transportTerm} Charge: <strong className="text-slate-900 font-semibold">{formatCurrency(flightBilled)}</strong>
-                  {" · "}
-                  Customer Paid: <strong className={flightPaid >= flightBilled && flightBilled > 0 ? "text-emerald-700 font-bold" : "text-amber-700 font-bold"}>{formatCurrency(flightPaid)}</strong>
-                  {" · "}
-                  Pending: <strong className={flightBilled - flightPaid > 0 ? "text-red-700 font-bold" : "text-slate-700 font-medium"}>{formatCurrency(Math.max(0, flightBilled - flightPaid))}</strong>
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const val = prompt(`Update Quoted ${transportTerm} Price (₹):`, String(flightBilled));
-                  if (val !== null && val.trim() !== "" && !isNaN(Number(val))) {
-                    handleSyncPricing({ component: "flight", price: Number(val) });
                   }
-                }}
-                className="px-2.5 py-1 bg-white border border-sky-300 hover:bg-sky-50 text-sky-800 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-2xs"
-                title={`Edit Quoted ${transportTerm} Price`}
-              >
-                <Edit2 size={12} />
-                <span>✏️ Quoted {transportTerm}: {formatCurrency(flightBilled)}</span>
-              </button>
-              <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                flightBilled === 0
-                  ? "bg-slate-200 text-slate-700"
-                  : flightPaid >= flightBilled
-                  ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                  : flightPaid > 0
-                  ? "bg-amber-100 text-amber-800 border border-amber-300"
-                  : "bg-red-100 text-red-800 border border-red-300"
-              }`}>
-                {flightBilled === 0
-                  ? `No ${transportTerm} Charge`
-                  : flightPaid >= flightBilled
-                  ? `✓ ${transportTerm} Fully Paid (Ready to Ticket)`
-                  : flightPaid > 0
-                  ? "⚠️ Partially Paid"
-                  : `⚠️ ${transportTerm} Payment Pending — Do Not Ticket Yet`}
-              </span>
-            </div>
-          </div>
 
-          <datalist id="vehicle-type-opts">
-            <option value="Car" /><option value="SUV" /><option value="Innova" />
-            <option value="Tempo Traveller" /><option value="Bus" /><option value="Mini Bus" />
-            <option value="Sleeper AC Bus" /><option value="VIP Cabin Bus" /><option value="Intercity Bus" />
-            <option value="Van" /><option value="Auto Rickshaw" /><option value="Ferry" />
-            <option value="Speed Boat" /><option value="Flight" /><option value="Train" />
-            <option value="Buggy" /><option value="Bike" /><option value="Other" />
-          </datalist>
+                  // PRIVATE TOUR: single booking
+                  const singleBooking = (op.bookings && op.bookings.length === 1 ? op.bookings[0] : op.booking) as any;
+                  if (singleBooking) {
+                    const { list } = buildPassengerList(singleBooking);
 
-          <datalist id="airline-opts">
-            <option value="VietJet Air" /><option value="IndiGo" /><option value="Air India" />
-            <option value="Thai Airways" /><option value="AirAsia" /><option value="Singapore Airlines" />
-            <option value="Emirates" /><option value="Qatar Airways" /><option value="Etihad Airways" />
-            <option value="flydubai" /><option value="Malaysia Airlines" /><option value="SriLankan Airlines" />
-            <option value="Akasa Air" /><option value="SpiceJet" /><option value="Vistara" />
-            <option value="Batik Air" /><option value="Scoot" /><option value="Gulf Air" /><option value="Oman Air" />
-          </datalist>
+                    // Fallback: if booking has no primaryTraveller, use op.customer snapshot
+                    const fallbackList = list.length === 0 && op.customer?.name ? [{
+                      name: op.customer.name,
+                      email: op.customer.email,
+                      phone: op.customer.phone,
+                      type: 'adult',
+                      _isPrimary: true,
+                    }] : list;
 
-          <div className="flex flex-wrap justify-between items-center gap-2">
-            <p className="text-sm font-semibold text-slate-700">{transports.length} Flight, Train &amp; Intercity Bus Service(s)</p>
-            <div className="flex flex-wrap gap-2">
-              {op.package && transports.length > 0 && <button onClick={importFromItinerary} disabled={importing} className="flex items-center gap-1 px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 disabled:opacity-50"><Wand2 size={14} /> {importing ? "..." : "Re-import"}</button>}
-              <button onClick={async () => { const res = await api.post(`/operations/${id}/transports`, { type: "flight", title: "", airline: "", flightNumber: "", pnr: "", vendorName: "", vendorContact: "", vendorEmail: "", vendorCost: 0, sellingPrice: 0, paymentStatus: "pending", remarks: "", legs: [{ from: "", to: "", date: "", tripDay: "", vehicleType: "Flight", airline: "", flightNumber: "", pnr: "", departureTime: "", arrivalTime: "", notes: "" }] }); appendCreatedItem("transports", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Flight / Train</button>
-              <button onClick={async () => { const res = await api.post(`/operations/${id}/transports`, { type: "bus", title: "Intercity Bus", airline: "", flightNumber: "", pnr: "", vendorName: "", vendorContact: "", vendorEmail: "", vendorCost: 0, sellingPrice: 0, paymentStatus: "pending", remarks: "", legs: [{ from: "", to: "", date: "", tripDay: "", vehicleType: "Sleeper AC Bus", airline: "", flightNumber: "", pnr: "", departureTime: "", arrivalTime: "", vehicleNumber: "", driverContact: "", duration: "", notes: "", ticketUrl: "" }] }); appendCreatedItem("transports", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Intercity Bus</button>
-            </div>
-          </div>
-
-          {op.package && transports.length === 0 && (
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-blue-100 text-blue-600 rounded-full"><Wand2 size={16} /></div>
-                <div>
-                  <p className="text-sm font-bold text-blue-900">Import from Itinerary</p>
-                  <p className="text-xs text-blue-700 mt-0.5">This operation is linked to a package. Click to auto-fill flights and trains from the itinerary.</p>
-                </div>
+                    if (fallbackList.length === 0) {
+                      return (
+                        <div className="text-center py-4 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                          <p className="text-xs text-slate-500">No passenger details added yet.</p>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {fallbackList.map((t: any, idx: number) => {
+                          const detailsIdx = t._detailsIndex !== undefined ? t._detailsIndex : (idx - (singleBooking.primaryTraveller?.firstName ? 1 : 0));
+                          return (
+                            <PassengerCard
+                              key={idx}
+                              t={t}
+                              onEdit={
+                                t._isPrimary
+                                  ? () => openEditCustomerModal(singleBooking._id, singleBooking.primaryTraveller || { firstName: op.customer?.name?.split(' ')?.[0] || '', lastName: op.customer?.name?.split(' ').slice(1).join(' ') || '', email: op.customer?.email || '', phone: op.customer?.phone || '', panCard: '' }, t)
+                                  : () => openEditPassengerModal(singleBooking._id, detailsIdx, t)
+                              }
+                              onRemove={
+                                t._isPrimary
+                                  ? undefined
+                                  : () => handleRemovePassenger(singleBooking._id, detailsIdx)
+                              }
+                            />
+                          );
+                        })}
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
               </div>
-              <button onClick={importFromItinerary} disabled={importing} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors">
-                {importing ? "Importing..." : "Auto-Fill"}
-              </button>
-            </div>
-          )}
+            )}
 
-          {selectedTransports.size > 1 && (
-            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 flex items-center justify-between">
-              <p className="text-sm font-bold text-indigo-900">{selectedTransports.size} items selected</p>
-              <button onClick={() => handleGroupItems('transports', Array.from(selectedTransports))} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors">
-                Merge Selected Services
-              </button>
-            </div>
-          )}
+            {/* ACCOMMODATIONS & HOTELS FROM PACKAGE / BOOKING */}
+            {(() => {
+              const singleB = (op.bookings && op.bookings.length > 0 ? op.bookings[0] : op.booking) as any;
+              const bookedStays: any[] = singleB?.package?.stays || op.package?.stays || op.booking?.package?.stays || [];
+              const selectedOptions: any[] = singleB?.selectedHotelOptions || op.booking?.selectedHotelOptions || [];
 
-          {(() => {
-            const grouped: any[] = [];
-            const processed = new Set();
-            transports.forEach((t, idx) => {
-              if (processed.has(t._id)) return;
-              if (t.groupId) {
-                const groupItems = transports.map((item, i) => ({ item, i })).filter(x => x.item.groupId === t.groupId);
-                groupItems.forEach(x => processed.add(x.item._id));
-                const masterInfo = groupItems.find(x => x.item.isGroupMaster) || groupItems[0];
-                grouped.push({ isGroup: true, groupId: t.groupId, items: groupItems, masterInfo });
-              } else {
-                processed.add(t._id);
-                grouped.push({ isGroup: false, item: t, idx });
-              }
-            });
+              if (!bookedStays || bookedStays.length === 0) return null;
 
-            const renderTransportCard = (t: any, idx: number, isGrouped: boolean) => (
-              <div key={t._id} className={`bg-white rounded-xl border p-4 space-y-4 ${dirtyTransportIds.has(t._id) ? "border-amber-400 ring-1 ring-amber-200" : t.isUrgent ? "border-red-300 bg-red-50/20" : "border-slate-200"} ${isGrouped ? 'shadow-sm' : 'mb-4'}`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    {!isGrouped && (
-                      <input type="checkbox" checked={selectedTransports.has(t._id)} onChange={(e) => {
-                        const s = new Set(selectedTransports);
-                        if (e.target.checked) s.add(t._id); else s.delete(t._id);
-                        setSelectedTransports(s);
-                      }} className="w-3.5 h-3.5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500 cursor-pointer" />
-                    )}
-                    <span className="text-xs font-bold text-cyan-700">#{idx + 1}</span>
-                    {dirtyTransportIds.has(t._id) && (
-                      <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded text-[10px] font-bold">Unsaved</span>
-                    )}
-                    <select value={t.type || "other"} onChange={(e) => {
-                      const newType = e.target.value;
-                      const u = [...transports];
-                      const prev = u[idx];
-                      const updatedLegs = (prev.legs || []).map((leg: any) => {
-                        const vt = (leg.vehicleType || "").trim().toLowerCase();
-                        if (newType === "train" && (!vt || vt === "flight" || vt === "intercity bus" || vt === "sleeper ac bus")) return { ...leg, vehicleType: "Train" };
-                        if (newType === "bus" && (!vt || vt === "flight" || vt === "train")) return { ...leg, vehicleType: "Intercity Bus" };
-                        if (newType === "flight" && (!vt || vt === "train" || vt === "intercity bus" || vt === "sleeper ac bus")) return { ...leg, vehicleType: "Flight" };
-                        return leg;
-                      });
-                      let updatedTitle = prev.title || "";
-                      if (newType === "train") {
-                        if (/^(flights?|intercity\s+bus)(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "";
-                        else if (/\b(flights?|bus)\b/i.test(updatedTitle)) updatedTitle = updatedTitle.replace(/\b(flights?|intercity\s+bus|bus)\b/gi, "Train").replace(/\s+/g, " ").trim();
-                      } else if (newType === "bus") {
-                        if (/^(flights?|trains?)(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "Intercity Bus";
-                      } else if (newType === "flight") {
-                        if (/^(trains?|intercity\s+bus)(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "";
-                        else if (/\btrains?\b/i.test(updatedTitle)) updatedTitle = updatedTitle.replace(/\btrains?\b/gi, "Flight").replace(/\s+/g, " ").trim();
-                      }
-                      u[idx] = { ...prev, type: newType, title: updatedTitle, legs: updatedLegs };
-                      setTransports(u);
-                    }} className="text-xs font-bold text-slate-700 bg-transparent border-none focus:ring-0 cursor-pointer p-0">
-                      {TRANSPORT_TYPES.map(tt => <option key={tt.v} value={tt.v}>{tt.l} Group</option>)}
-                    </select>
-                    {t.isUrgent && <span className="text-[10px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded-full">URGENT</span>}
-                    {t.legs.length > 1 && <span className="text-[10px] font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">{t.legs.length} legs</span>}
-                  </div>
-                  <div className="flex gap-2">
-                    <button onClick={() => saveItem("transports", t._id, transports[idx])} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${dirtyTransportIds.has(t._id) ? "bg-amber-500 text-white hover:bg-amber-600 shadow-sm" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}>
-                      {saving === t._id ? "..." : <><Check size={10} /> {dirtyTransportIds.has(t._id) ? "Save*" : "Save"}</>}
+              return (
+                <div className="bg-white rounded-xl border border-slate-200 p-5 mt-4">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2">
+                      <Building2 size={16} className="text-cyan-600" />
+                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                        Accommodations & Hotels ({bookedStays.length})
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTab("accommodation")}
+                      className="text-xs font-semibold text-cyan-600 hover:text-cyan-700 bg-cyan-50 hover:bg-cyan-100 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
+                    >
+                      <Home size={13} />
+                      Manage in Stay Tab ({accommodations.length})
                     </button>
-                    <button onClick={() => delItem("transports", t._id)} className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"><Trash2 size={14} /></button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {bookedStays.map((stay: any, idx: number) => {
+                      const selected = selectedOptions.find((s: any) => s.stayIndex === idx || (s.stayName && (s.stayName === stay.name || s.stayName === stay.hotelName || s.stayName === stay.stayLocation)));
+                      const opsAcc = accommodations[idx];
+                      const hotelName = opsAcc?.name || selected?.hotelName || stay.hotelName || stay.name || "Standard Accommodation";
+                      const roomType = opsAcc?.roomCategory || selected?.roomType || stay.roomType;
+                      const rating = selected?.hotelRating || selected?.rating || stay.hotelRating || stay.rating;
+                      const priceDiff = selected?.priceDifferenceApplied || 0;
+                      const isOverriddenInOps = opsAcc?.name && selected?.hotelName && opsAcc.name.trim().toLowerCase() !== selected.hotelName.trim().toLowerCase();
+
+                      return (
+                        <div key={idx} className="p-4 rounded-xl border border-slate-100 bg-slate-50/60 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <span className="w-5 h-5 rounded-full bg-cyan-100 text-cyan-700 font-bold text-xs flex items-center justify-center">
+                                {idx + 1}
+                              </span>
+                              <span className="text-xs font-bold text-slate-800">{stay.stayLocation || stay.address || stay.city || stay.name || `Stay ${idx + 1}`}</span>
+                              {stay.nights && (
+                                <span className="text-xs text-slate-400">({stay.nights} {stay.nights > 1 ? "Nights" : "Night"})</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {stay.hasOptions && stay.options && stay.options.length > 1 && (
+                                <span className="text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
+                                  {stay.options.length} options available
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openChangeHotelModal(idx, stay, selected, opsAcc)}
+                                className="flex items-center gap-1 text-[11px] font-bold text-cyan-700 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 px-2 py-0.5 rounded-lg transition-colors cursor-pointer"
+                                title="Change Hotel Selection"
+                              >
+                                <Edit2 size={11} /> Change Hotel
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-200/60">
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                                  <Building2 size={14} className="text-slate-400" />
+                                  {hotelName}
+                                </p>
+                                {isOverriddenInOps && (
+                                  <span className="text-[10px] text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.2 rounded font-bold">
+                                    Assigned in Ops
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
+                                {rating && (
+                                  <span className="flex items-center gap-1 text-amber-500 font-semibold">
+                                    <Star size={12} className="fill-amber-400 text-amber-400" />
+                                    {rating} Star
+                                  </span>
+                                )}
+                                {roomType && (
+                                  <span className="flex items-center gap-1 text-slate-600">
+                                    <BedDouble size={12} className="text-slate-400" />
+                                    {roomType}
+                                  </span>
+                                )}
+                                {isOverriddenInOps && (
+                                  <span className="text-[11px] text-slate-400">
+                                    (Original: {selected?.hotelName || stay.hotelName || stay.name})
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div>
+                              {priceDiff > 0 ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-full">
+                                  +₹{priceDiff.toLocaleString()} / person upgrade
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                                  Included (Default Hotel)
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
+              );
+            })()}
 
-                {!isGrouped && (
-                  <>
-                    <div>
-                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Transfer Title</p>
-                      <div className="grid grid-cols-1 gap-2">
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">
-                            Title
-                            <span className="ml-1 text-[8px] text-blue-500 normal-case font-normal">(auto-filled from itinerary — do not change)</span>
-                          </label>
-                          <Inp value={t.title || ""} onChange={(v) => { const u = [...transports]; u[idx] = { ...u[idx], title: v }; setTransports(u); }} placeholder="e.g. Airport Transfer — Day 1" />
-                        </div>
-                      </div>
-                    </div>
-                    <div>
-                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Vendor / Operator</p>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">
-                            Ticketing Partner / Vendor Name
-                            <span className="ml-1 text-[8px] text-slate-400 normal-case font-normal">(Internal supplier — not printed on voucher)</span>
-                          </label>
-                          <VendorPick
-                            value={t.vendorName || ""}
-                            onChange={(val, matched) => {
-                              setTransports((prev) => {
-                                const u = [...prev];
-                                if (!u[idx]) return prev;
-                                const vContact = matched ? (matched.phone || matched.contactPhone || matched.mobile || "") : u[idx].vendorContact;
-                                const vEmail = matched ? (matched.email || matched.contactEmail || "") : u[idx].vendorEmail;
-                                u[idx] = {
-                                  ...u[idx],
-                                  vendorName: val,
-                                  vendorContact: vContact !== undefined ? vContact : (u[idx].vendorContact || ""),
-                                  vendorEmail: vEmail !== undefined ? vEmail : (u[idx].vendorEmail || ""),
-                                };
-                                return u;
-                              });
-                            }}
-                            onSelectVendor={(v) => {
-                              setTransports((prev) => {
-                                const u = [...prev];
-                                if (!u[idx]) return prev;
-                                u[idx] = {
-                                  ...u[idx],
-                                  vendorName: v.name,
-                                  vendorContact: v.phone || v.contactPhone || v.mobile || u[idx].vendorContact || "",
-                                  vendorEmail: v.email || v.contactEmail || u[idx].vendorEmail || "",
-                                };
-                                return u;
-                              });
-                            }}
-                            vendors={vendorList}
-                            filterType={t.type === "train" ? "train" : t.type === "bus" ? "vehicle" : "flight"}
-                            placeholder={t.type === "bus" ? "e.g. 12Go Asia, RedBus, VRL..." : "e.g. IRCTC, MakeMyTrip, TBO, Ravi Travels..."}
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">Contact (Phone)</label>
-                          <Inp
-                            value={t.vendorContact || ""}
-                            onChange={(v) => {
-                              setTransports((prev) => {
-                                const u = [...prev];
-                                if (u[idx]) u[idx] = { ...u[idx], vendorContact: v };
-                                return u;
-                              });
-                            }}
-                            placeholder="+91 98765 43210"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">Email (optional)</label>
-                          <Inp
-                            value={t.vendorEmail || ""}
-                            onChange={(v) => {
-                              setTransports((prev) => {
-                                const u = [...prev];
-                                if (u[idx]) u[idx] = { ...u[idx], vendorEmail: v };
-                                return u;
-                              });
-                            }}
-                            placeholder="vendor@email.com"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                    <div>
-                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Payment</p>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label><Inp type="number" value={t.vendorCost} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) { const costNum = Number(v) || 0; u[idx] = { ...u[idx], vendorCost: costNum, ...(u[idx].paymentStatus?.toLowerCase() === "paid" ? { paidAmount: costNum } : {}) }; } return u; }); }} placeholder="0" /></div>
-                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label><Inp type="number" value={t.sellingPrice} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], sellingPrice: Number(v) }; return u; }); }} placeholder="0" /></div>
-                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label><Inp type="date" value={t.paymentDueDate?.split("T")[0] || ""} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], paymentDueDate: v }; return u; }); }} /></div>
-                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) { const nextPaid = v === "paid" ? (Number(u[idx].vendorCost) || 0) : v === "pending" ? 0 : (u[idx].paidAmount || 0); u[idx] = { ...u[idx], paymentStatus: v, paidAmount: nextPaid }; } return u; }); }} options={PAY_OPTS} /></div>
-                      </div>
-                      {(t.paymentStatus?.toLowerCase() === "partial") && (
-                        <PartialPaymentFields
-                          vendorCost={t.vendorCost}
-                          paidAmount={t.paidAmount}
-                          onChangePaidAmount={(val) => {
-                            setTransports((prev) => {
-                              const u = [...prev];
-                              if (u[idx]) u[idx] = { ...u[idx], paidAmount: val };
-                              return u;
-                            });
-                          }}
-                        />
-                      )}
-                    </div>
-                    <div>
-                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks / Notes</label>
-                      <Inp value={t.remarks || ""} onChange={(v) => { const u = [...transports]; u[idx] = { ...u[idx], remarks: v }; setTransports(u); }} placeholder="e.g. Night transfers included, toll charges extra..." />
-                    </div>
-                  </>
-                )}
 
-                <div className="border-t border-slate-100 pt-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Transfer Legs {t.legs.length > 1 ? `(${t.legs.length} segments — group transfer)` : "(single transfer)"}</p>
-                    <button
-                      onClick={() => {
-                        const u = [...transports];
-                        u[idx] = { ...u[idx], legs: [...u[idx].legs, { from: "", to: "", date: "", tripDay: "", vehicleType: "", notes: "" }] };
-                        setTransports(u);
-                      }}
-                      className="flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-600 rounded text-[10px] font-semibold hover:bg-slate-200 transition-colors"
-                    >
-                      <Plus size={10} /> Add Leg
-                    </button>
-                  </div>
+            {(op.booking?.package?.description || op.package?.description || op.bookings?.[0]?.package?.description) && (
+              <div className="bg-white rounded-xl border border-slate-200 p-5 mt-4">
+                <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Package Description</p>
+                <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{op.booking?.package?.description || op.package?.description || op.bookings?.[0]?.package?.description}</p>
+              </div>
+            )}
+
+            {(() => {
+              let changes: any[] = [];
+              if (op.bookings && op.bookings.length > 0) changes = op.bookings.flatMap((b: any) => b.dateChangeHistory || []);
+              else if (op.booking) changes = op.booking.dateChangeHistory || [];
+
+              if (changes.length === 0) return null;
+              return (
+                <div className="bg-amber-50 rounded-xl border border-amber-200 p-4 mt-4">
+                  <p className="text-[10px] font-bold text-amber-800 uppercase flex items-center gap-2 mb-2">
+                    <Wand2 size={14} /> Date Change History
+                  </p>
                   <div className="space-y-2">
-                    {(t.legs || []).map((leg: any, li: number) => (
-                      <div key={li} className="bg-slate-50 rounded-lg p-2.5 space-y-2">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[9px] font-bold text-slate-400 w-5 shrink-0">{li + 1}.</span>
-                          <input
-                            type="text"
-                            value={leg.from}
-                            onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], from: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                            placeholder="From (e.g. Pune Airport)"
-                            className="flex-1 px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                          />
-                          <span className="text-slate-300 text-xs shrink-0">→</span>
-                          <input
-                            type="text"
-                            value={leg.to}
-                            onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], to: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                            placeholder="To (e.g. Marriott Hotel)"
-                            className="flex-1 px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                          />
-                          {t.legs.length > 1 && (
-                            <button
-                              onClick={() => { const u = [...transports]; u[idx] = { ...u[idx], legs: u[idx].legs.filter((_, i) => i !== li) }; setTransports(u); }}
-                              className="p-1 text-red-400 hover:text-red-600 shrink-0"
-                            ><Trash2 size={12} /></button>
-                          )}
-                        </div>
-                        <div className="pl-5 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
-                          {t.type === "flight" && (
-                            <>
-                              <div>
-                                <label className="text-[8px] text-sky-700 font-bold uppercase block mb-1">✈️ Flight Name / Airline</label>
-                                <input
-                                  list="airline-opts"
-                                  type="text"
-                                  value={leg.airline || ""}
-                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], airline: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                                  placeholder="e.g. VietJet Air, IndiGo"
-                                  className="w-full px-2 py-1.5 border border-sky-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-sky-500 bg-white font-medium"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[8px] text-sky-700 font-bold uppercase block mb-1">Flight Number</label>
-                                <input
-                                  type="text"
-                                  value={leg.flightNumber || ""}
-                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], flightNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                                  placeholder="e.g. VJ 893, 6E 1054"
-                                  className="w-full px-2 py-1.5 border border-sky-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-sky-500 bg-white font-medium"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[8px] text-emerald-700 font-bold uppercase block mb-1">Flight PNR / Ref</label>
-                                <input
-                                  type="text"
-                                  value={leg.pnr || ""}
-                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], pnr: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                                  placeholder="e.g. 2EEAFD"
-                                  className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
-                                />
-                              </div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="06:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:15 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                            </>
-                          )}
-                          {t.type === "train" && (
-                            <>
-                              <div>
-                                <label className="text-[8px] text-amber-700 font-bold uppercase block mb-1">🚆 Train Name / Railway</label>
-                                <input
-                                  type="text"
-                                  value={leg.airline || ""}
-                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], airline: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                                  placeholder="e.g. Rajdhani Express"
-                                  className="w-full px-2 py-1.5 border border-amber-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-amber-500 bg-white font-medium"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[8px] text-amber-700 font-bold uppercase block mb-1">Train Number</label>
-                                <input
-                                  type="text"
-                                  value={leg.flightNumber || ""}
-                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], flightNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                                  placeholder="e.g. 12951"
-                                  className="w-full px-2 py-1.5 border border-amber-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-amber-500 bg-white font-medium"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[8px] text-emerald-700 font-bold uppercase block mb-1">Train PNR / Ref</label>
-                                <input
-                                  type="text"
-                                  value={leg.pnr || ""}
-                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], pnr: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                                  placeholder="e.g. 2451234567"
-                                  className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
-                                />
-                              </div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="06:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:15 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                            </>
-                          )}
-                          {t.type === "bus" && (
-                            <>
-                              <div>
-                                <label className="text-[8px] text-violet-700 font-bold uppercase block mb-1">🚌 Bus Operator / Company</label>
-                                <input
-                                  type="text"
-                                  value={leg.airline || ""}
-                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], airline: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                                  placeholder="e.g. HK Buslines, Futa Bus"
-                                  className="w-full px-2 py-1.5 border border-violet-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-violet-500 bg-white font-medium"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[8px] text-violet-700 font-bold uppercase block mb-1">Bus / Service / Seat No.</label>
-                                <input
-                                  type="text"
-                                  value={leg.flightNumber || ""}
-                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], flightNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                                  placeholder="e.g. Cabin 22, Seat A1/A2"
-                                  className="w-full px-2 py-1.5 border border-violet-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-violet-500 bg-white font-medium"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-[8px] text-emerald-700 font-bold uppercase block mb-1">Ticket / Booking PNR</label>
-                                <input
-                                  type="text"
-                                  value={leg.pnr || ""}
-                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], pnr: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                                  placeholder="e.g. 12GO-984312"
-                                  className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
-                                />
-                              </div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="11:00 PM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="05:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Bus Reg No. / Plate</label><input type="text" value={leg.vehicleNumber || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], vehicleNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="e.g. 29B-12345" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Operator Contact</label><input type="text" value={leg.driverContact || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], driverContact: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="Hotline / Phone" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Duration</label><input type="text" value={leg.duration || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], duration: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="e.g. 6.5 hrs" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                            </>
-                          )}
-                          {(t.type === "flight" || t.type === "train" || t.type === "bus") && (
-                            <div>
-                              <label className="text-[8px] text-slate-400 uppercase block mb-1 flex items-center justify-between">
-                                <span>Voucher / Ticket Link</span>
-                                {leg.ticketUrl && (
-                                  <a href={leg.ticketUrl} target="_blank" rel="noopener noreferrer" className="text-cyan-600 hover:underline inline-flex items-center gap-0.5 normal-case font-semibold">
-                                    Open <ExternalLink size={9} />
-                                  </a>
-                                )}
-                              </label>
-                              <input
-                                type="url"
-                                value={leg.ticketUrl || ""}
-                                onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], ticketUrl: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                                placeholder="https://... (e-ticket / tracking link)"
-                                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                              />
-                            </div>
-                          )}
-                          {(t.type === "road" || t.type === "other") && (
-                            <>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Driver Name</label><input type="text" value={leg.driverName || ""} onChange={(e) => { const u = [...transports]; u[idx].legs[li] = { ...u[idx].legs[li], driverName: e.target.value }; setTransports(u); }} placeholder="Driver Name" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Driver Contact</label><input type="text" value={leg.driverContact || ""} onChange={(e) => { const u = [...transports]; u[idx].legs[li] = { ...u[idx].legs[li], driverContact: e.target.value }; setTransports(u); }} placeholder="Phone" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Vehicle No.</label><input type="text" value={leg.vehicleNumber || ""} onChange={(e) => { const u = [...transports]; u[idx].legs[li] = { ...u[idx].legs[li], vehicleNumber: e.target.value }; setTransports(u); }} placeholder="MH12..." className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                            </>
-                          )}
-                          {(t.type === "road" || t.type === "ferry" || t.type === "cruise" || t.type === "other") && (
-                            <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Duration</label><input type="text" value={leg.duration || ""} onChange={(e) => { const u = [...transports]; u[idx].legs[li] = { ...u[idx].legs[li], duration: e.target.value }; setTransports(u); }} placeholder="e.g. Full day" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                          )}
-                          <div>
-                            <label className="text-[8px] text-slate-400 uppercase block mb-1">Vehicle Type</label>
-                            <input
-                              list="vehicle-type-opts"
-                              type="text"
-                              value={leg.vehicleType}
-                              onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], vehicleType: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                              placeholder="Car, SUV, Bus..."
-                              className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[8px] text-slate-400 uppercase block mb-1">Trip Day</label>
-                            <input
-                              type="text"
-                              value={leg.tripDay}
-                              onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], tripDay: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                              placeholder="Day 1, Arrival..."
-                              className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[8px] text-slate-400 uppercase block mb-1">Date</label>
-                            <input
-                              type="date"
-                              value={leg.date?.split("T")[0] || ""}
-                              onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], date: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                              className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[8px] text-slate-400 uppercase block mb-1">Notes</label>
-                            <input
-                              type="text"
-                              value={leg.notes}
-                              onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], notes: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                              placeholder="e.g. Night transfer, toll included"
-                              className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                            />
-                          </div>
-                        </div>
+                    {changes.map((h: any, i: number) => (
+                      <div key={i} className="text-xs text-amber-900 border-l-2 border-amber-300 pl-2">
+                        <p>Travel dates changed from <span className="font-bold">{formatDate(h.oldDate)}</span> to <span className="font-bold">{formatDate(h.newDate)}</span></p>
+                        <p className="italic opacity-80 mt-1">"{h.reason}"</p>
                       </div>
                     ))}
                   </div>
                 </div>
-              </div>
-            );
+              );
+            })()}
 
-            return grouped.map((g) => {
-              if (!g.isGroup) {
-                return renderTransportCard(g.item, g.idx, false);
-              } else {
-                return (
-                  <div key={g.groupId} className={`rounded-xl border p-4 space-y-4 mb-4 ${g.items.some((x: any) => dirtyTransportIds.has(x.item._id)) ? "bg-amber-50/30 border-amber-300" : "bg-indigo-50/20 border-indigo-200"}`}>
-                    <div className="flex justify-between items-center">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-indigo-700 bg-indigo-100 px-2 py-1 rounded">GROUP: {g.items.length} Transports</span>
-                        {g.items.some((x: any) => dirtyTransportIds.has(x.item._id)) && (
-                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Unsaved group changes</span>
+            {(() => {
+              const it = op.booking?.package?.itinerary || op.package?.itinerary || op.bookings?.[0]?.package?.itinerary;
+              if (!it || it.length === 0) return null;
+              return (
+                <div className="bg-white rounded-xl border border-slate-200 p-5 mt-4">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase mb-3">Package Itinerary ({it.length} Days)</p>
+                  <div className="space-y-4">
+                    {it.map((day: any, i: number) => (
+                      <div key={i} className="border-l-2 border-cyan-300 pl-4 py-1">
+                        <p className="text-xs font-bold text-slate-800">Day {day.day}: {day.title}</p>
+                        {day.description && <p className="text-xs text-slate-600 mt-1">{day.description}</p>}
+                        {day.activities && day.activities.length > 0 && (
+                          <p className="text-[10px] text-slate-500 mt-1.5 font-medium bg-slate-50 px-2 py-1 rounded inline-block">
+                            Activities: {day.activities.map((a: any) => typeof a === 'string' ? a : (a.title || a.name || '')).filter(Boolean).join(', ')}
+                          </p>
                         )}
                       </div>
-                      <button onClick={() => handleUngroup('transports', g.groupId)} className="flex items-center gap-1 px-2.5 py-1.5 bg-orange-50 text-orange-700 rounded-lg text-[10px] font-bold hover:bg-orange-100 transition-colors">
-                        Ungroup All
-                      </button>
-                    </div>
-                    <div className="space-y-3 border-l-2 border-indigo-200 pl-4 ml-1">
-                      {g.items.map(({ item: t, i: idx }: { item: any, i: number }) => renderTransportCard(t, idx, true))}
-                    </div>
-                    <div className="bg-white rounded-xl border border-indigo-100 p-4 mt-4">
-                      <div className="flex justify-between items-center mb-3">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase">Group Vendor & Pricing</span>
-                        <button
-                          onClick={() => saveGroup("transports", g.items)}
-                          className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${g.items.some((x: any) => dirtyTransportIds.has(x.item._id)) ? "bg-amber-500 text-white hover:bg-amber-600 shadow-sm" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
-                        >
-                          {saving === g.masterInfo.item._id ? "Saving..." : <><Check size={10} /> Save Group</>}
-                        </button>
-                      </div>
-                      
-                      {(() => {
-                        const masterId = g.masterInfo.item?._id;
-                        const actualIdx = transports.findIndex((item: any) => item._id === masterId);
-                        const t = actualIdx !== -1 ? transports[actualIdx] : (transports[g.masterInfo.i] || g.masterInfo.item);
-                        const idx = actualIdx !== -1 ? actualIdx : g.masterInfo.i;
-                        return (
-                          <>
-                            <div className="mb-4">
-                              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Vendor / Operator</p>
-                              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Name / Company</label>
-                                  <VendorPick
-                                    value={t.vendorName || ""}
-                                    onChange={(val, matched) => {
-                                      setTransports((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        const vContact = matched ? (matched.phone || matched.contactPhone || matched.mobile || "") : u[targetIdx].vendorContact;
-                                        const vEmail = matched ? (matched.email || matched.contactEmail || "") : u[targetIdx].vendorEmail;
-                                        u[targetIdx] = {
-                                          ...u[targetIdx],
-                                          vendorName: val,
-                                          vendorContact: vContact !== undefined ? vContact : (u[targetIdx].vendorContact || ""),
-                                          vendorEmail: vEmail !== undefined ? vEmail : (u[targetIdx].vendorEmail || ""),
-                                        };
-                                        return u;
-                                      });
-                                    }}
-                                    onSelectVendor={(v) => {
-                                      setTransports((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        u[targetIdx] = {
-                                          ...u[targetIdx],
-                                          vendorName: v.name,
-                                          vendorContact: v.phone || v.contactPhone || v.mobile || u[targetIdx].vendorContact || "",
-                                          vendorEmail: v.email || v.contactEmail || u[targetIdx].vendorEmail || "",
-                                        };
-                                        return u;
-                                      });
-                                    }}
-                                    vendors={vendorList}
-                                    filterType={t.type === "train" ? "train" : t.type === "bus" ? "vehicle" : "flight"}
-                                    placeholder={t.type === "bus" ? "e.g. 12Go Asia, RedBus..." : "e.g. Ravi Travels, IndiGo..."}
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Contact (Phone)</label>
-                                  <Inp
-                                    value={t.vendorContact || ""}
-                                    onChange={(v) => {
-                                      setTransports((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        u[targetIdx] = { ...u[targetIdx], vendorContact: v };
-                                        return u;
-                                      });
-                                    }}
-                                    placeholder="+91 98765 43210"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Email (optional)</label>
-                                  <Inp
-                                    value={t.vendorEmail || ""}
-                                    onChange={(v) => {
-                                      setTransports((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        u[targetIdx] = { ...u[targetIdx], vendorEmail: v };
-                                        return u;
-                                      });
-                                    }}
-                                    placeholder="vendor@email.com"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                            <div className="mb-4">
-                              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Payment</p>
-                              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label><Inp type="number" value={t.vendorCost} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; const costNum = Number(v) || 0; u[targetIdx] = { ...u[targetIdx], vendorCost: costNum, ...(u[targetIdx].paymentStatus?.toLowerCase() === "paid" ? { paidAmount: costNum } : {}) }; return u; }); }} placeholder="0" /></div>
-                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label><Inp type="number" value={t.sellingPrice} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], sellingPrice: Number(v) }; return u; }); }} placeholder="0" /></div>
-                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label><Inp type="date" value={t.paymentDueDate?.split("T")[0] || ""} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], paymentDueDate: v }; return u; }); }} /></div>
-                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; const nextPaid = v === "paid" ? (Number(u[targetIdx].vendorCost) || 0) : v === "pending" ? 0 : (u[targetIdx].paidAmount || 0); u[targetIdx] = { ...u[targetIdx], paymentStatus: v, paidAmount: nextPaid }; return u; }); }} options={PAY_OPTS} /></div>
-                              </div>
-                              {(t.paymentStatus?.toLowerCase() === "partial") && (
-                                <PartialPaymentFields
-                                  vendorCost={t.vendorCost}
-                                  paidAmount={t.paidAmount}
-                                  onChangePaidAmount={(val) => {
-                                    setTransports((prev) => {
-                                      const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                      if (targetIdx === -1) return prev;
-                                      const u = [...prev];
-                                      u[targetIdx] = { ...u[targetIdx], paidAmount: val };
-                                      return u;
-                                    });
-                                  }}
-                                />
-                              )}
-                            </div>
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks / Notes</label>
-                              <Inp value={t.remarks || ""} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], remarks: v }; return u; }); }} placeholder="e.g. Night transfers included, toll charges extra..." />
-                            </div>
-                          </>
-                        );
-                      })()}
-                    </div>
-                  </div>
-                );
-              }
-            });
-          })()}
-          {transports.length === 0 && <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">No flights or trains added yet. Add one above or import from itinerary. Road transfers are managed under Itinerary Days.</div>}
-        </div>
-      )}
-
-      {/* ACCOMMODATION */}
-      {tab === "accommodation" && (
-        <div className="space-y-3">
-          {/* HOTEL PAYMENT STATUS BANNER */}
-          {(() => {
-            const effectiveHotelBilled = isMergedHotelLand ? combinedLandHotelBilled : hotelBilled;
-            const effectiveHotelPaid = isMergedHotelLand 
-              ? (combinedLandHotelPaid + combinedLandHotelPoolCovered) 
-              : (hotelPaid + hotelPoolCovered);
-            const pendingHotel = Math.max(0, effectiveHotelBilled - effectiveHotelPaid);
-            const isFullyPaid = effectiveHotelBilled > 0 && effectiveHotelPaid >= effectiveHotelBilled;
-            const isPartial = effectiveHotelPaid > 0 && effectiveHotelPaid < effectiveHotelBilled;
-
-            return (
-              <div className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
-                effectiveHotelBilled === 0
-                  ? "bg-slate-50 border-slate-200"
-                  : isFullyPaid
-                  ? "bg-emerald-50 border-emerald-200"
-                  : isPartial
-                  ? "bg-amber-50 border-amber-200"
-                  : "bg-red-200 border-red-300"
-              }`}>
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">🏨</span>
-                  <div>
-                    <p className="text-xs font-bold text-slate-800">
-                      {isMergedHotelLand ? "Hotel & Land Charges & Payment Status (Customer)" : "Hotel Charges & Payment Status (Customer)"}
-                    </p>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      Customer {isMergedHotelLand ? "Land & Stay" : "Hotel"} Charge: <strong className="text-slate-900 font-semibold">{formatCurrency(effectiveHotelBilled)}</strong>
-                      {isMergedHotelLand && <span className="text-[10px] text-indigo-600 font-semibold ml-1">(Merged Land & Stay)</span>}
-                      {" · "}
-                      Customer Paid: <strong className={isFullyPaid ? "text-emerald-700 font-bold" : isPartial ? "text-amber-700 font-bold" : "text-slate-700 font-medium"}>{formatCurrency(effectiveHotelPaid)}</strong>
-                      {" · "}
-                      Pending: <strong className={pendingHotel > 0 ? "text-red-700 font-bold" : "text-emerald-700 font-bold"}>{formatCurrency(pendingHotel)}</strong>
-                    </p>
+                    ))}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+              );
+            })()}
+          </div>
+        )}
+
+        {/* TRANSPORTATION */}
+        {tab === "transport" && (
+          <div className="space-y-3">
+            {/* FLIGHT PAYMENT STATUS BANNER */}
+            <div className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${flightBilled === 0
+              ? "bg-slate-50 border-slate-200"
+              : flightPaid >= flightBilled
+                ? "bg-emerald-50 border-emerald-200"
+                : flightPaid > 0
+                  ? "bg-amber-50 border-amber-200"
+                  : "bg-red-50 border-red-200"
+              }`}>
+              <div className="flex items-center gap-3">
+                <span className="text-2xl">{transportEmoji}</span>
+                <div>
+                  <p className="text-xs font-bold text-slate-800">
+                    {transportTerm} Charges & Payment Status (Customer)
+                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Customer {transportTerm} Charge: <strong className="text-slate-900 font-semibold">{formatCurrency(flightBilled)}</strong>
+                    {" · "}
+                    Customer Paid: <strong className={flightPaid >= flightBilled && flightBilled > 0 ? "text-emerald-700 font-bold" : "text-amber-700 font-bold"}>{formatCurrency(flightPaid)}</strong>
+                    {" · "}
+                    Pending: <strong className={flightBilled - flightPaid > 0 ? "text-red-700 font-bold" : "text-slate-700 font-medium"}>{formatCurrency(Math.max(0, flightBilled - flightPaid))}</strong>
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = prompt(`Update Quoted ${transportTerm} Price (₹):`, String(flightBilled));
+                    if (val !== null && val.trim() !== "" && !isNaN(Number(val))) {
+                      handleSyncPricing({ component: "flight", price: Number(val) });
+                    }
+                  }}
+                  className="px-2.5 py-1 bg-white border border-sky-300 hover:bg-sky-50 text-sky-800 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-2xs"
+                  title={`Edit Quoted ${transportTerm} Price`}
+                >
+                  <Edit2 size={12} />
+                  <span>✏️ Quoted {transportTerm}: {formatCurrency(flightBilled)}</span>
+                </button>
+                <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${flightBilled === 0
+                  ? "bg-slate-200 text-slate-700"
+                  : flightPaid >= flightBilled
+                    ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                    : flightPaid > 0
+                      ? "bg-amber-100 text-amber-800 border border-amber-300"
+                      : "bg-red-100 text-red-800 border border-red-300"
+                  }`}>
+                  {flightBilled === 0
+                    ? `No ${transportTerm} Charge`
+                    : flightPaid >= flightBilled
+                      ? `✓ ${transportTerm} Fully Paid (Ready to Ticket)`
+                      : flightPaid > 0
+                        ? "⚠️ Partially Paid"
+                        : `⚠️ ${transportTerm} Payment Pending — Do Not Ticket Yet`}
+                </span>
+              </div>
+            </div>
+
+            <datalist id="vehicle-type-opts">
+              <option value="Car" /><option value="SUV" /><option value="Innova" />
+              <option value="Tempo Traveller" /><option value="Bus" /><option value="Mini Bus" />
+              <option value="Sleeper AC Bus" /><option value="VIP Cabin Bus" /><option value="Intercity Bus" />
+              <option value="Van" /><option value="Auto Rickshaw" /><option value="Ferry" />
+              <option value="Speed Boat" /><option value="Flight" /><option value="Train" />
+              <option value="Buggy" /><option value="Bike" /><option value="Other" />
+            </datalist>
+
+            <datalist id="airline-opts">
+              <option value="VietJet Air" /><option value="IndiGo" /><option value="Air India" />
+              <option value="Thai Airways" /><option value="AirAsia" /><option value="Singapore Airlines" />
+              <option value="Emirates" /><option value="Qatar Airways" /><option value="Etihad Airways" />
+              <option value="flydubai" /><option value="Malaysia Airlines" /><option value="SriLankan Airlines" />
+              <option value="Akasa Air" /><option value="SpiceJet" /><option value="Vistara" />
+              <option value="Batik Air" /><option value="Scoot" /><option value="Gulf Air" /><option value="Oman Air" />
+            </datalist>
+
+            <div className="flex flex-wrap justify-between items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-sm font-semibold text-slate-700">
+                  {transports.length} Flight, Train, Intercity Bus &amp; Ferry Service(s)
+                </p>
+                <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                   <button
                     type="button"
-                    onClick={() => {
-                      const val = prompt(isMergedHotelLand ? "Update Quoted Land & Stay Price (₹):" : "Update Quoted Hotel Price (₹):", String(effectiveHotelBilled));
-                      if (val !== null && val.trim() !== "" && !isNaN(Number(val))) {
-                        handleSyncPricing({ component: isMergedHotelLand ? "land" : "hotel", price: Number(val) });
-                      }
-                    }}
-                    className="px-2.5 py-1 bg-white border border-indigo-300 hover:bg-indigo-50 text-indigo-800 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-2xs"
-                    title={isMergedHotelLand ? "Edit Quoted Land & Stay Price" : "Edit Quoted Hotel Price"}
+                    onClick={() => setTransportViewMode("sections")}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${transportViewMode === "sections" ? "bg-white text-[#004d5e] shadow-2xs" : "text-slate-500 hover:text-slate-700"
+                      }`}
                   >
-                    <Edit2 size={12} />
-                    <span>✏️ Quoted {isMergedHotelLand ? "Land & Stay" : "Hotel"}: {formatCurrency(effectiveHotelBilled)}</span>
+                    Separate Sections (Flight · Train · Bus · Ferry)
                   </button>
-                  <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                    effectiveHotelBilled === 0
-                      ? "bg-slate-200 text-slate-700"
-                      : isFullyPaid
-                      ? (isMergedHotelLand ? "✓ Land & Stay Fully Paid (Ready to Confirm)" : "✓ Hotel Fully Paid (Ready to Confirm)")
-                      : isPartial
-                      ? "⚠️ Partially Paid"
-                      : "⚠️ Hotel Payment Pending"
-                  }`}>
-                    {effectiveHotelBilled === 0
-                      ? "No Hotel Charge"
-                      : isFullyPaid
-                      ? (isMergedHotelLand ? "✓ Land & Stay Fully Paid (Ready to Confirm)" : "✓ Hotel Fully Paid (Ready to Confirm)")
-                      : isPartial
-                      ? "⚠️ Partially Paid"
-                      : "⚠️ Hotel Payment Pending"}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTransportViewMode("combined")}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${transportViewMode === "combined" ? "bg-white text-[#004d5e] shadow-2xs" : "text-slate-500 hover:text-slate-700"
+                      }`}
+                  >
+                    Combined View ({transports.length})
+                  </button>
                 </div>
               </div>
-            );
-          })()}
+              <div className="flex flex-wrap gap-2">
+                {op.package && transports.length > 0 && <button onClick={importFromItinerary} disabled={importing} className="flex items-center gap-1 px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 disabled:opacity-50"><Wand2 size={14} /> {importing ? "..." : "Re-import"}</button>}
+                <button onClick={async () => { const res = await api.post(`/operations/${id}/transports`, { type: "flight", title: "", airline: "", flightNumber: "", pnr: "", vendorName: "", vendorContact: "", vendorEmail: "", vendorCost: 0, sellingPrice: 0, paymentStatus: "pending", remarks: "", legs: [{ from: "", to: "", date: "", tripDay: "", vehicleType: "Flight", airline: "", flightNumber: "", pnr: "", departureTime: "", arrivalTime: "", notes: "" }] }); appendCreatedItem("transports", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> + Flight</button>
+                <button onClick={async () => { const res = await api.post(`/operations/${id}/transports`, { type: "train", title: "", airline: "", flightNumber: "", pnr: "", vendorName: "", vendorContact: "", vendorEmail: "", vendorCost: 0, sellingPrice: 0, paymentStatus: "pending", remarks: "", legs: [{ from: "", to: "", date: "", tripDay: "", vehicleType: "Train", airline: "", flightNumber: "", pnr: "", departureTime: "", arrivalTime: "", notes: "" }] }); appendCreatedItem("transports", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> + Train</button>
+                <button onClick={async () => { const res = await api.post(`/operations/${id}/transports`, { type: "bus", title: "Intercity Bus", airline: "", flightNumber: "", pnr: "", vendorName: "", vendorContact: "", vendorEmail: "", vendorCost: 0, sellingPrice: 0, paymentStatus: "pending", remarks: "", legs: [{ from: "", to: "", date: "", tripDay: "", vehicleType: "Sleeper AC Bus", airline: "", flightNumber: "", pnr: "", departureTime: "", arrivalTime: "", vehicleNumber: "", driverContact: "", duration: "", notes: "", ticketUrl: "" }] }); appendCreatedItem("transports", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> + Bus</button>
+                <button onClick={async () => { const res = await api.post(`/operations/${id}/transports`, { type: "ferry", title: "Ferry / Cruise", airline: "", flightNumber: "", pnr: "", vendorName: "", vendorContact: "", vendorEmail: "", vendorCost: 0, sellingPrice: 0, paymentStatus: "pending", remarks: "", legs: [{ from: "", to: "", date: "", tripDay: "", vehicleType: "Ferry", airline: "", flightNumber: "", pnr: "", departureTime: "", arrivalTime: "", duration: "", notes: "", ticketUrl: "" }] }); appendCreatedItem("transports", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> + Ferry</button>
+              </div>
+            </div>
 
-          {/* BOOKED PACKAGE HOTEL SELECTION REFERENCE */}
-          {(() => {
-            const singleB = (op.bookings && op.bookings.length > 0 ? op.bookings[0] : op.booking) as any;
-            const bookedStays: any[] = singleB?.package?.stays || op.package?.stays || op.booking?.package?.stays || [];
-            const selectedOptions: any[] = singleB?.selectedHotelOptions || op.booking?.selectedHotelOptions || [];
-            if (!bookedStays || bookedStays.length === 0) return null;
-
-            return (
-              <div className="bg-slate-50/90 rounded-xl border border-slate-200 p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Building2 size={15} className="text-cyan-700" />
-                    <p className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                      Customer Booked Accommodations ({bookedStays.length})
-                    </p>
+            {op.package && transports.length === 0 && (
+              <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 bg-blue-100 text-blue-600 rounded-full"><Wand2 size={16} /></div>
+                  <div>
+                    <p className="text-sm font-bold text-blue-900">Import from Itinerary</p>
+                    <p className="text-xs text-blue-700 mt-0.5">This operation is linked to a package. Click to auto-fill flights and trains from the itinerary.</p>
                   </div>
-                  <span className="text-[11px] text-slate-400 font-medium">Package / Booking Reference</span>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                  {bookedStays.map((stay: any, idx: number) => {
-                    const selected = selectedOptions.find((s: any) => s.stayIndex === idx || (s.stayName && (s.stayName === stay.name || s.stayName === stay.hotelName || s.stayName === stay.stayLocation)));
-                    const opsAcc = accommodations[idx];
-                    const hotelName = opsAcc?.name || selected?.hotelName || stay.hotelName || stay.name || "Standard Accommodation";
-                    const roomType = opsAcc?.roomCategory || selected?.roomType || stay.roomType;
-                    const rating = selected?.hotelRating || selected?.rating || stay.hotelRating || stay.rating;
-                    const priceDiff = selected?.priceDifferenceApplied || 0;
-                    const isOverriddenInOps = opsAcc?.name && selected?.hotelName && opsAcc.name.trim().toLowerCase() !== selected.hotelName.trim().toLowerCase();
-
-                    return (
-                      <div key={idx} className="bg-white rounded-lg border border-slate-200 p-3 shadow-2xs flex items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="w-4 h-4 rounded-full bg-cyan-100 text-cyan-700 font-bold text-[10px] flex items-center justify-center shrink-0">
-                              {idx + 1}
-                            </span>
-                            <p className="text-xs font-bold text-slate-800 truncate" title={hotelName}>{hotelName}</p>
-                            {stay.nights && <span className="text-[10px] text-slate-400 shrink-0">({stay.nights}N)</span>}
-                            {isOverriddenInOps && (
-                              <span className="text-[9px] text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.2 rounded font-bold">
-                                In Ops
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 ml-5.5 flex-wrap">
-                            {roomType && <span className="flex items-center gap-1"><BedDouble size={11} className="text-slate-400" /> {roomType}</span>}
-                            {rating && <span className="flex items-center gap-0.5 text-amber-500 font-medium"><Star size={10} className="fill-amber-400" /> {rating}★</span>}
-                            {stay.stayLocation && <span className="text-slate-400 truncate max-w-[140px]">· {stay.stayLocation}</span>}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {priceDiff > 0 ? (
-                            <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
-                              +₹{priceDiff.toLocaleString()}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                              Included
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => openChangeHotelModal(idx, stay, selected, opsAcc)}
-                            className="p-1 text-slate-400 hover:text-cyan-700 hover:bg-slate-100 rounded transition cursor-pointer"
-                            title="Change Hotel"
-                          >
-                            <Edit2 size={12} />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <button onClick={importFromItinerary} disabled={importing} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors">
+                  {importing ? "Importing..." : "Auto-Fill"}
+                </button>
               </div>
-            );
-          })()}
+            )}
 
-          <div className="flex justify-between items-center">
-            <p className="text-sm font-semibold text-slate-700">{accommodations.length} accommodation(s)</p>
-            <div className="flex gap-2">
-              {op.package && accommodations.length > 0 && <button onClick={importFromItinerary} disabled={importing} className="flex items-center gap-1 px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 disabled:opacity-50"><Wand2 size={14} /> {importing ? "..." : "Re-import"}</button>}
-              <button onClick={async () => { const res = await api.post(`/operations/${id}/accommodations`, { type: "hotel" }); appendCreatedItem("accommodations", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Stay</button>
-            </div>
-          </div>
-          {op.package && accommodations.length === 0 && (
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-blue-100 text-blue-600 rounded-full"><Wand2 size={16} /></div>
-                <div>
-                  <p className="text-sm font-bold text-blue-900">Import from Itinerary</p>
-                  <p className="text-xs text-blue-700 mt-0.5">This operation is linked to a package. Click to auto-fill accommodations.</p>
-                </div>
+            {selectedTransports.size > 1 && (
+              <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 flex items-center justify-between">
+                <p className="text-sm font-bold text-indigo-900">{selectedTransports.size} items selected</p>
+                <button onClick={() => handleGroupItems('transports', Array.from(selectedTransports))} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors">
+                  Merge Selected Services
+                </button>
               </div>
-              <button onClick={importFromItinerary} disabled={importing} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors">
-                {importing ? "Importing..." : "Auto-Fill"}
-              </button>
-            </div>
-          )}
-          {selectedAccommodations.size > 1 && (
-            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 flex items-center justify-between">
-              <p className="text-sm font-bold text-indigo-900">{selectedAccommodations.size} items selected</p>
-              <button onClick={() => handleGroupItems('accommodations', Array.from(selectedAccommodations))} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors">
-                Merge Selected Services
-              </button>
-            </div>
-          )}
-          {(() => {
-            const grouped: any[] = [];
-            const processed = new Set();
-            accommodations.forEach((a, idx) => {
-              if (processed.has(a._id)) return;
-              if (a.groupId) {
-                const groupItems = accommodations.map((item, i) => ({ item, i })).filter(x => x.item.groupId === a.groupId);
-                groupItems.forEach(x => processed.add(x.item._id));
-                const masterInfo = groupItems.find(x => x.item.isGroupMaster) || groupItems[0];
-                grouped.push({ isGroup: true, groupId: a.groupId, items: groupItems, masterInfo });
-              } else {
-                processed.add(a._id);
-                grouped.push({ isGroup: false, item: a, idx });
-              }
-            });
+            )}
 
-            return grouped.map((g) => {
-              if (!g.isGroup) {
-                const a = g.item;
-                const idx = g.idx;
-                return (
-                  <div key={a._id} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 mb-4">
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-2 text-xs font-bold text-cyan-700">
-                        <input type="checkbox" checked={selectedAccommodations.has(a._id)} onChange={(e) => {
-                          const s = new Set(selectedAccommodations);
-                          if (e.target.checked) s.add(a._id); else s.delete(a._id);
-                          setSelectedAccommodations(s);
+            {(() => {
+              const grouped: any[] = [];
+              const processed = new Set();
+              transports.forEach((t, idx) => {
+                if (processed.has(t._id)) return;
+                if (t.groupId) {
+                  const groupItems = transports.map((item, i) => ({ item, i })).filter(x => x.item.groupId === t.groupId);
+                  groupItems.forEach(x => processed.add(x.item._id));
+                  const masterInfo = groupItems.find(x => x.item.isGroupMaster) || groupItems[0];
+                  grouped.push({ isGroup: true, groupId: t.groupId, items: groupItems, masterInfo });
+                } else {
+                  processed.add(t._id);
+                  grouped.push({ isGroup: false, item: t, idx });
+                }
+              });
+
+              const renderTransportCard = (t: any, idx: number, isGrouped: boolean) => (
+                <div key={t._id} className={`bg-white rounded-xl border p-4 space-y-4 ${dirtyTransportIds.has(t._id) ? "border-amber-400 ring-1 ring-amber-200" : t.isUrgent ? "border-red-300 bg-red-50/20" : "border-slate-200"} ${isGrouped ? 'shadow-sm' : 'mb-4'}`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      {!isGrouped && (
+                        <input type="checkbox" checked={selectedTransports.has(t._id)} onChange={(e) => {
+                          const s = new Set(selectedTransports);
+                          if (e.target.checked) s.add(t._id); else s.delete(t._id);
+                          setSelectedTransports(s);
                         }} className="w-3.5 h-3.5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500 cursor-pointer" />
-                        #{idx+1} <span className="capitalize text-slate-500">{a.type}</span>
-                        {op?.bookings && op.bookings.length > 1 && (
-                          <select value={a.linkedBooking || ""} onChange={(e) => { const u = [...accommodations]; u[idx] = { ...u[idx], linkedBooking: e.target.value }; setAccommodations(u); }} className="ml-2 text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-cyan-500">
-                            <option value="">Group Expense</option>
-                            {op.bookings.map((b: any, i: number) => <option key={b._id} value={b._id}>{op.customers?.[i]?.name || 'Customer'}</option>)}
-                          </select>
-                        )}
-                      </span>
-                      <div className="flex gap-2">
-                        <button onClick={() => saveItem("accommodations", a._id, accommodations[idx])} className="flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-700 rounded text-[10px] font-bold"><Check size={10}/> Save</button>
-                        <button onClick={() => delItem("accommodations", a._id)} className="text-red-400 hover:text-red-600"><Trash2 size={14} /></button>
-                      </div>
+                      )}
+                      <span className="text-xs font-bold text-cyan-700">#{idx + 1}</span>
+                      {dirtyTransportIds.has(t._id) && (
+                        <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded text-[10px] font-bold">Unsaved</span>
+                      )}
+                      <select value={t.type || "other"} onChange={(e) => {
+                        const newType = e.target.value;
+                        const u = [...transports];
+                        const prev = u[idx];
+                        const updatedLegs = (prev.legs || []).map((leg: any) => {
+                          const vt = (leg.vehicleType || "").trim().toLowerCase();
+                          if (newType === "train" && (!vt || vt === "flight" || vt === "intercity bus" || vt === "sleeper ac bus" || vt === "ferry" || vt === "cruise")) return { ...leg, vehicleType: "Train" };
+                          if (newType === "bus" && (!vt || vt === "flight" || vt === "train" || vt === "ferry" || vt === "cruise")) return { ...leg, vehicleType: "Intercity Bus" };
+                          if (newType === "ferry" && (!vt || vt === "flight" || vt === "train" || vt === "intercity bus" || vt === "sleeper ac bus")) return { ...leg, vehicleType: "Ferry" };
+                          if (newType === "flight" && (!vt || vt === "train" || vt === "intercity bus" || vt === "sleeper ac bus" || vt === "ferry" || vt === "cruise")) return { ...leg, vehicleType: "Flight" };
+                          return leg;
+                        });
+                        let updatedTitle = prev.title || "";
+                        if (newType === "train") {
+                          if (/^(flights?|intercity\s+bus|ferry(\s*\/\s*cruise)?)(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "";
+                          else if (/\b(flights?|bus|ferry)\b/i.test(updatedTitle)) updatedTitle = updatedTitle.replace(/\b(flights?|intercity\s+bus|bus|ferry)\b/gi, "Train").replace(/\s+/g, " ").trim();
+                        } else if (newType === "bus") {
+                          if (/^(flights?|trains?|ferry(\s*\/\s*cruise)?)(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "Intercity Bus";
+                        } else if (newType === "ferry") {
+                          if (/^(flights?|trains?|intercity\s+bus)(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "Ferry / Cruise";
+                        } else if (newType === "flight") {
+                          if (/^(trains?|intercity\s+bus|ferry(\s*\/\s*cruise)?)(\s+journey)?$/i.test(updatedTitle.trim())) updatedTitle = "";
+                          else if (/\btrains?\b/i.test(updatedTitle)) updatedTitle = updatedTitle.replace(/\btrains?\b/gi, "Flight").replace(/\s+/g, " ").trim();
+                        }
+                        u[idx] = { ...prev, type: newType, title: updatedTitle, legs: updatedLegs };
+                        setTransports(u);
+                      }} className="text-xs font-bold text-slate-700 bg-transparent border-none focus:ring-0 cursor-pointer p-0">
+                        {TRANSPORT_TYPES.map(tt => <option key={tt.v} value={tt.v}>{tt.l} Group</option>)}
+                      </select>
+                      {t.isUrgent && <span className="text-[10px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded-full">URGENT</span>}
+                      {t.legs.length > 1 && <span className="text-[10px] font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">{t.legs.length} legs</span>}
                     </div>
-                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Type</label><Sel value={a.type} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],type:v};setAccommodations(u);}} options={ACCOMMODATION_TYPES} /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Property Name</label><Inp value={a.name} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],name:v};setAccommodations(u);}} placeholder="Marriott, Zostel..." /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Area</label><Inp value={a.area} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],area:v};setAccommodations(u);}} /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Room</label><Inp value={a.roomCategory} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],roomCategory:v};setAccommodations(u);}} placeholder="Deluxe, Dorm..." /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Rooms (Qty)</label><Inp type="number" value={a.rooms || ""} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],rooms:Number(v)};setAccommodations(u);}} placeholder="1" /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Meal Plan</label><Sel value={a.mealPlan} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],mealPlan:v};setAccommodations(u);}} options={[{v:"EP",l:"EP (No meals)"},{v:"CP",l:"CP (Breakfast)"},{v:"MAP",l:"MAP (B+L/D)"},{v:"AP",l:"AP (All meals)"}]} /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Check In</label><Inp type="date" value={a.checkIn?.split("T")[0]||""} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],checkIn:v};setAccommodations(u);}} /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Check Out</label><Inp type="date" value={a.checkOut?.split("T")[0]||""} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],checkOut:v};setAccommodations(u);}} /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Conf #</label><Inp value={a.confirmationNumber} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],confirmationNumber:v};setAccommodations(u);}} /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Trip Day</label><Inp value={a.tripDay} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],tripDay:v};setAccommodations(u);}} placeholder="Day 1-3" /></div>
-                      
+                    <div className="flex gap-2">
+                      <button onClick={() => saveItem("transports", t._id, transports[idx])} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${dirtyTransportIds.has(t._id) ? "bg-amber-500 text-white hover:bg-amber-600 shadow-sm" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}>
+                        {saving === t._id ? "..." : <><Check size={10} /> {dirtyTransportIds.has(t._id) ? "Save*" : "Save"}</>}
+                      </button>
+                      <button onClick={() => delItem("transports", t._id)} className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"><Trash2 size={14} /></button>
+                    </div>
+                  </div>
+
+                  {!isGrouped && (
+                    <>
                       <div>
-                        <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor</label>
-                        <VendorPick
-                          value={a.vendorName || ""}
-                          onChange={(v) => {
-                            setAccommodations((prev) => {
-                              const u = [...prev];
-                              if (u[idx]) u[idx] = { ...u[idx], vendorName: v };
-                              return u;
-                            });
-                          }}
-                          vendors={vendorList}
-                          filterType="hotel"
-                          placeholder="e.g. Hotel / Vendor Name"
-                        />
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Transfer Title</p>
+                        <div className="grid grid-cols-1 gap-2">
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">
+                              Title
+                              <span className="ml-1 text-[8px] text-blue-500 normal-case font-normal">(auto-filled from itinerary — do not change)</span>
+                            </label>
+                            <Inp value={t.title || ""} onChange={(v) => { const u = [...transports]; u[idx] = { ...u[idx], title: v }; setTransports(u); }} placeholder="e.g. Airport Transfer — Day 1" />
+                          </div>
+                        </div>
                       </div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost</label><Inp type="number" value={a.vendorCost} onChange={(v)=>{setAccommodations((prev)=>{const u=[...prev];if(u[idx]) u[idx]={...u[idx],vendorCost:Number(v)};return u;});}} /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price</label><Inp type="number" value={a.sellingPrice} onChange={(v)=>{setAccommodations((prev)=>{const u=[...prev];if(u[idx]) u[idx]={...u[idx],sellingPrice:Number(v)};return u;});}} /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment</label><Sel value={a.paymentStatus || "pending"} onChange={(v)=>{setAccommodations((prev)=>{const u=[...prev];if(u[idx]) u[idx]={...u[idx],paymentStatus:v};return u;});}} options={PAY_OPTS} /></div>
-                      {(a.paymentStatus?.toLowerCase() === "partial") && (
-                        <div className="col-span-2 md:col-span-5">
+                      <div>
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Vendor / Operator</p>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">
+                              Ticketing Partner / Vendor Name
+                              <span className="ml-1 text-[8px] text-slate-400 normal-case font-normal">(Internal supplier — not printed on voucher)</span>
+                            </label>
+                            <VendorPick
+                              value={t.vendorName || ""}
+                              onChange={(val, matched) => {
+                                setTransports((prev) => {
+                                  const u = [...prev];
+                                  if (!u[idx]) return prev;
+                                  const vContact = matched ? (matched.phone || matched.contactPhone || matched.mobile || "") : u[idx].vendorContact;
+                                  const vEmail = matched ? (matched.email || matched.contactEmail || "") : u[idx].vendorEmail;
+                                  u[idx] = {
+                                    ...u[idx],
+                                    vendorName: val,
+                                    vendorContact: vContact !== undefined ? vContact : (u[idx].vendorContact || ""),
+                                    vendorEmail: vEmail !== undefined ? vEmail : (u[idx].vendorEmail || ""),
+                                  };
+                                  return u;
+                                });
+                              }}
+                              onSelectVendor={(v) => {
+                                setTransports((prev) => {
+                                  const u = [...prev];
+                                  if (!u[idx]) return prev;
+                                  u[idx] = {
+                                    ...u[idx],
+                                    vendorName: v.name,
+                                    vendorContact: v.phone || v.contactPhone || v.mobile || u[idx].vendorContact || "",
+                                    vendorEmail: v.email || v.contactEmail || u[idx].vendorEmail || "",
+                                  };
+                                  return u;
+                                });
+                              }}
+                              vendors={vendorList}
+                              filterType={t.type === "train" ? "train" : t.type === "bus" ? "vehicle" : "flight"}
+                              placeholder={t.type === "bus" ? "e.g. 12Go Asia, RedBus, VRL..." : "e.g. IRCTC, MakeMyTrip, TBO, Ravi Travels..."}
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Contact (Phone)</label>
+                            <Inp
+                              value={t.vendorContact || ""}
+                              onChange={(v) => {
+                                setTransports((prev) => {
+                                  const u = [...prev];
+                                  if (u[idx]) u[idx] = { ...u[idx], vendorContact: v };
+                                  return u;
+                                });
+                              }}
+                              placeholder="+91 98765 43210"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Email (optional)</label>
+                            <Inp
+                              value={t.vendorEmail || ""}
+                              onChange={(v) => {
+                                setTransports((prev) => {
+                                  const u = [...prev];
+                                  if (u[idx]) u[idx] = { ...u[idx], vendorEmail: v };
+                                  return u;
+                                });
+                              }}
+                              placeholder="vendor@email.com"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Payment</p>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                          <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label><Inp type="number" value={t.vendorCost} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) { const costNum = Number(v) || 0; u[idx] = { ...u[idx], vendorCost: costNum, ...(u[idx].paymentStatus?.toLowerCase() === "paid" ? { paidAmount: costNum } : {}) }; } return u; }); }} placeholder="0" /></div>
+                          <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label><Inp type="number" value={t.sellingPrice} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], sellingPrice: Number(v) }; return u; }); }} placeholder="0" /></div>
+                          <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label><Inp type="date" value={t.paymentDueDate?.split("T")[0] || ""} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], paymentDueDate: v }; return u; }); }} /></div>
+                          <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) { const nextPaid = v === "paid" ? (Number(u[idx].vendorCost) || 0) : v === "pending" ? 0 : (u[idx].paidAmount || 0); u[idx] = { ...u[idx], paymentStatus: v, paidAmount: nextPaid }; } return u; }); }} options={PAY_OPTS} /></div>
+                        </div>
+                        {(t.paymentStatus?.toLowerCase() === "partial") && (
                           <PartialPaymentFields
-                            vendorCost={a.vendorCost}
-                            paidAmount={a.paidAmount}
+                            vendorCost={t.vendorCost}
+                            paidAmount={t.paidAmount}
                             onChangePaidAmount={(val) => {
-                              setAccommodations((prev) => {
+                              setTransports((prev) => {
                                 const u = [...prev];
                                 if (u[idx]) u[idx] = { ...u[idx], paidAmount: val };
                                 return u;
                               });
                             }}
                           />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              } else {
-                return (
-                  <div key={g.groupId} className={`rounded-xl border p-4 space-y-4 mb-4 ${g.items.some((x: any) => dirtyAccommodationIds.has(x.item._id)) ? "bg-amber-50/30 border-amber-300" : "bg-indigo-50/20 border-indigo-200"}`}>
-                    <div className="flex justify-between items-center">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-indigo-700 bg-indigo-100 px-2 py-1 rounded">GROUP: {g.items.length} Accommodations</span>
-                        {g.items.some((x: any) => dirtyAccommodationIds.has(x.item._id)) && (
-                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Unsaved group changes</span>
                         )}
                       </div>
-                      <button onClick={() => handleUngroup('accommodations', g.groupId)} className="flex items-center gap-1 px-2.5 py-1.5 bg-orange-50 text-orange-700 rounded-lg text-[10px] font-bold hover:bg-orange-100 transition-colors">
-                        Ungroup All
+                      <div>
+                        <label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks / Notes</label>
+                        <Inp value={t.remarks || ""} onChange={(v) => { const u = [...transports]; u[idx] = { ...u[idx], remarks: v }; setTransports(u); }} placeholder="e.g. Night transfers included, toll charges extra..." />
+                      </div>
+                    </>
+                  )}
+
+                  <div className="border-t border-slate-100 pt-3">
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Transfer Legs {t.legs.length > 1 ? `(${t.legs.length} segments — group transfer)` : "(single transfer)"}</p>
+                      <button
+                        onClick={() => {
+                          const u = [...transports];
+                          u[idx] = { ...u[idx], legs: [...u[idx].legs, { from: "", to: "", date: "", tripDay: "", vehicleType: "", notes: "" }] };
+                          setTransports(u);
+                        }}
+                        className="flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-600 rounded text-[10px] font-semibold hover:bg-slate-200 transition-colors"
+                      >
+                        <Plus size={10} /> Add Leg
                       </button>
                     </div>
-                    <div className="space-y-3 border-l-2 border-indigo-200 pl-4 ml-1">
-                      {g.items.map(({ item: a, i: idx }: { item: any, i: number }) => (
-                        <div key={a._id} className={`bg-white rounded-xl border p-4 relative shadow-sm ${dirtyAccommodationIds.has(a._id) ? "border-amber-400 ring-1 ring-amber-200" : "border-slate-200"}`}>
-                          <div className="flex items-center justify-between mb-3">
-                            <span className="text-xs font-bold text-cyan-700 flex items-center gap-2">#{idx+1} <span className="capitalize text-slate-500">{a.type}</span>{dirtyAccommodationIds.has(a._id) && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded text-[10px] font-bold">Unsaved</span>}</span>
-                            <button onClick={() => delItem("accommodations", a._id)} className="text-red-400 hover:text-red-600"><Trash2 size={14} /></button>
+                    <div className="space-y-2">
+                      {(t.legs || []).map((leg: any, li: number) => (
+                        <div key={li} className="bg-slate-50 rounded-lg p-2.5 space-y-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[9px] font-bold text-slate-400 w-5 shrink-0">{li + 1}.</span>
+                            <input
+                              type="text"
+                              value={leg.from}
+                              onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], from: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                              placeholder="From (e.g. Pune Airport)"
+                              className="flex-1 px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                            />
+                            <span className="text-slate-300 text-xs shrink-0">→</span>
+                            <input
+                              type="text"
+                              value={leg.to}
+                              onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], to: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                              placeholder="To (e.g. Marriott Hotel)"
+                              className="flex-1 px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                            />
+                            {t.legs.length > 1 && (
+                              <button
+                                onClick={() => { const u = [...transports]; u[idx] = { ...u[idx], legs: u[idx].legs.filter((_, i) => i !== li) }; setTransports(u); }}
+                                className="p-1 text-red-400 hover:text-red-600 shrink-0"
+                              ><Trash2 size={12} /></button>
+                            )}
                           </div>
-                          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                            <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Type</label><Sel value={a.type} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],type:v};setAccommodations(u);}} options={ACCOMMODATION_TYPES} /></div>
-                            <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Property Name</label><Inp value={a.name} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],name:v};setAccommodations(u);}} placeholder="Marriott, Zostel..." /></div>
-                            <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Area</label><Inp value={a.area} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],area:v};setAccommodations(u);}} /></div>
-                            <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Room</label><Inp value={a.roomCategory} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],roomCategory:v};setAccommodations(u);}} placeholder="Deluxe, Dorm..." /></div>
-                            <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Rooms (Qty)</label><Inp type="number" value={a.rooms || ""} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],rooms:Number(v)};setAccommodations(u);}} placeholder="1" /></div>
-                            <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Meal Plan</label><Sel value={a.mealPlan} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],mealPlan:v};setAccommodations(u);}} options={[{v:"EP",l:"EP (No meals)"},{v:"CP",l:"CP (Breakfast)"},{v:"MAP",l:"MAP (B+L/D)"},{v:"AP",l:"AP (All meals)"}]} /></div>
-                            <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Check In</label><Inp type="date" value={a.checkIn?.split("T")[0]||""} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],checkIn:v};setAccommodations(u);}} /></div>
-                            <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Check Out</label><Inp type="date" value={a.checkOut?.split("T")[0]||""} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],checkOut:v};setAccommodations(u);}} /></div>
-                            <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Conf #</label><Inp value={a.confirmationNumber} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],confirmationNumber:v};setAccommodations(u);}} /></div>
-                            <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Trip Day</label><Inp value={a.tripDay} onChange={(v)=>{const u=[...accommodations];u[idx]={...u[idx],tripDay:v};setAccommodations(u);}} placeholder="Day 1-3" /></div>
+                          <div className="pl-5 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
+                            {t.type === "flight" && (
+                              <>
+                                <div>
+                                  <label className="text-[8px] text-sky-700 font-bold uppercase block mb-1">✈️ Flight Name / Airline</label>
+                                  <input
+                                    list="airline-opts"
+                                    type="text"
+                                    value={leg.airline || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], airline: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. VietJet Air, IndiGo"
+                                    className="w-full px-2 py-1.5 border border-sky-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-sky-500 bg-white font-medium"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[8px] text-sky-700 font-bold uppercase block mb-1">Flight Number</label>
+                                  <input
+                                    type="text"
+                                    value={leg.flightNumber || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], flightNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. VJ 893, 6E 1054"
+                                    className="w-full px-2 py-1.5 border border-sky-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-sky-500 bg-white font-medium"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[8px] text-emerald-700 font-bold uppercase block mb-1">Flight PNR / Ref</label>
+                                  <input
+                                    type="text"
+                                    value={leg.pnr || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], pnr: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. 2EEAFD"
+                                    className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
+                                  />
+                                </div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="06:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:15 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              </>
+                            )}
+                            {t.type === "train" && (
+                              <>
+                                <div>
+                                  <label className="text-[8px] text-amber-700 font-bold uppercase block mb-1">🚆 Train Name / Railway</label>
+                                  <input
+                                    type="text"
+                                    value={leg.airline || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], airline: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. Rajdhani Express"
+                                    className="w-full px-2 py-1.5 border border-amber-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-amber-500 bg-white font-medium"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[8px] text-amber-700 font-bold uppercase block mb-1">Train Number</label>
+                                  <input
+                                    type="text"
+                                    value={leg.flightNumber || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], flightNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. 12951"
+                                    className="w-full px-2 py-1.5 border border-amber-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-amber-500 bg-white font-medium"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[8px] text-emerald-700 font-bold uppercase block mb-1">Train PNR / Ref</label>
+                                  <input
+                                    type="text"
+                                    value={leg.pnr || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], pnr: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. 2451234567"
+                                    className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
+                                  />
+                                </div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="06:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:15 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              </>
+                            )}
+                            {t.type === "bus" && (
+                              <>
+                                <div>
+                                  <label className="text-[8px] text-violet-700 font-bold uppercase block mb-1">🚌 Bus Operator / Company</label>
+                                  <input
+                                    type="text"
+                                    value={leg.airline || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], airline: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. HK Buslines, Futa Bus"
+                                    className="w-full px-2 py-1.5 border border-violet-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-violet-500 bg-white font-medium"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[8px] text-violet-700 font-bold uppercase block mb-1">Bus / Service / Seat No.</label>
+                                  <input
+                                    type="text"
+                                    value={leg.flightNumber || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], flightNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. Cabin 22, Seat A1/A2"
+                                    className="w-full px-2 py-1.5 border border-violet-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-violet-500 bg-white font-medium"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[8px] text-emerald-700 font-bold uppercase block mb-1">Ticket / Booking PNR</label>
+                                  <input
+                                    type="text"
+                                    value={leg.pnr || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], pnr: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. 12GO-984312"
+                                    className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
+                                  />
+                                </div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="11:00 PM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="05:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Bus Reg No. / Plate</label><input type="text" value={leg.vehicleNumber || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], vehicleNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="e.g. 29B-12345" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Operator Contact</label><input type="text" value={leg.driverContact || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], driverContact: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="Hotline / Phone" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Duration</label><input type="text" value={leg.duration || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], duration: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="e.g. 6.5 hrs" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              </>
+                            )}
+                            {(t.type === "ferry" || t.type === "cruise") && (
+                              <>
+                                <div>
+                                  <label className="text-[8px] text-teal-700 font-bold uppercase block mb-1">⛴️ Ferry / Cruise Operator</label>
+                                  <input
+                                    type="text"
+                                    value={leg.airline || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], airline: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. Makruzz, Nautika, Green Ocean"
+                                    className="w-full px-2 py-1.5 border border-teal-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-teal-500 bg-white font-medium"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[8px] text-teal-700 font-bold uppercase block mb-1">Vessel / Class / Seat</label>
+                                  <input
+                                    type="text"
+                                    value={leg.flightNumber || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], flightNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. Makruzz Gold · Royal Class"
+                                    className="w-full px-2 py-1.5 border border-teal-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-teal-500 bg-white font-medium"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[8px] text-emerald-700 font-bold uppercase block mb-1">Ferry Ticket / PNR Ref</label>
+                                  <input
+                                    type="text"
+                                    value={leg.pnr || ""}
+                                    onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], pnr: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="e.g. MKZ-892341"
+                                    className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
+                                  />
+                                </div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="08:00 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              </>
+                            )}
+                            {(t.type === "flight" || t.type === "train" || t.type === "bus" || t.type === "ferry" || t.type === "cruise") && (
+                              <div>
+                                <label className="text-[8px] text-slate-400 uppercase block mb-1 flex items-center justify-between">
+                                  <span>Voucher / Ticket Link</span>
+                                  {leg.ticketUrl && (
+                                    <a href={leg.ticketUrl} target="_blank" rel="noopener noreferrer" className="text-cyan-600 hover:underline inline-flex items-center gap-0.5 normal-case font-semibold">
+                                      Open <ExternalLink size={9} />
+                                    </a>
+                                  )}
+                                </label>
+                                <input
+                                  type="url"
+                                  value={leg.ticketUrl || ""}
+                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], ticketUrl: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                  placeholder="https://... (e-ticket / tracking link)"
+                                  className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                                />
+                              </div>
+                            )}
+                            {(t.type === "road" || t.type === "other") && (
+                              <>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Driver Name</label><input type="text" value={leg.driverName || ""} onChange={(e) => { const u = [...transports]; u[idx].legs[li] = { ...u[idx].legs[li], driverName: e.target.value }; setTransports(u); }} placeholder="Driver Name" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Driver Contact</label><input type="text" value={leg.driverContact || ""} onChange={(e) => { const u = [...transports]; u[idx].legs[li] = { ...u[idx].legs[li], driverContact: e.target.value }; setTransports(u); }} placeholder="Phone" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Vehicle No.</label><input type="text" value={leg.vehicleNumber || ""} onChange={(e) => { const u = [...transports]; u[idx].legs[li] = { ...u[idx].legs[li], vehicleNumber: e.target.value }; setTransports(u); }} placeholder="MH12..." className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                              </>
+                            )}
+                            {(t.type === "road" || t.type === "ferry" || t.type === "cruise" || t.type === "other") && (
+                              <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Duration</label><input type="text" value={leg.duration || ""} onChange={(e) => { const u = [...transports]; u[idx].legs[li] = { ...u[idx].legs[li], duration: e.target.value }; setTransports(u); }} placeholder="e.g. Full day" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                            )}
+                            <div>
+                              <label className="text-[8px] text-slate-400 uppercase block mb-1">Vehicle Type</label>
+                              <input
+                                list="vehicle-type-opts"
+                                type="text"
+                                value={leg.vehicleType}
+                                onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], vehicleType: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                placeholder="Car, SUV, Bus..."
+                                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[8px] text-slate-400 uppercase block mb-1">Trip Day</label>
+                              <input
+                                type="text"
+                                value={leg.tripDay}
+                                onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], tripDay: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                placeholder="Day 1, Arrival..."
+                                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[8px] text-slate-400 uppercase block mb-1">Date</label>
+                              <input
+                                type="date"
+                                value={leg.date?.split("T")[0] || ""}
+                                onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], date: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[8px] text-slate-400 uppercase block mb-1">Notes</label>
+                              <input
+                                type="text"
+                                value={leg.notes}
+                                onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], notes: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                placeholder="e.g. Night transfer, toll included"
+                                className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                              />
+                            </div>
                           </div>
                         </div>
                       ))}
                     </div>
-                    <div className="bg-white rounded-xl border border-indigo-100 p-4 mt-4">
-                      <div className="flex justify-between items-center mb-3">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase">Group Vendor & Pricing</span>
-                        <button
-                          onClick={() => saveGroup("accommodations", g.items)}
-                          className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${g.items.some((x: any) => dirtyAccommodationIds.has(x.item._id)) ? "bg-amber-500 text-white hover:bg-amber-600 shadow-sm" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
-                        >
-                          {saving === g.masterInfo.item._id ? "Saving..." : <><Check size={10} /> Save Group</>}
+                  </div>
+                </div>
+              );
+
+              const renderEntry = (g: any) => {
+                if (!g.isGroup) {
+                  return renderTransportCard(g.item, g.idx, false);
+                } else {
+                  return (
+                    <div key={g.groupId} className={`rounded-xl border p-4 space-y-4 mb-4 ${g.items.some((x: any) => dirtyTransportIds.has(x.item._id)) ? "bg-amber-50/30 border-amber-300" : "bg-indigo-50/20 border-indigo-200"}`}>
+                      <div className="flex justify-between items-center">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-indigo-700 bg-indigo-100 px-2 py-1 rounded">GROUP: {g.items.length} Transports</span>
+                          {g.items.some((x: any) => dirtyTransportIds.has(x.item._id)) && (
+                            <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Unsaved group changes</span>
+                          )}
+                        </div>
+                        <button onClick={() => handleUngroup('transports', g.groupId)} className="flex items-center gap-1 px-2.5 py-1.5 bg-orange-50 text-orange-700 rounded-lg text-[10px] font-bold hover:bg-orange-100 transition-colors">
+                          Ungroup All
                         </button>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      <div className="space-y-3 border-l-2 border-indigo-200 pl-4 ml-1">
+                        {g.items.map(({ item: t, i: idx }: { item: any, i: number }) => renderTransportCard(t, idx, true))}
+                      </div>
+                      <div className="bg-white rounded-xl border border-indigo-100 p-4 mt-4">
+                        <div className="flex justify-between items-center mb-3">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase">Group Vendor & Pricing</span>
+                          <button
+                            onClick={() => saveGroup("transports", g.items)}
+                            className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${g.items.some((x: any) => dirtyTransportIds.has(x.item._id)) ? "bg-amber-500 text-white hover:bg-amber-600 shadow-sm" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+                          >
+                            {saving === g.masterInfo.item._id ? "Saving..." : <><Check size={10} /> Save Group</>}
+                          </button>
+                        </div>
+
+                        {(() => {
+                          const masterId = g.masterInfo.item?._id;
+                          const actualIdx = transports.findIndex((item: any) => item._id === masterId);
+                          const t = actualIdx !== -1 ? transports[actualIdx] : (transports[g.masterInfo.i] || g.masterInfo.item);
+                          const idx = actualIdx !== -1 ? actualIdx : g.masterInfo.i;
+                          return (
+                            <>
+                              <div className="mb-4">
+                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Vendor / Operator</p>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Name / Company</label>
+                                    <VendorPick
+                                      value={t.vendorName || ""}
+                                      onChange={(val, matched) => {
+                                        setTransports((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          const vContact = matched ? (matched.phone || matched.contactPhone || matched.mobile || "") : u[targetIdx].vendorContact;
+                                          const vEmail = matched ? (matched.email || matched.contactEmail || "") : u[targetIdx].vendorEmail;
+                                          u[targetIdx] = {
+                                            ...u[targetIdx],
+                                            vendorName: val,
+                                            vendorContact: vContact !== undefined ? vContact : (u[targetIdx].vendorContact || ""),
+                                            vendorEmail: vEmail !== undefined ? vEmail : (u[targetIdx].vendorEmail || ""),
+                                          };
+                                          return u;
+                                        });
+                                      }}
+                                      onSelectVendor={(v) => {
+                                        setTransports((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          u[targetIdx] = {
+                                            ...u[targetIdx],
+                                            vendorName: v.name,
+                                            vendorContact: v.phone || v.contactPhone || v.mobile || u[targetIdx].vendorContact || "",
+                                            vendorEmail: v.email || v.contactEmail || u[targetIdx].vendorEmail || "",
+                                          };
+                                          return u;
+                                        });
+                                      }}
+                                      vendors={vendorList}
+                                      filterType={t.type === "train" ? "train" : t.type === "bus" ? "vehicle" : "flight"}
+                                      placeholder={t.type === "bus" ? "e.g. 12Go Asia, RedBus..." : "e.g. Ravi Travels, IndiGo..."}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Contact (Phone)</label>
+                                    <Inp
+                                      value={t.vendorContact || ""}
+                                      onChange={(v) => {
+                                        setTransports((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          u[targetIdx] = { ...u[targetIdx], vendorContact: v };
+                                          return u;
+                                        });
+                                      }}
+                                      placeholder="+91 98765 43210"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Email (optional)</label>
+                                    <Inp
+                                      value={t.vendorEmail || ""}
+                                      onChange={(v) => {
+                                        setTransports((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          u[targetIdx] = { ...u[targetIdx], vendorEmail: v };
+                                          return u;
+                                        });
+                                      }}
+                                      placeholder="vendor@email.com"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="mb-4">
+                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Payment</p>
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                                  <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label><Inp type="number" value={t.vendorCost} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; const costNum = Number(v) || 0; u[targetIdx] = { ...u[targetIdx], vendorCost: costNum, ...(u[targetIdx].paymentStatus?.toLowerCase() === "paid" ? { paidAmount: costNum } : {}) }; return u; }); }} placeholder="0" /></div>
+                                  <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label><Inp type="number" value={t.sellingPrice} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], sellingPrice: Number(v) }; return u; }); }} placeholder="0" /></div>
+                                  <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label><Inp type="date" value={t.paymentDueDate?.split("T")[0] || ""} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], paymentDueDate: v }; return u; }); }} /></div>
+                                  <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; const nextPaid = v === "paid" ? (Number(u[targetIdx].vendorCost) || 0) : v === "pending" ? 0 : (u[targetIdx].paidAmount || 0); u[targetIdx] = { ...u[targetIdx], paymentStatus: v, paidAmount: nextPaid }; return u; }); }} options={PAY_OPTS} /></div>
+                                </div>
+                                {(t.paymentStatus?.toLowerCase() === "partial") && (
+                                  <PartialPaymentFields
+                                    vendorCost={t.vendorCost}
+                                    paidAmount={t.paidAmount}
+                                    onChangePaidAmount={(val) => {
+                                      setTransports((prev) => {
+                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                        if (targetIdx === -1) return prev;
+                                        const u = [...prev];
+                                        u[targetIdx] = { ...u[targetIdx], paidAmount: val };
+                                        return u;
+                                      });
+                                    }}
+                                  />
+                                )}
+                              </div>
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks / Notes</label>
+                                <Inp value={t.remarks || ""} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], remarks: v }; return u; }); }} placeholder="e.g. Night transfers included, toll charges extra..." />
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  );
+                }
+              };
+
+              if (transportViewMode === "combined") {
+                return grouped.map(renderEntry);
+              }
+
+              const getEntryCategory = (g: any): "flight" | "train" | "bus" | "ferry" | "other" => {
+                const typ = g.isGroup
+                  ? (g.masterInfo?.item?.type || g.items[0]?.item?.type || "other")
+                  : (g.item?.type || "other");
+                if (typ === "flight" || typ === "train" || typ === "bus") return typ;
+                if (typ === "ferry" || typ === "cruise") return "ferry";
+                return "other";
+              };
+
+              const SECTIONS: { key: "flight" | "train" | "bus" | "ferry" | "other"; icon: string; title: string; badgeCls: string }[] = [
+                { key: "flight", icon: "✈️", title: "Flights", badgeCls: "bg-sky-50 border-sky-200 text-sky-900" },
+                { key: "train", icon: "🚆", title: "Trains", badgeCls: "bg-amber-50 border-amber-200 text-amber-900" },
+                { key: "bus", icon: "🚌", title: "Intercity Bus", badgeCls: "bg-violet-50 border-violet-200 text-violet-900" },
+                { key: "ferry", icon: "⛴️", title: "Ferry / Cruise", badgeCls: "bg-teal-50 border-teal-200 text-teal-900" },
+                { key: "other", icon: "🚗", title: "Other / Road Transport", badgeCls: "bg-slate-50 border-slate-200 text-slate-800" },
+              ];
+
+              return (
+                <div className="space-y-5">
+                  {SECTIONS.map((sec) => {
+                    const secEntries = grouped.filter((g) => getEntryCategory(g) === sec.key);
+                    if (sec.key === "other" && secEntries.length === 0) return null;
+                    return (
+                      <div key={sec.key} className="space-y-2.5">
+                        <div className={`px-3.5 py-2 rounded-xl border flex items-center justify-between ${sec.badgeCls}`}>
+                          <span className="text-xs font-extrabold uppercase tracking-wider flex items-center gap-2">
+                            <span>{sec.icon}</span>
+                            <span>{sec.title}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-white/80 text-[10px] font-bold">
+                              {secEntries.length}
+                            </span>
+                          </span>
+                        </div>
+                        {secEntries.length > 0 ? (
+                          <div>{secEntries.map(renderEntry)}</div>
+                        ) : (
+                          <div className="bg-white rounded-xl border border-dashed border-slate-200 px-4 py-3 text-[11px] text-slate-400">
+                            No {sec.title.toLowerCase()} added yet.
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+            {transports.length === 0 && <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">No flights, trains, buses or ferries added yet. Add one above or import from itinerary. Road transfers are managed under Itinerary Days.</div>}
+          </div>
+        )}
+
+        {/* ACCOMMODATION */}
+        {tab === "accommodation" && (
+          <div className="space-y-3">
+            {/* HOTEL PAYMENT STATUS BANNER */}
+            {(() => {
+              const effectiveHotelBilled = isMergedHotelLand ? combinedLandHotelBilled : hotelBilled;
+              const effectiveHotelPaid = isMergedHotelLand
+                ? (combinedLandHotelPaid + combinedLandHotelPoolCovered)
+                : (hotelPaid + hotelPoolCovered);
+              const pendingHotel = Math.max(0, effectiveHotelBilled - effectiveHotelPaid);
+              const isFullyPaid = effectiveHotelBilled > 0 && effectiveHotelPaid >= effectiveHotelBilled;
+              const isPartial = effectiveHotelPaid > 0 && effectiveHotelPaid < effectiveHotelBilled;
+
+              return (
+                <div className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${effectiveHotelBilled === 0
+                  ? "bg-slate-50 border-slate-200"
+                  : isFullyPaid
+                    ? "bg-emerald-50 border-emerald-200"
+                    : isPartial
+                      ? "bg-amber-50 border-amber-200"
+                      : "bg-red-200 border-red-300"
+                  }`}>
+                  <div className="flex items-center gap-3">
+                    <span className="text-2xl">🏨</span>
+                    <div>
+                      <p className="text-xs font-bold text-slate-800">
+                        {isMergedHotelLand ? "Hotel & Land Charges & Payment Status (Customer)" : "Hotel Charges & Payment Status (Customer)"}
+                      </p>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Customer {isMergedHotelLand ? "Land & Stay" : "Hotel"} Charge: <strong className="text-slate-900 font-semibold">{formatCurrency(effectiveHotelBilled)}</strong>
+                        {isMergedHotelLand && <span className="text-[10px] text-indigo-600 font-semibold ml-1">(Merged Land & Stay)</span>}
+                        {" · "}
+                        Customer Paid: <strong className={isFullyPaid ? "text-emerald-700 font-bold" : isPartial ? "text-amber-700 font-bold" : "text-slate-700 font-medium"}>{formatCurrency(effectiveHotelPaid)}</strong>
+                        {" · "}
+                        Pending: <strong className={pendingHotel > 0 ? "text-red-700 font-bold" : "text-emerald-700 font-bold"}>{formatCurrency(pendingHotel)}</strong>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const val = prompt(isMergedHotelLand ? "Update Quoted Land & Stay Price (₹):" : "Update Quoted Hotel Price (₹):", String(effectiveHotelBilled));
+                        if (val !== null && val.trim() !== "" && !isNaN(Number(val))) {
+                          handleSyncPricing({ component: isMergedHotelLand ? "land" : "hotel", price: Number(val) });
+                        }
+                      }}
+                      className="px-2.5 py-1 bg-white border border-indigo-300 hover:bg-indigo-50 text-indigo-800 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-2xs"
+                      title={isMergedHotelLand ? "Edit Quoted Land & Stay Price" : "Edit Quoted Hotel Price"}
+                    >
+                      <Edit2 size={12} />
+                      <span>✏️ Quoted {isMergedHotelLand ? "Land & Stay" : "Hotel"}: {formatCurrency(effectiveHotelBilled)}</span>
+                    </button>
+                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${effectiveHotelBilled === 0
+                      ? "bg-slate-200 text-slate-700"
+                      : isFullyPaid
+                        ? (isMergedHotelLand ? "✓ Land & Stay Fully Paid (Ready to Confirm)" : "✓ Hotel Fully Paid (Ready to Confirm)")
+                        : isPartial
+                          ? "⚠️ Partially Paid"
+                          : "⚠️ Hotel Payment Pending"
+                      }`}>
+                      {effectiveHotelBilled === 0
+                        ? "No Hotel Charge"
+                        : isFullyPaid
+                          ? (isMergedHotelLand ? "✓ Land & Stay Fully Paid (Ready to Confirm)" : "✓ Hotel Fully Paid (Ready to Confirm)")
+                          : isPartial
+                            ? "⚠️ Partially Paid"
+                            : "⚠️ Hotel Payment Pending"}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* BOOKED PACKAGE HOTEL SELECTION REFERENCE */}
+            {(() => {
+              const singleB = (op.bookings && op.bookings.length > 0 ? op.bookings[0] : op.booking) as any;
+              const bookedStays: any[] = singleB?.package?.stays || op.package?.stays || op.booking?.package?.stays || [];
+              const selectedOptions: any[] = singleB?.selectedHotelOptions || op.booking?.selectedHotelOptions || [];
+              if (!bookedStays || bookedStays.length === 0) return null;
+
+              return (
+                <div className="bg-slate-50/90 rounded-xl border border-slate-200 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Building2 size={15} className="text-cyan-700" />
+                      <p className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                        Customer Booked Accommodations ({bookedStays.length})
+                      </p>
+                    </div>
+                    <span className="text-[11px] text-slate-400 font-medium">Package / Booking Reference</span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {bookedStays.map((stay: any, idx: number) => {
+                      const selected = selectedOptions.find((s: any) => s.stayIndex === idx || (s.stayName && (s.stayName === stay.name || s.stayName === stay.hotelName || s.stayName === stay.stayLocation)));
+                      const opsAcc = accommodations[idx];
+                      const hotelName = opsAcc?.name || selected?.hotelName || stay.hotelName || stay.name || "Standard Accommodation";
+                      const roomType = opsAcc?.roomCategory || selected?.roomType || stay.roomType;
+                      const rating = selected?.hotelRating || selected?.rating || stay.hotelRating || stay.rating;
+                      const priceDiff = selected?.priceDifferenceApplied || 0;
+                      const isOverriddenInOps = opsAcc?.name && selected?.hotelName && opsAcc.name.trim().toLowerCase() !== selected.hotelName.trim().toLowerCase();
+
+                      return (
+                        <div key={idx} className="bg-white rounded-lg border border-slate-200 p-3 shadow-2xs flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="w-4 h-4 rounded-full bg-cyan-100 text-cyan-700 font-bold text-[10px] flex items-center justify-center shrink-0">
+                                {idx + 1}
+                              </span>
+                              <p className="text-xs font-bold text-slate-800 truncate" title={hotelName}>{hotelName}</p>
+                              {stay.nights && <span className="text-[10px] text-slate-400 shrink-0">({stay.nights}N)</span>}
+                              {isOverriddenInOps && (
+                                <span className="text-[9px] text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.2 rounded font-bold">
+                                  In Ops
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 ml-5.5 flex-wrap">
+                              {roomType && <span className="flex items-center gap-1"><BedDouble size={11} className="text-slate-400" /> {roomType}</span>}
+                              {rating && <span className="flex items-center gap-0.5 text-amber-500 font-medium"><Star size={10} className="fill-amber-400" /> {rating}★</span>}
+                              {stay.stayLocation && <span className="text-slate-400 truncate max-w-[140px]">· {stay.stayLocation}</span>}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {priceDiff > 0 ? (
+                              <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
+                                +₹{priceDiff.toLocaleString()}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                Included
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openChangeHotelModal(idx, stay, selected, opsAcc)}
+                              className="p-1 text-slate-400 hover:text-cyan-700 hover:bg-slate-100 rounded transition cursor-pointer"
+                              title="Change Hotel"
+                            >
+                              <Edit2 size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="flex justify-between items-center">
+              <p className="text-sm font-semibold text-slate-700">{accommodations.length} accommodation(s)</p>
+              <div className="flex gap-2">
+                {op.package && accommodations.length > 0 && <button onClick={importFromItinerary} disabled={importing} className="flex items-center gap-1 px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 disabled:opacity-50"><Wand2 size={14} /> {importing ? "..." : "Re-import"}</button>}
+                <button onClick={async () => { const res = await api.post(`/operations/${id}/accommodations`, { type: "hotel" }); appendCreatedItem("accommodations", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Stay</button>
+              </div>
+            </div>
+            {op.package && accommodations.length === 0 && (
+              <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 bg-blue-100 text-blue-600 rounded-full"><Wand2 size={16} /></div>
+                  <div>
+                    <p className="text-sm font-bold text-blue-900">Import from Itinerary</p>
+                    <p className="text-xs text-blue-700 mt-0.5">This operation is linked to a package. Click to auto-fill accommodations.</p>
+                  </div>
+                </div>
+                <button onClick={importFromItinerary} disabled={importing} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors">
+                  {importing ? "Importing..." : "Auto-Fill"}
+                </button>
+              </div>
+            )}
+            {selectedAccommodations.size > 1 && (
+              <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 flex items-center justify-between">
+                <p className="text-sm font-bold text-indigo-900">{selectedAccommodations.size} items selected</p>
+                <button onClick={() => handleGroupItems('accommodations', Array.from(selectedAccommodations))} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors">
+                  Merge Selected Services
+                </button>
+              </div>
+            )}
+            {(() => {
+              const grouped: any[] = [];
+              const processed = new Set();
+              accommodations.forEach((a, idx) => {
+                if (processed.has(a._id)) return;
+                if (a.groupId) {
+                  const groupItems = accommodations.map((item, i) => ({ item, i })).filter(x => x.item.groupId === a.groupId);
+                  groupItems.forEach(x => processed.add(x.item._id));
+                  const masterInfo = groupItems.find(x => x.item.isGroupMaster) || groupItems[0];
+                  grouped.push({ isGroup: true, groupId: a.groupId, items: groupItems, masterInfo });
+                } else {
+                  processed.add(a._id);
+                  grouped.push({ isGroup: false, item: a, idx });
+                }
+              });
+
+              return grouped.map((g) => {
+                if (!g.isGroup) {
+                  const a = g.item;
+                  const idx = g.idx;
+                  return (
+                    <div key={a._id} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 mb-4">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center gap-2 text-xs font-bold text-cyan-700">
+                          <input type="checkbox" checked={selectedAccommodations.has(a._id)} onChange={(e) => {
+                            const s = new Set(selectedAccommodations);
+                            if (e.target.checked) s.add(a._id); else s.delete(a._id);
+                            setSelectedAccommodations(s);
+                          }} className="w-3.5 h-3.5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500 cursor-pointer" />
+                          #{idx + 1} <span className="capitalize text-slate-500">{a.type}</span>
+                          {op?.bookings && op.bookings.length > 1 && (
+                            <select value={a.linkedBooking || ""} onChange={(e) => { const u = [...accommodations]; u[idx] = { ...u[idx], linkedBooking: e.target.value }; setAccommodations(u); }} className="ml-2 text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-cyan-500">
+                              <option value="">Group Expense</option>
+                              {op.bookings.map((b: any, i: number) => <option key={b._id} value={b._id}>{op.customers?.[i]?.name || 'Customer'}</option>)}
+                            </select>
+                          )}
+                        </span>
+                        <div className="flex gap-2">
+                          <button onClick={() => saveItem("accommodations", a._id, accommodations[idx])} className="flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-700 rounded text-[10px] font-bold"><Check size={10} /> Save</button>
+                          <button onClick={() => delItem("accommodations", a._id)} className="text-red-400 hover:text-red-600"><Trash2 size={14} /></button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Type</label><Sel value={a.type} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], type: v }; setAccommodations(u); }} options={ACCOMMODATION_TYPES} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Property Name</label><Inp value={a.name} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], name: v }; setAccommodations(u); }} placeholder="Marriott, Zostel..." /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Area</label><Inp value={a.area} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], area: v }; setAccommodations(u); }} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Room</label><Inp value={a.roomCategory} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], roomCategory: v }; setAccommodations(u); }} placeholder="Deluxe, Dorm..." /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Rooms (Qty)</label><Inp type="number" value={a.rooms || ""} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], rooms: Number(v) }; setAccommodations(u); }} placeholder="1" /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Meal Plan</label><Sel value={a.mealPlan} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], mealPlan: v }; setAccommodations(u); }} options={[{ v: "EP", l: "EP (No meals)" }, { v: "CP", l: "CP (Breakfast)" }, { v: "MAP", l: "MAP (B+L/D)" }, { v: "AP", l: "AP (All meals)" }]} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Check In</label><Inp type="date" value={a.checkIn?.split("T")[0] || ""} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], checkIn: v }; setAccommodations(u); }} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Check Out</label><Inp type="date" value={a.checkOut?.split("T")[0] || ""} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], checkOut: v }; setAccommodations(u); }} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Conf #</label><Inp value={a.confirmationNumber} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], confirmationNumber: v }; setAccommodations(u); }} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Trip Day</label><Inp value={a.tripDay} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], tripDay: v }; setAccommodations(u); }} placeholder="Day 1-3" /></div>
+
+                        <div>
+                          <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor</label>
+                          <VendorPick
+                            value={a.vendorName || ""}
+                            onChange={(v) => {
+                              setAccommodations((prev) => {
+                                const u = [...prev];
+                                if (u[idx]) u[idx] = { ...u[idx], vendorName: v };
+                                return u;
+                              });
+                            }}
+                            vendors={vendorList}
+                            filterType="hotel"
+                            placeholder="e.g. Hotel / Vendor Name"
+                          />
+                        </div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost</label><Inp type="number" value={a.vendorCost} onChange={(v) => { setAccommodations((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], vendorCost: Number(v) }; return u; }); }} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price</label><Inp type="number" value={a.sellingPrice} onChange={(v) => { setAccommodations((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], sellingPrice: Number(v) }; return u; }); }} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment</label><Sel value={a.paymentStatus || "pending"} onChange={(v) => { setAccommodations((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], paymentStatus: v }; return u; }); }} options={PAY_OPTS} /></div>
+                        {(a.paymentStatus?.toLowerCase() === "partial") && (
+                          <div className="col-span-2 md:col-span-5">
+                            <PartialPaymentFields
+                              vendorCost={a.vendorCost}
+                              paidAmount={a.paidAmount}
+                              onChangePaidAmount={(val) => {
+                                setAccommodations((prev) => {
+                                  const u = [...prev];
+                                  if (u[idx]) u[idx] = { ...u[idx], paidAmount: val };
+                                  return u;
+                                });
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                } else {
+                  return (
+                    <div key={g.groupId} className={`rounded-xl border p-4 space-y-4 mb-4 ${g.items.some((x: any) => dirtyAccommodationIds.has(x.item._id)) ? "bg-amber-50/30 border-amber-300" : "bg-indigo-50/20 border-indigo-200"}`}>
+                      <div className="flex justify-between items-center">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-indigo-700 bg-indigo-100 px-2 py-1 rounded">GROUP: {g.items.length} Accommodations</span>
+                          {g.items.some((x: any) => dirtyAccommodationIds.has(x.item._id)) && (
+                            <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Unsaved group changes</span>
+                          )}
+                        </div>
+                        <button onClick={() => handleUngroup('accommodations', g.groupId)} className="flex items-center gap-1 px-2.5 py-1.5 bg-orange-50 text-orange-700 rounded-lg text-[10px] font-bold hover:bg-orange-100 transition-colors">
+                          Ungroup All
+                        </button>
+                      </div>
+                      <div className="space-y-3 border-l-2 border-indigo-200 pl-4 ml-1">
+                        {g.items.map(({ item: a, i: idx }: { item: any, i: number }) => (
+                          <div key={a._id} className={`bg-white rounded-xl border p-4 relative shadow-sm ${dirtyAccommodationIds.has(a._id) ? "border-amber-400 ring-1 ring-amber-200" : "border-slate-200"}`}>
+                            <div className="flex items-center justify-between mb-3">
+                              <span className="text-xs font-bold text-cyan-700 flex items-center gap-2">#{idx + 1} <span className="capitalize text-slate-500">{a.type}</span>{dirtyAccommodationIds.has(a._id) && <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded text-[10px] font-bold">Unsaved</span>}</span>
+                              <button onClick={() => delItem("accommodations", a._id)} className="text-red-400 hover:text-red-600"><Trash2 size={14} /></button>
+                            </div>
+                            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Type</label><Sel value={a.type} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], type: v }; setAccommodations(u); }} options={ACCOMMODATION_TYPES} /></div>
+                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Property Name</label><Inp value={a.name} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], name: v }; setAccommodations(u); }} placeholder="Marriott, Zostel..." /></div>
+                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Area</label><Inp value={a.area} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], area: v }; setAccommodations(u); }} /></div>
+                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Room</label><Inp value={a.roomCategory} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], roomCategory: v }; setAccommodations(u); }} placeholder="Deluxe, Dorm..." /></div>
+                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Rooms (Qty)</label><Inp type="number" value={a.rooms || ""} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], rooms: Number(v) }; setAccommodations(u); }} placeholder="1" /></div>
+                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Meal Plan</label><Sel value={a.mealPlan} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], mealPlan: v }; setAccommodations(u); }} options={[{ v: "EP", l: "EP (No meals)" }, { v: "CP", l: "CP (Breakfast)" }, { v: "MAP", l: "MAP (B+L/D)" }, { v: "AP", l: "AP (All meals)" }]} /></div>
+                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Check In</label><Inp type="date" value={a.checkIn?.split("T")[0] || ""} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], checkIn: v }; setAccommodations(u); }} /></div>
+                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Check Out</label><Inp type="date" value={a.checkOut?.split("T")[0] || ""} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], checkOut: v }; setAccommodations(u); }} /></div>
+                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Conf #</label><Inp value={a.confirmationNumber} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], confirmationNumber: v }; setAccommodations(u); }} /></div>
+                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Trip Day</label><Inp value={a.tripDay} onChange={(v) => { const u = [...accommodations]; u[idx] = { ...u[idx], tripDay: v }; setAccommodations(u); }} placeholder="Day 1-3" /></div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="bg-white rounded-xl border border-indigo-100 p-4 mt-4">
+                        <div className="flex justify-between items-center mb-3">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase">Group Vendor & Pricing</span>
+                          <button
+                            onClick={() => saveGroup("accommodations", g.items)}
+                            className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${g.items.some((x: any) => dirtyAccommodationIds.has(x.item._id)) ? "bg-amber-500 text-white hover:bg-amber-600 shadow-sm" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+                          >
+                            {saving === g.masterInfo.item._id ? "Saving..." : <><Check size={10} /> Save Group</>}
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                          {(() => {
+                            const masterId = g.masterInfo.item?._id;
+                            const actualIdx = accommodations.findIndex((item: any) => item._id === masterId);
+                            const a = actualIdx !== -1 ? accommodations[actualIdx] : (accommodations[g.masterInfo.i] || g.masterInfo.item);
+                            const idx = actualIdx !== -1 ? actualIdx : g.masterInfo.i;
+                            return (
+                              <>
+                                <div>
+                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor</label>
+                                  <VendorPick
+                                    value={a.vendorName || ""}
+                                    onChange={(v) => {
+                                      setAccommodations((prev) => {
+                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                        if (targetIdx === -1) return prev;
+                                        const u = [...prev];
+                                        u[targetIdx] = { ...u[targetIdx], vendorName: v };
+                                        return u;
+                                      });
+                                    }}
+                                    vendors={vendorList}
+                                    filterType="hotel"
+                                    placeholder="e.g. Hotel / Vendor Name"
+                                  />
+                                </div>
+                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost</label><Inp type="number" value={a.vendorCost} onChange={(v) => { setAccommodations((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], vendorCost: Number(v) }; return u; }); }} /></div>
+                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price</label><Inp type="number" value={a.sellingPrice} onChange={(v) => { setAccommodations((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], sellingPrice: Number(v) }; return u; }); }} /></div>
+                                <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment</label><Sel value={a.paymentStatus || "pending"} onChange={(v) => { setAccommodations((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], paymentStatus: v }; return u; }); }} options={PAY_OPTS} /></div>
+                              </>
+                            );
+                          })()}
+                        </div>
                         {(() => {
                           const masterId = g.masterInfo.item?._id;
                           const actualIdx = accommodations.findIndex((item: any) => item._id === masterId);
                           const a = actualIdx !== -1 ? accommodations[actualIdx] : (accommodations[g.masterInfo.i] || g.masterInfo.item);
                           const idx = actualIdx !== -1 ? actualIdx : g.masterInfo.i;
+                          if (a.paymentStatus?.toLowerCase() !== "partial") return null;
                           return (
-                            <>
-                              <div>
-                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor</label>
-                                <VendorPick
-                                  value={a.vendorName || ""}
-                                  onChange={(v) => {
-                                    setAccommodations((prev) => {
-                                      const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                      if (targetIdx === -1) return prev;
-                                      const u = [...prev];
-                                      u[targetIdx] = { ...u[targetIdx], vendorName: v };
-                                      return u;
-                                    });
-                                  }}
-                                  vendors={vendorList}
-                                  filterType="hotel"
-                                  placeholder="e.g. Hotel / Vendor Name"
-                                />
-                              </div>
-                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost</label><Inp type="number" value={a.vendorCost} onChange={(v)=>{setAccommodations((prev)=>{const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if(targetIdx === -1) return prev; const u=[...prev]; u[targetIdx]={...u[targetIdx],vendorCost:Number(v)}; return u;});}} /></div>
-                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price</label><Inp type="number" value={a.sellingPrice} onChange={(v)=>{setAccommodations((prev)=>{const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if(targetIdx === -1) return prev; const u=[...prev]; u[targetIdx]={...u[targetIdx],sellingPrice:Number(v)}; return u;});}} /></div>
-                              <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment</label><Sel value={a.paymentStatus || "pending"} onChange={(v)=>{setAccommodations((prev)=>{const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if(targetIdx === -1) return prev; const u=[...prev]; u[targetIdx]={...u[targetIdx],paymentStatus:v}; return u;});}} options={PAY_OPTS} /></div>
-                            </>
+                            <PartialPaymentFields
+                              vendorCost={a.vendorCost}
+                              paidAmount={a.paidAmount}
+                              onChangePaidAmount={(val) => {
+                                setAccommodations((prev) => {
+                                  const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                  if (targetIdx === -1) return prev;
+                                  const u = [...prev];
+                                  u[targetIdx] = { ...u[targetIdx], paidAmount: val };
+                                  return u;
+                                });
+                              }}
+                            />
                           );
                         })()}
                       </div>
-                      {(() => {
-                        const masterId = g.masterInfo.item?._id;
-                        const actualIdx = accommodations.findIndex((item: any) => item._id === masterId);
-                        const a = actualIdx !== -1 ? accommodations[actualIdx] : (accommodations[g.masterInfo.i] || g.masterInfo.item);
-                        const idx = actualIdx !== -1 ? actualIdx : g.masterInfo.i;
-                        if (a.paymentStatus?.toLowerCase() !== "partial") return null;
-                        return (
-                          <PartialPaymentFields
-                            vendorCost={a.vendorCost}
-                            paidAmount={a.paidAmount}
-                            onChangePaidAmount={(val) => {
-                              setAccommodations((prev) => {
-                                const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                if (targetIdx === -1) return prev;
-                                const u = [...prev];
-                                u[targetIdx] = { ...u[targetIdx], paidAmount: val };
-                                return u;
-                              });
-                            }}
-                          />
-                        );
-                      })()}
+                    </div>
+                  );
+                }
+              });
+            })()}
+            {accommodations.length === 0 && <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">No accommodations yet.</div>}
+          </div>
+        )}
+
+        {/* ACTIVITIES */}
+        {tab === "activities" && (
+          <div className="space-y-3">
+            <div className="flex justify-between items-center">
+              <p className="text-sm font-semibold text-slate-700">{activities.length} Itinerary Day(s)</p>
+              <div className="flex gap-2">
+                {op.package && activities.length > 0 && <button onClick={importFromItinerary} disabled={importing} className="flex items-center gap-1 px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 disabled:opacity-50"><Wand2 size={14} /> {importing ? "..." : "Re-import"}</button>}
+                <button onClick={async () => { const res = await api.post(`/operations/${id}/activities`, {}); appendCreatedItem("activities", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Day Expense</button>
+              </div>
+            </div>
+            {op.package && activities.length === 0 && (
+              <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 bg-blue-100 text-blue-600 rounded-full"><Wand2 size={16} /></div>
+                  <div>
+                    <p className="text-sm font-bold text-blue-900">Import from Itinerary</p>
+                    <p className="text-xs text-blue-700 mt-0.5">This operation is linked to a package. Click to auto-fill itinerary days.</p>
+                  </div>
+                </div>
+                <button onClick={importFromItinerary} disabled={importing} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors">
+                  {importing ? "Importing..." : "Auto-Fill"}
+                </button>
+              </div>
+            )}
+            {selectedActivities.size > 1 && (
+              <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 flex items-center justify-between">
+                <p className="text-sm font-bold text-indigo-900">{selectedActivities.size} days selected</p>
+                <button onClick={() => handleGroupItems('activities', Array.from(selectedActivities))} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors">
+                  Group Selected Days (Aggregate Expense)
+                </button>
+              </div>
+            )}
+            {(() => {
+              const grouped: any[] = [];
+              const processed = new Set();
+              activities.forEach((a, idx) => {
+                if (processed.has(a._id)) return;
+                if (a.groupId) {
+                  const groupItems = activities.map((item, i) => ({ item, i })).filter(x => x.item.groupId === a.groupId);
+                  groupItems.forEach(x => processed.add(x.item._id));
+                  const masterInfo = groupItems.find(x => x.item.isGroupMaster) || groupItems[0];
+                  grouped.push({ isGroup: true, groupId: a.groupId, items: groupItems, masterInfo });
+                } else {
+                  processed.add(a._id);
+                  grouped.push({ isGroup: false, item: a, idx });
+                }
+              });
+
+              const renderActivityCard = (a: any, idx: number, isGrouped: boolean) => (
+                <div key={a._id} className={`bg-white rounded-xl border p-4 space-y-3 ${isGrouped ? 'shadow-sm' : 'border-slate-200 mb-4'}`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      {!isGrouped && (
+                        <input
+                          type="checkbox"
+                          checked={selectedActivities.has(a._id)}
+                          onChange={(e) => {
+                            const s = new Set(selectedActivities);
+                            if (e.target.checked) s.add(a._id); else s.delete(a._id);
+                            setSelectedActivities(s);
+                          }}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                        />
+                      )}
+                      <span className="text-xs font-bold text-cyan-700">
+                        Day #{idx + 1} {a.tripDay ? `(${a.tripDay})` : ''}
+                      </span>
+                      {op?.bookings && op.bookings.length > 1 && (
+                        <select
+                          value={a.linkedBooking || ""}
+                          onChange={(e) => {
+                            const u = [...activities];
+                            u[idx] = { ...u[idx], linkedBooking: e.target.value };
+                            setActivities(u);
+                          }}
+                          className="ml-2 text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        >
+                          <option value="">Group Expense</option>
+                          {op.bookings.map((b: any, i: number) => (
+                            <option key={b._id} value={b._id}>{op.customers?.[i]?.name || 'Customer'}</option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => saveItem("activities", a._id, activities[idx])}
+                        className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-[10px] font-bold hover:bg-emerald-100 transition-colors"
+                      >
+                        {saving === a._id ? "..." : <><Check size={10} /> Save</>}
+                      </button>
+                      <button
+                        onClick={() => delItem("activities", a._id)}
+                        className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   </div>
-                );
-              }
-            });
-          })()}
-          {accommodations.length===0&&<div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">No accommodations yet.</div>}
-        </div>
-      )}
 
-      {/* ACTIVITIES */}
-      {tab === "activities" && (
-        <div className="space-y-3">
-          <div className="flex justify-between items-center">
-            <p className="text-sm font-semibold text-slate-700">{activities.length} Itinerary Day(s)</p>
-            <div className="flex gap-2">
-              {op.package && activities.length > 0 && <button onClick={importFromItinerary} disabled={importing} className="flex items-center gap-1 px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 disabled:opacity-50"><Wand2 size={14} /> {importing ? "..." : "Re-import"}</button>}
-              <button onClick={async () => { const res = await api.post(`/operations/${id}/activities`, {}); appendCreatedItem("activities", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Day Expense</button>
-            </div>
-          </div>
-          {op.package && activities.length === 0 && (
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-blue-100 text-blue-600 rounded-full"><Wand2 size={16} /></div>
-                <div>
-                  <p className="text-sm font-bold text-blue-900">Import from Itinerary</p>
-                  <p className="text-xs text-blue-700 mt-0.5">This operation is linked to a package. Click to auto-fill itinerary days.</p>
-                </div>
-              </div>
-              <button onClick={importFromItinerary} disabled={importing} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors">
-                {importing ? "Importing..." : "Auto-Fill"}
-              </button>
-            </div>
-          )}
-          {selectedActivities.size > 1 && (
-            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 flex items-center justify-between">
-              <p className="text-sm font-bold text-indigo-900">{selectedActivities.size} days selected</p>
-              <button onClick={() => handleGroupItems('activities', Array.from(selectedActivities))} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors">
-                Group Selected Days (Aggregate Expense)
-              </button>
-            </div>
-          )}
-          {(() => {
-            const grouped: any[] = [];
-            const processed = new Set();
-            activities.forEach((a, idx) => {
-              if (processed.has(a._id)) return;
-              if (a.groupId) {
-                const groupItems = activities.map((item, i) => ({ item, i })).filter(x => x.item.groupId === a.groupId);
-                groupItems.forEach(x => processed.add(x.item._id));
-                const masterInfo = groupItems.find(x => x.item.isGroupMaster) || groupItems[0];
-                grouped.push({ isGroup: true, groupId: a.groupId, items: groupItems, masterInfo });
-              } else {
-                processed.add(a._id);
-                grouped.push({ isGroup: false, item: a, idx });
-              }
-            });
-
-            const renderActivityCard = (a: any, idx: number, isGrouped: boolean) => (
-              <div key={a._id} className={`bg-white rounded-xl border p-4 space-y-3 ${isGrouped ? 'shadow-sm' : 'border-slate-200 mb-4'}`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    {!isGrouped && (
-                      <input
-                        type="checkbox"
-                        checked={selectedActivities.has(a._id)}
-                        onChange={(e) => {
-                          const s = new Set(selectedActivities);
-                          if (e.target.checked) s.add(a._id); else s.delete(a._id);
-                          setSelectedActivities(s);
-                        }}
-                        className="w-3.5 h-3.5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500 cursor-pointer"
-                      />
-                    )}
-                    <span className="text-xs font-bold text-cyan-700">
-                      Day #{idx + 1} {a.tripDay ? `(${a.tripDay})` : ''}
-                    </span>
-                    {op?.bookings && op.bookings.length > 1 && (
-                      <select
-                        value={a.linkedBooking || ""}
-                        onChange={(e) => {
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div className="col-span-2">
+                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Day Title</label>
+                      <Inp
+                        value={a.title || ""}
+                        onChange={(v) => {
                           const u = [...activities];
-                          u[idx] = { ...u[idx], linkedBooking: e.target.value };
+                          u[idx] = { ...u[idx], title: v };
                           setActivities(u);
                         }}
-                        className="ml-2 text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      >
-                        <option value="">Group Expense</option>
-                        {op.bookings.map((b: any, i: number) => (
-                          <option key={b._id} value={b._id}>{op.customers?.[i]?.name || 'Customer'}</option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => saveItem("activities", a._id, activities[idx])}
-                      className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-[10px] font-bold hover:bg-emerald-100 transition-colors"
-                    >
-                      {saving === a._id ? "..." : <><Check size={10} /> Save</>}
-                    </button>
-                    <button
-                      onClick={() => delItem("activities", a._id)}
-                      className="p-1.5 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div className="col-span-2">
-                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Day Title</label>
-                    <Inp
-                      value={a.title || ""}
-                      onChange={(v) => {
-                        const u = [...activities];
-                        u[idx] = { ...u[idx], title: v };
-                        setActivities(u);
-                      }}
-                      placeholder="e.g. Arrival & City Tour"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Date</label>
-                    <Inp
-                      type="date"
-                      value={a.date?.split("T")[0] || ""}
-                      onChange={(v) => {
-                        const u = [...activities];
-                        u[idx] = { ...u[idx], date: v };
-                        setActivities(u);
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Duration</label>
-                    <Inp
-                      value={a.duration || ""}
-                      onChange={(v) => {
-                        const u = [...activities];
-                        u[idx] = { ...u[idx], duration: v };
-                        setActivities(u);
-                      }}
-                      placeholder="e.g. Full day, 4 hours"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Trip Day</label>
-                    <Inp
-                      value={a.tripDay || ""}
-                      onChange={(v) => {
-                        const u = [...activities];
-                        u[idx] = { ...u[idx], tripDay: v };
-                        setActivities(u);
-                      }}
-                      placeholder="Day 1"
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Activities / Description</label>
-                    <Inp
-                      value={a.description || ""}
-                      onChange={(v) => {
-                        const u = [...activities];
-                        u[idx] = { ...u[idx], description: v };
-                        setActivities(u);
-                      }}
-                      placeholder="e.g. Visit Mughal Gardens, Shikara ride on Dal Lake..."
-                    />
-                  </div>
-                </div>
-
-                {/* DAY TRANSFERS & ROAD TRANSPORT */}
-                <div className="border-t border-slate-100 pt-3">
-                  <div className="flex items-center justify-between mb-2.5">
+                        placeholder="e.g. Arrival & City Tour"
+                      />
+                    </div>
                     <div>
-                      <p className="text-[10px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                        <Truck size={13} className="text-cyan-600" />
-                        Day Transfers & Road Transport
-                        {(a.transfers && a.transfers.length > 0) && (
-                          <span className="text-[9px] font-semibold text-cyan-600 bg-cyan-50 px-2 py-0.5 rounded-full normal-case">
-                            {a.transfers.length} {a.transfers.length === 1 ? "transfer leg" : "transfer legs"}
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-[9px] text-slate-400 mt-0.5">
-                        Cabs, private cars, sightseeing vehicles, airport/station pickups for this day
-                      </p>
+                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Date</label>
+                      <Inp
+                        type="date"
+                        value={a.date?.split("T")[0] || ""}
+                        onChange={(v) => {
+                          const u = [...activities];
+                          u[idx] = { ...u[idx], date: v };
+                          setActivities(u);
+                        }}
+                      />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const u = [...activities];
-                        const currentTransfers = [...(u[idx].transfers || [])];
-                        currentTransfers.push({
-                          from: "",
-                          to: "",
-                          vehicleType: "Car",
-                          duration: "",
-                          departureTime: "",
-                          arrivalTime: "",
-                          driverName: "",
-                          driverContact: "",
-                          vehicleNumber: "",
-                          notes: "",
-                          hasPricing: false,
-                          vendorName: "",
-                          vendorContact: "",
-                          vendorCost: 0,
-                          sellingPrice: 0,
-                          paymentStatus: "pending",
-                        });
-                        u[idx] = { ...u[idx], transfers: currentTransfers };
-                        setActivities(u);
-                      }}
-                      className="flex items-center gap-1 px-2.5 py-1.5 bg-cyan-50 text-cyan-700 rounded-lg text-[10px] font-bold hover:bg-cyan-100 transition-colors"
-                    >
-                      <Plus size={11} /> Add Transfer Leg
-                    </button>
+                    <div>
+                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Duration</label>
+                      <Inp
+                        value={a.duration || ""}
+                        onChange={(v) => {
+                          const u = [...activities];
+                          u[idx] = { ...u[idx], duration: v };
+                          setActivities(u);
+                        }}
+                        placeholder="e.g. Full day, 4 hours"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Trip Day</label>
+                      <Inp
+                        value={a.tripDay || ""}
+                        onChange={(v) => {
+                          const u = [...activities];
+                          u[idx] = { ...u[idx], tripDay: v };
+                          setActivities(u);
+                        }}
+                        placeholder="Day 1"
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Activities / Description</label>
+                      <Inp
+                        value={a.description || ""}
+                        onChange={(v) => {
+                          const u = [...activities];
+                          u[idx] = { ...u[idx], description: v };
+                          setActivities(u);
+                        }}
+                        placeholder="e.g. Visit Mughal Gardens, Shikara ride on Dal Lake..."
+                      />
+                    </div>
                   </div>
 
-                  {(!a.transfers || a.transfers.length === 0) ? (
-                    <div className="text-[11px] text-slate-400 italic bg-slate-50/60 border border-dashed border-slate-200 rounded-lg p-3 text-center">
-                      No road transfers configured for this day. Click "+ Add Transfer Leg" if road transit is required.
+                  {/* DAY TRANSFERS & ROAD TRANSPORT */}
+                  <div className="border-t border-slate-100 pt-3">
+                    <div className="flex items-center justify-between mb-2.5">
+                      <div>
+                        <p className="text-[10px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                          <Truck size={13} className="text-cyan-600" />
+                          Day Transfers & Road Transport
+                          {(a.transfers && a.transfers.length > 0) && (
+                            <span className="text-[9px] font-semibold text-cyan-600 bg-cyan-50 px-2 py-0.5 rounded-full normal-case">
+                              {a.transfers.length} {a.transfers.length === 1 ? "transfer leg" : "transfer legs"}
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[9px] text-slate-400 mt-0.5">
+                          Cabs, private cars, sightseeing vehicles, airport/station pickups for this day
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const u = [...activities];
+                          const currentTransfers = [...(u[idx].transfers || [])];
+                          currentTransfers.push({
+                            from: "",
+                            to: "",
+                            vehicleType: "Car",
+                            duration: "",
+                            departureTime: "",
+                            arrivalTime: "",
+                            driverName: "",
+                            driverContact: "",
+                            vehicleNumber: "",
+                            notes: "",
+                            hasPricing: false,
+                            vendorName: "",
+                            vendorContact: "",
+                            vendorCost: 0,
+                            sellingPrice: 0,
+                            paymentStatus: "pending",
+                          });
+                          u[idx] = { ...u[idx], transfers: currentTransfers };
+                          setActivities(u);
+                        }}
+                        className="flex items-center gap-1 px-2.5 py-1.5 bg-cyan-50 text-cyan-700 rounded-lg text-[10px] font-bold hover:bg-cyan-100 transition-colors"
+                      >
+                        <Plus size={11} /> Add Transfer Leg
+                      </button>
                     </div>
-                  ) : (
-                    <div className="space-y-2.5">
-                      {a.transfers.map((tr: ActivityTransfer, li: number) => (
-                        <div key={li} className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded">
-                                Leg #{li + 1}
-                              </span>
-                              <span className="text-xs font-semibold text-slate-700">
-                                {tr.from && tr.to ? `${tr.from} → ${tr.to}` : tr.from || tr.to || tr.title || "New Transfer Leg"}
-                              </span>
-                              {tr.vehicleType && (
-                                <span className="text-[9px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-medium">
-                                  {tr.vehicleType}
+
+                    {(!a.transfers || a.transfers.length === 0) ? (
+                      <div className="text-[11px] text-slate-400 italic bg-slate-50/60 border border-dashed border-slate-200 rounded-lg p-3 text-center">
+                        No road transfers configured for this day. Click "+ Add Transfer Leg" if road transit is required.
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {a.transfers.map((tr: ActivityTransfer, li: number) => (
+                          <div key={li} className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded">
+                                  Leg #{li + 1}
                                 </span>
-                              )}
-                              {tr.hasPricing ? (
-                                <span className="text-[9px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold">
-                                  ₹{tr.vendorCost || 0} Cost ({tr.paymentStatus || 'pending'})
+                                <span className="text-xs font-semibold text-slate-700">
+                                  {tr.from && tr.to ? `${tr.from} → ${tr.to}` : tr.from || tr.to || tr.title || "New Transfer Leg"}
                                 </span>
-                              ) : (
-                                <span className="text-[9px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-semibold">
-                                  ✓ Included in package (₹0)
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => moveActivityTransferToBus(idx, li)}
-                                className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-violet-700 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-md transition-colors"
-                                title="Move this leg to Flights / Trains / Intercity Bus for PNR & voucher tracking"
-                              >
-                                <ArrowRightLeft size={11} /> Track as Intercity Bus
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const u = [...activities];
-                                  const currentTransfers = [...(u[idx].transfers || [])];
-                                  currentTransfers.splice(li, 1);
-                                  u[idx] = { ...u[idx], transfers: currentTransfers };
-                                  setActivities(u);
-                                }}
-                                className="p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
-                                title="Remove transfer leg"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Leg Route & Vehicle */}
-                          <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">From (Pickup)</label>
-                              <Inp
-                                value={tr.from || ""}
-                                onChange={(v) => {
-                                  const u = [...activities];
-                                  const currentTransfers = [...(u[idx].transfers || [])];
-                                  currentTransfers[li] = { ...currentTransfers[li], from: v };
-                                  u[idx] = { ...u[idx], transfers: currentTransfers };
-                                  setActivities(u);
-                                }}
-                                placeholder="e.g. Srinagar Airport"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">To (Drop-off)</label>
-                              <Inp
-                                value={tr.to || ""}
-                                onChange={(v) => {
-                                  const u = [...activities];
-                                  const currentTransfers = [...(u[idx].transfers || [])];
-                                  currentTransfers[li] = { ...currentTransfers[li], to: v };
-                                  u[idx] = { ...u[idx], transfers: currentTransfers };
-                                  setActivities(u);
-                                }}
-                                placeholder="e.g. Dal Lake Houseboat"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">Vehicle Type</label>
-                              <Inp
-                                value={tr.vehicleType || ""}
-                                onChange={(v) => {
-                                  const u = [...activities];
-                                  const currentTransfers = [...(u[idx].transfers || [])];
-                                  currentTransfers[li] = { ...currentTransfers[li], vehicleType: v };
-                                  u[idx] = { ...u[idx], transfers: currentTransfers };
-                                  setActivities(u);
-                                }}
-                                placeholder="e.g. Innova / Sedan / Tempo"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">Duration</label>
-                              <Inp
-                                value={tr.duration || ""}
-                                onChange={(v) => {
-                                  const u = [...activities];
-                                  const currentTransfers = [...(u[idx].transfers || [])];
-                                  currentTransfers[li] = { ...currentTransfers[li], duration: v };
-                                  u[idx] = { ...u[idx], transfers: currentTransfers };
-                                  setActivities(u);
-                                }}
-                                placeholder="e.g. 1.5 hrs"
-                              />
-                            </div>
-                          </div>
-
-                          {/* Timings & Driver Details */}
-                          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">Departure Time</label>
-                              <TimePicker
-                                value={tr.departureTime || ""}
-                                onChange={(v) => {
-                                  const u = [...activities];
-                                  const currentTransfers = [...(u[idx].transfers || [])];
-                                  currentTransfers[li] = { ...currentTransfers[li], departureTime: v };
-                                  u[idx] = { ...u[idx], transfers: currentTransfers };
-                                  setActivities(u);
-                                }}
-                                placeholder="e.g. 10:00 AM"
-                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">Arrival Time</label>
-                              <TimePicker
-                                value={tr.arrivalTime || ""}
-                                onChange={(v) => {
-                                  const u = [...activities];
-                                  const currentTransfers = [...(u[idx].transfers || [])];
-                                  currentTransfers[li] = { ...currentTransfers[li], arrivalTime: v };
-                                  u[idx] = { ...u[idx], transfers: currentTransfers };
-                                  setActivities(u);
-                                }}
-                                placeholder="e.g. 11:30 AM"
-                                className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">Driver Name</label>
-                              <Inp
-                                value={tr.driverName || ""}
-                                onChange={(v) => {
-                                  const u = [...activities];
-                                  const currentTransfers = [...(u[idx].transfers || [])];
-                                  currentTransfers[li] = { ...currentTransfers[li], driverName: v };
-                                  u[idx] = { ...u[idx], transfers: currentTransfers };
-                                  setActivities(u);
-                                }}
-                                placeholder="Driver name"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">Driver Phone</label>
-                              <Inp
-                                value={tr.driverContact || ""}
-                                onChange={(v) => {
-                                  const u = [...activities];
-                                  const currentTransfers = [...(u[idx].transfers || [])];
-                                  currentTransfers[li] = { ...currentTransfers[li], driverContact: v };
-                                  u[idx] = { ...u[idx], transfers: currentTransfers };
-                                  setActivities(u);
-                                }}
-                                placeholder="+91 98765..."
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">Vehicle Reg No.</label>
-                              <Inp
-                                value={tr.vehicleNumber || ""}
-                                onChange={(v) => {
-                                  const u = [...activities];
-                                  const currentTransfers = [...(u[idx].transfers || [])];
-                                  currentTransfers[li] = { ...currentTransfers[li], vehicleNumber: v };
-                                  u[idx] = { ...u[idx], transfers: currentTransfers };
-                                  setActivities(u);
-                                }}
-                                placeholder="JK 01 AB 1234"
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Leg Notes / Instructions</label>
-                            <Inp
-                              value={tr.notes || ""}
-                              onChange={(v) => {
-                                const u = [...activities];
-                                const currentTransfers = [...(u[idx].transfers || [])];
-                                currentTransfers[li] = { ...currentTransfers[li], notes: v };
-                                u[idx] = { ...u[idx], transfers: currentTransfers };
-                                setActivities(u);
-                              }}
-                              placeholder="e.g. Driver will hold LetsLive greeting card at arrival exit"
-                            />
-                          </div>
-
-                          {/* Pricing Toggle Section */}
-                          <div className="pt-2 border-t border-slate-200/60">
-                            <div className="flex items-center justify-between mb-2">
-                              <label className="flex items-center gap-2 cursor-pointer select-none">
-                                <input
-                                  type="checkbox"
-                                  checked={!!tr.hasPricing}
-                                  onChange={(e) => {
+                                {tr.vehicleType && (
+                                  <span className="text-[9px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-medium">
+                                    {tr.vehicleType}
+                                  </span>
+                                )}
+                                {tr.hasPricing ? (
+                                  <span className="text-[9px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold">
+                                    ₹{tr.vendorCost || 0} Cost ({tr.paymentStatus || 'pending'})
+                                  </span>
+                                ) : (
+                                  <span className="text-[9px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-semibold">
+                                    ✓ Included in package (₹0)
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => moveActivityTransferToBus(idx, li)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold text-violet-700 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-md transition-colors"
+                                  title="Move this leg to Flights / Trains / Intercity Bus for PNR & voucher tracking"
+                                >
+                                  <ArrowRightLeft size={11} /> Track as Intercity Bus
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
                                     const u = [...activities];
                                     const currentTransfers = [...(u[idx].transfers || [])];
-                                    currentTransfers[li] = {
-                                      ...currentTransfers[li],
-                                      hasPricing: e.target.checked,
-                                      vendorCost: e.target.checked ? (currentTransfers[li].vendorCost || 0) : 0,
-                                    };
+                                    currentTransfers.splice(li, 1);
                                     u[idx] = { ...u[idx], transfers: currentTransfers };
                                     setActivities(u);
                                   }}
-                                  className="w-3.5 h-3.5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
-                                />
-                                <span className="text-[10px] font-bold text-slate-600">
-                                  Separate Vendor Pricing for this Transfer
-                                </span>
-                                <span className="text-[9px] text-slate-400">
-                                  (Leave unchecked if already included in package / day tour)
-                                </span>
-                              </label>
-                              {!tr.hasPricing && (
-                                <span className="text-[9px] text-emerald-600 font-medium bg-emerald-50 px-2 py-0.5 rounded">
-                                  Included in package (₹0)
-                                </span>
-                              )}
+                                  className="p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
+                                  title="Remove transfer leg"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
                             </div>
 
-                            {tr.hasPricing && (
-                              <div className="grid grid-cols-2 md:grid-cols-5 gap-2 bg-white p-2.5 rounded-lg border border-slate-200 mt-1">
-                                <div className="col-span-1 md:col-span-2">
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor / Transporter Name</label>
-                                  <VendorPick
-                                    value={tr.vendorName || ""}
-                                    onChange={(val) => {
-                                      setActivities((prev) => {
-                                        const u = [...prev];
-                                        if (!u[idx]) return prev;
-                                        const currentTransfers = [...(u[idx].transfers || [])];
-                                        if (!currentTransfers[li]) return prev;
-                                        currentTransfers[li] = { ...currentTransfers[li], vendorName: val };
-                                        u[idx] = { ...u[idx], transfers: currentTransfers };
-                                        return u;
-                                      });
-                                    }}
-                                    vendors={vendorList}
-                                    filterType="vehicle"
-                                    placeholder="e.g. Kashmir Cab Association"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label>
-                                  <Inp
-                                    type="number"
-                                    value={tr.vendorCost || 0}
-                                    onChange={(v) => {
+                            {/* Leg Route & Vehicle */}
+                            <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">From (Pickup)</label>
+                                <Inp
+                                  value={tr.from || ""}
+                                  onChange={(v) => {
+                                    const u = [...activities];
+                                    const currentTransfers = [...(u[idx].transfers || [])];
+                                    currentTransfers[li] = { ...currentTransfers[li], from: v };
+                                    u[idx] = { ...u[idx], transfers: currentTransfers };
+                                    setActivities(u);
+                                  }}
+                                  placeholder="e.g. Srinagar Airport"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">To (Drop-off)</label>
+                                <Inp
+                                  value={tr.to || ""}
+                                  onChange={(v) => {
+                                    const u = [...activities];
+                                    const currentTransfers = [...(u[idx].transfers || [])];
+                                    currentTransfers[li] = { ...currentTransfers[li], to: v };
+                                    u[idx] = { ...u[idx], transfers: currentTransfers };
+                                    setActivities(u);
+                                  }}
+                                  placeholder="e.g. Dal Lake Houseboat"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Vehicle Type</label>
+                                <Inp
+                                  value={tr.vehicleType || ""}
+                                  onChange={(v) => {
+                                    const u = [...activities];
+                                    const currentTransfers = [...(u[idx].transfers || [])];
+                                    currentTransfers[li] = { ...currentTransfers[li], vehicleType: v };
+                                    u[idx] = { ...u[idx], transfers: currentTransfers };
+                                    setActivities(u);
+                                  }}
+                                  placeholder="e.g. Innova / Sedan / Tempo"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Duration</label>
+                                <Inp
+                                  value={tr.duration || ""}
+                                  onChange={(v) => {
+                                    const u = [...activities];
+                                    const currentTransfers = [...(u[idx].transfers || [])];
+                                    currentTransfers[li] = { ...currentTransfers[li], duration: v };
+                                    u[idx] = { ...u[idx], transfers: currentTransfers };
+                                    setActivities(u);
+                                  }}
+                                  placeholder="e.g. 1.5 hrs"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Timings & Driver Details */}
+                            <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Departure Time</label>
+                                <TimePicker
+                                  value={tr.departureTime || ""}
+                                  onChange={(v) => {
+                                    const u = [...activities];
+                                    const currentTransfers = [...(u[idx].transfers || [])];
+                                    currentTransfers[li] = { ...currentTransfers[li], departureTime: v };
+                                    u[idx] = { ...u[idx], transfers: currentTransfers };
+                                    setActivities(u);
+                                  }}
+                                  placeholder="e.g. 10:00 AM"
+                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Arrival Time</label>
+                                <TimePicker
+                                  value={tr.arrivalTime || ""}
+                                  onChange={(v) => {
+                                    const u = [...activities];
+                                    const currentTransfers = [...(u[idx].transfers || [])];
+                                    currentTransfers[li] = { ...currentTransfers[li], arrivalTime: v };
+                                    u[idx] = { ...u[idx], transfers: currentTransfers };
+                                    setActivities(u);
+                                  }}
+                                  placeholder="e.g. 11:30 AM"
+                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Driver Name</label>
+                                <Inp
+                                  value={tr.driverName || ""}
+                                  onChange={(v) => {
+                                    const u = [...activities];
+                                    const currentTransfers = [...(u[idx].transfers || [])];
+                                    currentTransfers[li] = { ...currentTransfers[li], driverName: v };
+                                    u[idx] = { ...u[idx], transfers: currentTransfers };
+                                    setActivities(u);
+                                  }}
+                                  placeholder="Driver name"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Driver Phone</label>
+                                <Inp
+                                  value={tr.driverContact || ""}
+                                  onChange={(v) => {
+                                    const u = [...activities];
+                                    const currentTransfers = [...(u[idx].transfers || [])];
+                                    currentTransfers[li] = { ...currentTransfers[li], driverContact: v };
+                                    u[idx] = { ...u[idx], transfers: currentTransfers };
+                                    setActivities(u);
+                                  }}
+                                  placeholder="+91 98765..."
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Vehicle Reg No.</label>
+                                <Inp
+                                  value={tr.vehicleNumber || ""}
+                                  onChange={(v) => {
+                                    const u = [...activities];
+                                    const currentTransfers = [...(u[idx].transfers || [])];
+                                    currentTransfers[li] = { ...currentTransfers[li], vehicleNumber: v };
+                                    u[idx] = { ...u[idx], transfers: currentTransfers };
+                                    setActivities(u);
+                                  }}
+                                  placeholder="JK 01 AB 1234"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="text-[9px] text-slate-400 uppercase block mb-1">Leg Notes / Instructions</label>
+                              <Inp
+                                value={tr.notes || ""}
+                                onChange={(v) => {
+                                  const u = [...activities];
+                                  const currentTransfers = [...(u[idx].transfers || [])];
+                                  currentTransfers[li] = { ...currentTransfers[li], notes: v };
+                                  u[idx] = { ...u[idx], transfers: currentTransfers };
+                                  setActivities(u);
+                                }}
+                                placeholder="e.g. Driver will hold LetsLive greeting card at arrival exit"
+                              />
+                            </div>
+
+                            {/* Pricing Toggle Section */}
+                            <div className="pt-2 border-t border-slate-200/60">
+                              <div className="flex items-center justify-between mb-2">
+                                <label className="flex items-center gap-2 cursor-pointer select-none">
+                                  <input
+                                    type="checkbox"
+                                    checked={!!tr.hasPricing}
+                                    onChange={(e) => {
                                       const u = [...activities];
                                       const currentTransfers = [...(u[idx].transfers || [])];
-                                      const nextCost = Number(v) || 0;
-                                      const isPaid = currentTransfers[li]?.paymentStatus?.toLowerCase() === "paid";
                                       currentTransfers[li] = {
                                         ...currentTransfers[li],
-                                        vendorCost: nextCost,
-                                        ...(isPaid ? { paidAmount: nextCost } : {}),
+                                        hasPricing: e.target.checked,
+                                        vendorCost: e.target.checked ? (currentTransfers[li].vendorCost || 0) : 0,
                                       };
                                       u[idx] = { ...u[idx], transfers: currentTransfers };
                                       setActivities(u);
                                     }}
-                                    placeholder="0"
+                                    className="w-3.5 h-3.5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
                                   />
-                                </div>
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label>
-                                  <Inp
-                                    type="number"
-                                    value={tr.sellingPrice || 0}
-                                    onChange={(v) => {
-                                      const u = [...activities];
-                                      const currentTransfers = [...(u[idx].transfers || [])];
-                                      currentTransfers[li] = { ...currentTransfers[li], sellingPrice: Number(v) };
-                                      u[idx] = { ...u[idx], transfers: currentTransfers };
-                                      setActivities(u);
-                                    }}
-                                    placeholder="0"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Status</label>
-                                  <Sel
-                                    value={tr.paymentStatus || "pending"}
-                                    onChange={(v) => {
-                                      setActivities((prev) => {
-                                        const u = [...prev];
-                                        if (!u[idx]) return prev;
-                                        const currentTransfers = [...(u[idx].transfers || [])];
-                                        const cur = currentTransfers[li];
-                                        const nextPaid = v === "paid" ? (cur?.vendorCost || 0) : v === "pending" ? 0 : (cur?.paidAmount || 0);
-                                        currentTransfers[li] = { ...cur, paymentStatus: v as any, paidAmount: nextPaid };
-                                        u[idx] = { ...u[idx], transfers: currentTransfers };
-                                        return u;
-                                      });
-                                    }}
-                                    options={PAY_OPTS}
-                                  />
-                                </div>
-                                {tr.hasPricing && (tr.paymentStatus?.toLowerCase() === "partial") && (
-                                  <div className="col-span-2 md:col-span-5">
-                                    <PartialPaymentFields
-                                      vendorCost={tr.vendorCost || 0}
-                                      paidAmount={tr.paidAmount}
-                                      onChangePaidAmount={(val) => {
+                                  <span className="text-[10px] font-bold text-slate-600">
+                                    Separate Vendor Pricing for this Transfer
+                                  </span>
+                                  <span className="text-[9px] text-slate-400">
+                                    (Leave unchecked if already included in package / day tour)
+                                  </span>
+                                </label>
+                                {!tr.hasPricing && (
+                                  <span className="text-[9px] text-emerald-600 font-medium bg-emerald-50 px-2 py-0.5 rounded">
+                                    Included in package (₹0)
+                                  </span>
+                                )}
+                              </div>
+
+                              {tr.hasPricing && (
+                                <div className="grid grid-cols-2 md:grid-cols-5 gap-2 bg-white p-2.5 rounded-lg border border-slate-200 mt-1">
+                                  <div className="col-span-1 md:col-span-2">
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor / Transporter Name</label>
+                                    <VendorPick
+                                      value={tr.vendorName || ""}
+                                      onChange={(val) => {
                                         setActivities((prev) => {
                                           const u = [...prev];
                                           if (!u[idx]) return prev;
                                           const currentTransfers = [...(u[idx].transfers || [])];
-                                          currentTransfers[li] = { ...currentTransfers[li], paidAmount: val };
+                                          if (!currentTransfers[li]) return prev;
+                                          currentTransfers[li] = { ...currentTransfers[li], vendorName: val };
                                           u[idx] = { ...u[idx], transfers: currentTransfers };
+                                          return u;
+                                        });
+                                      }}
+                                      vendors={vendorList}
+                                      filterType="vehicle"
+                                      placeholder="e.g. Kashmir Cab Association"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label>
+                                    <Inp
+                                      type="number"
+                                      value={tr.vendorCost || 0}
+                                      onChange={(v) => {
+                                        const u = [...activities];
+                                        const currentTransfers = [...(u[idx].transfers || [])];
+                                        const nextCost = Number(v) || 0;
+                                        const isPaid = currentTransfers[li]?.paymentStatus?.toLowerCase() === "paid";
+                                        currentTransfers[li] = {
+                                          ...currentTransfers[li],
+                                          vendorCost: nextCost,
+                                          ...(isPaid ? { paidAmount: nextCost } : {}),
+                                        };
+                                        u[idx] = { ...u[idx], transfers: currentTransfers };
+                                        setActivities(u);
+                                      }}
+                                      placeholder="0"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label>
+                                    <Inp
+                                      type="number"
+                                      value={tr.sellingPrice || 0}
+                                      onChange={(v) => {
+                                        const u = [...activities];
+                                        const currentTransfers = [...(u[idx].transfers || [])];
+                                        currentTransfers[li] = { ...currentTransfers[li], sellingPrice: Number(v) };
+                                        u[idx] = { ...u[idx], transfers: currentTransfers };
+                                        setActivities(u);
+                                      }}
+                                      placeholder="0"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Status</label>
+                                    <Sel
+                                      value={tr.paymentStatus || "pending"}
+                                      onChange={(v) => {
+                                        setActivities((prev) => {
+                                          const u = [...prev];
+                                          if (!u[idx]) return prev;
+                                          const currentTransfers = [...(u[idx].transfers || [])];
+                                          const cur = currentTransfers[li];
+                                          const nextPaid = v === "paid" ? (cur?.vendorCost || 0) : v === "pending" ? 0 : (cur?.paidAmount || 0);
+                                          currentTransfers[li] = { ...cur, paymentStatus: v as any, paidAmount: nextPaid };
+                                          u[idx] = { ...u[idx], transfers: currentTransfers };
+                                          return u;
+                                        });
+                                      }}
+                                      options={PAY_OPTS}
+                                    />
+                                  </div>
+                                  {tr.hasPricing && (tr.paymentStatus?.toLowerCase() === "partial") && (
+                                    <div className="col-span-2 md:col-span-5">
+                                      <PartialPaymentFields
+                                        vendorCost={tr.vendorCost || 0}
+                                        paidAmount={tr.paidAmount}
+                                        onChangePaidAmount={(val) => {
+                                          setActivities((prev) => {
+                                            const u = [...prev];
+                                            if (!u[idx]) return prev;
+                                            const currentTransfers = [...(u[idx].transfers || [])];
+                                            currentTransfers[li] = { ...currentTransfers[li], paidAmount: val };
+                                            u[idx] = { ...u[idx], transfers: currentTransfers };
+                                            return u;
+                                          });
+                                        }}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {!isGrouped && (
+                    <>
+                      <div className="border-t border-slate-100 pt-3">
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Vendor / Service Provider</p>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Name</label>
+                            <VendorPick
+                              value={a.vendorName || ""}
+                              onChange={(val, matched) => {
+                                setActivities((prev) => {
+                                  const u = [...prev];
+                                  if (!u[idx]) return prev;
+                                  const vContact = matched ? (matched.phone || matched.contactPhone || matched.mobile || "") : u[idx].vendorContact;
+                                  const vEmail = matched ? (matched.email || matched.contactEmail || "") : u[idx].vendorEmail;
+                                  u[idx] = {
+                                    ...u[idx],
+                                    vendorName: val,
+                                    vendorContact: vContact !== undefined ? vContact : (u[idx].vendorContact || ""),
+                                    vendorEmail: vEmail !== undefined ? vEmail : (u[idx].vendorEmail || ""),
+                                  };
+                                  return u;
+                                });
+                              }}
+                              onSelectVendor={(v) => {
+                                setActivities((prev) => {
+                                  const u = [...prev];
+                                  if (!u[idx]) return prev;
+                                  u[idx] = {
+                                    ...u[idx],
+                                    vendorName: v.name,
+                                    vendorContact: v.phone || v.contactPhone || v.mobile || u[idx].vendorContact || "",
+                                    vendorEmail: v.email || v.contactEmail || u[idx].vendorEmail || "",
+                                  };
+                                  return u;
+                                });
+                              }}
+                              vendors={vendorList}
+                              filterType="activity"
+                              placeholder="e.g. Local Guide Co."
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Contact (Phone)</label>
+                            <Inp
+                              value={a.vendorContact || ""}
+                              onChange={(v) => {
+                                setActivities((prev) => {
+                                  const u = [...prev];
+                                  if (u[idx]) u[idx] = { ...u[idx], vendorContact: v };
+                                  return u;
+                                });
+                              }}
+                              placeholder="+91 98765 43210"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Email (optional)</label>
+                            <Inp
+                              value={a.vendorEmail || ""}
+                              onChange={(v) => {
+                                setActivities((prev) => {
+                                  const u = [...prev];
+                                  if (u[idx]) u[idx] = { ...u[idx], vendorEmail: v };
+                                  return u;
+                                });
+                              }}
+                              placeholder="vendor@email.com"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-slate-100 pt-3">
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Payment & Pricing</p>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label>
+                            <Inp
+                              type="number"
+                              value={a.vendorCost}
+                              onChange={(v) => {
+                                const u = [...activities];
+                                u[idx] = { ...u[idx], vendorCost: Number(v) };
+                                setActivities(u);
+                              }}
+                              placeholder="0"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label>
+                            <Inp
+                              type="number"
+                              value={a.sellingPrice}
+                              onChange={(v) => {
+                                const u = [...activities];
+                                u[idx] = { ...u[idx], sellingPrice: Number(v) };
+                                setActivities(u);
+                              }}
+                              placeholder="0"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label>
+                            <Inp
+                              type="date"
+                              value={a.paymentDueDate?.split("T")[0] || ""}
+                              onChange={(v) => {
+                                const u = [...activities];
+                                u[idx] = { ...u[idx], paymentDueDate: v };
+                                setActivities(u);
+                              }}
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label>
+                            <Sel
+                              value={a.paymentStatus || "pending"}
+                              onChange={(v) => {
+                                setActivities((prev) => {
+                                  const u = [...prev];
+                                  if (u[idx]) u[idx] = { ...u[idx], paymentStatus: v };
+                                  return u;
+                                });
+                              }}
+                              options={PAY_OPTS}
+                            />
+                          </div>
+                        </div>
+                        {(a.paymentStatus?.toLowerCase() === "partial") && (
+                          <PartialPaymentFields
+                            vendorCost={a.vendorCost}
+                            paidAmount={a.paidAmount}
+                            onChangePaidAmount={(val) => {
+                              setActivities((prev) => {
+                                const u = [...prev];
+                                if (u[idx]) u[idx] = { ...u[idx], paidAmount: val };
+                                return u;
+                              });
+                            }}
+                          />
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks / Notes</label>
+                        <Inp
+                          value={a.remarks || ""}
+                          onChange={(v) => {
+                            const u = [...activities];
+                            u[idx] = { ...u[idx], remarks: v };
+                            setActivities(u);
+                          }}
+                          placeholder="e.g. Entry tickets, guide allowance included..."
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+
+              return grouped.map((g) => {
+                if (!g.isGroup) {
+                  return renderActivityCard(g.item, g.idx, false);
+                } else {
+                  const dayLabels = g.items.map((x: any) => x.item.tripDay || `Day ${x.i + 1}`).join(", ");
+                  return (
+                    <div key={g.groupId} className={`rounded-xl border p-4 space-y-4 mb-4 ${g.items.some((x: any) => dirtyActivityIds.has(x.item._id)) ? "bg-amber-50/30 border-amber-300" : "bg-indigo-50/20 border-indigo-200"}`}>
+                      <div className="flex justify-between items-center">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-indigo-700 bg-indigo-100 px-2.5 py-1 rounded-md">
+                            GROUP: {g.items.length} Itinerary Days ({dayLabels})
+                          </span>
+                          {g.items.some((x: any) => dirtyActivityIds.has(x.item._id)) && (
+                            <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Unsaved group changes</span>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => handleUngroup('activities', g.groupId)}
+                          className="flex items-center gap-1 px-2.5 py-1.5 bg-orange-50 text-orange-700 rounded-lg text-[10px] font-bold hover:bg-orange-100 transition-colors"
+                        >
+                          Ungroup All
+                        </button>
+                      </div>
+
+                      <div className="space-y-3 border-l-2 border-indigo-200 pl-4 ml-1">
+                        {g.items.map(({ item: a, i: idx }: { item: any; i: number }) =>
+                          renderActivityCard(a, idx, true)
+                        )}
+                      </div>
+
+                      <div className="bg-white rounded-xl border border-indigo-100 p-4 mt-4 shadow-sm">
+                        <div className="flex justify-between items-center mb-3">
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">Group Vendor & Aggregate Pricing</span>
+                            <p className="text-[9px] text-slate-400">Common / aggregate expense for these {g.items.length} days</p>
+                          </div>
+                          <button
+                            onClick={() => saveGroup("activities", g.items)}
+                            className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${g.items.some((x: any) => dirtyActivityIds.has(x.item._id)) ? "bg-amber-500 text-white hover:bg-amber-600 shadow-sm" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+                          >
+                            {saving === g.masterInfo.item._id ? "Saving..." : <><Check size={10} /> Save Group Pricing</>}
+                          </button>
+                        </div>
+
+                        {(() => {
+                          const masterId = g.masterInfo.item?._id;
+                          const actualIdx = activities.findIndex((item: any) => item._id === masterId);
+                          const a = actualIdx !== -1 ? activities[actualIdx] : (activities[g.masterInfo.i] || g.masterInfo.item);
+                          const idx = actualIdx !== -1 ? actualIdx : g.masterInfo.i;
+                          return (
+                            <>
+                              <div className="mb-4">
+                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Vendor / Service Provider</p>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Company / Guide Name</label>
+                                    <VendorPick
+                                      value={a.vendorName || ""}
+                                      onChange={(val, matched) => {
+                                        setActivities((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          const vContact = matched ? (matched.phone || matched.contactPhone || matched.mobile || "") : u[targetIdx].vendorContact;
+                                          const vEmail = matched ? (matched.email || matched.contactEmail || "") : u[targetIdx].vendorEmail;
+                                          u[targetIdx] = {
+                                            ...u[targetIdx],
+                                            vendorName: val,
+                                            vendorContact: vContact !== undefined ? vContact : (u[targetIdx].vendorContact || ""),
+                                            vendorEmail: vEmail !== undefined ? vEmail : (u[targetIdx].vendorEmail || ""),
+                                          };
+                                          return u;
+                                        });
+                                      }}
+                                      onSelectVendor={(v) => {
+                                        setActivities((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          u[targetIdx] = {
+                                            ...u[targetIdx],
+                                            vendorName: v.name,
+                                            vendorContact: v.phone || v.contactPhone || v.mobile || u[targetIdx].vendorContact || "",
+                                            vendorEmail: v.email || v.contactEmail || u[targetIdx].vendorEmail || "",
+                                          };
+                                          return u;
+                                        });
+                                      }}
+                                      vendors={vendorList}
+                                      filterType="activity"
+                                      placeholder="e.g. Kashmir Tours & Guide Services"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Contact (Phone)</label>
+                                    <Inp
+                                      value={a.vendorContact || ""}
+                                      onChange={(v) => {
+                                        setActivities((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          u[targetIdx] = { ...u[targetIdx], vendorContact: v };
+                                          return u;
+                                        });
+                                      }}
+                                      placeholder="+91 98765 43210"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Email (optional)</label>
+                                    <Inp
+                                      value={a.vendorEmail || ""}
+                                      onChange={(v) => {
+                                        setActivities((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          u[targetIdx] = { ...u[targetIdx], vendorEmail: v };
+                                          return u;
+                                        });
+                                      }}
+                                      placeholder="vendor@email.com"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="mb-4">
+                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Aggregate Expense & Pricing</p>
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label>
+                                    <Inp
+                                      type="number"
+                                      value={a.vendorCost}
+                                      onChange={(v) => {
+                                        setActivities((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          u[targetIdx] = { ...u[targetIdx], vendorCost: Number(v) };
+                                          return u;
+                                        });
+                                      }}
+                                      placeholder="0"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label>
+                                    <Inp
+                                      type="number"
+                                      value={a.sellingPrice}
+                                      onChange={(v) => {
+                                        setActivities((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          u[targetIdx] = { ...u[targetIdx], sellingPrice: Number(v) };
+                                          return u;
+                                        });
+                                      }}
+                                      placeholder="0"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label>
+                                    <Inp
+                                      type="date"
+                                      value={a.paymentDueDate?.split("T")[0] || ""}
+                                      onChange={(v) => {
+                                        setActivities((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          u[targetIdx] = { ...u[targetIdx], paymentDueDate: v };
                                           return u;
                                         });
                                       }}
                                     />
                                   </div>
+                                  <div>
+                                    <label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label>
+                                    <Sel
+                                      value={a.paymentStatus || "pending"}
+                                      onChange={(v) => {
+                                        setActivities((prev) => {
+                                          const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                          if (targetIdx === -1) return prev;
+                                          const u = [...prev];
+                                          u[targetIdx] = { ...u[targetIdx], paymentStatus: v };
+                                          return u;
+                                        });
+                                      }}
+                                      options={PAY_OPTS}
+                                    />
+                                  </div>
+                                </div>
+                                {(a.paymentStatus?.toLowerCase() === "partial") && (
+                                  <PartialPaymentFields
+                                    vendorCost={a.vendorCost}
+                                    paidAmount={a.paidAmount}
+                                    onChangePaidAmount={(val) => {
+                                      setActivities((prev) => {
+                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                        if (targetIdx === -1) return prev;
+                                        const u = [...prev];
+                                        u[targetIdx] = { ...u[targetIdx], paidAmount: val };
+                                        return u;
+                                      });
+                                    }}
+                                  />
                                 )}
                               </div>
+
+                              <div>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks / Notes</label>
+                                <Inp
+                                  value={a.remarks || ""}
+                                  onChange={(v) => {
+                                    setActivities((prev) => {
+                                      const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                      if (targetIdx === -1) return prev;
+                                      const u = [...prev];
+                                      u[targetIdx] = { ...u[targetIdx], remarks: v };
+                                      return u;
+                                    });
+                                  }}
+                                  placeholder="e.g. Combined expense covering guide and entrance passes for all grouped days..."
+                                />
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  );
+                }
+              });
+            })()}
+            {activities.length === 0 && <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">No itinerary days yet. Add one above or import from itinerary.</div>}
+          </div>
+        )}
+
+        {/* CUSTOMER PAYMENTS */}
+        {tab === "payments" && (
+          <div className="space-y-4 max-w-3xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">Customer Payment Schedule</h3>
+                <p className="text-[10px] text-slate-400 mt-1">Track installments received from the customer</p>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={recalculate} className="flex items-center gap-1.5 px-3 py-2 bg-cyan-50 border border-cyan-200 text-cyan-700 rounded-lg text-xs font-semibold hover:bg-cyan-100 transition-colors" title="Recalculate pricing and sync customer payments with operation totals">
+                  <RefreshCw size={13} /> Recalculate
+                </button>
+                {customerPayments.length > 0 && <button onClick={() => generateInvoicePdf({ mode: "summary", operationId: op.operationId, customer: op.customers?.[0] || op.customer || { name: 'Unknown', email: '', phone: '', pax: 0 }, destination: op.destination, travelDates: op.travelDates, dateChangeHistory: op.booking?.dateChangeHistory || op.bookings?.[0]?.dateChangeHistory, milestone: "Full Statement", amount: customerPayments.reduce((s, p) => s + p.amount, 0), dueDate: undefined, paidAmount: customerPayments.reduce((s, p) => s + p.paidAmount, 0), status: "statement", sellingPrice: op.sellingPrice, allPayments: customerPayments.map(cp => ({ milestone: cp.milestone, amount: cp.amount, paidAmount: cp.paidAmount, status: cp.status })) })} className="flex items-center gap-1 px-3 py-2 bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-200"><Download size={14} /> Statement</button>}
+                <button onClick={() => setSplitModalOpen(true)} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Installment</button>
+              </div>
+            </div>
+            {customerPayments.length > 0 && (() => {
+              const totalBilled = customerPayments.reduce((s, p) => s + (p.amount || 0), 0);
+              const totalPaid = customerPayments.reduce((s, p) => s + (p.paidAmount || 0), 0);
+              const netPending = Math.max(0, totalBilled - totalPaid);
+              const excessPaid = Math.max(0, totalPaid - totalBilled);
+              const isOutOfSync = op && (op as any).effectiveSelling !== totalBilled && totalBilled > 0;
+
+              return (
+                <div className="space-y-2">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center justify-between flex-wrap gap-3">
+                    <div className="text-center">
+                      <p className="text-[9px] text-slate-400 uppercase">Total Billed</p>
+                      <p className="text-sm font-bold text-slate-800">{formatCurrency(totalBilled)}</p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-[9px] text-slate-400 uppercase">Received</p>
+                      <p className="text-sm font-bold text-emerald-600">{formatCurrency(totalPaid)}</p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-[9px] text-slate-400 uppercase">Pending</p>
+                      <p className="text-sm font-bold text-amber-600">{formatCurrency(netPending)}</p>
+                    </div>
+                    {excessPaid > 0 && (
+                      <div className="text-center">
+                        <p className="text-[9px] text-red-500 uppercase font-bold">Excess Recorded</p>
+                        <p className="text-sm font-bold text-red-600">+{formatCurrency(excessPaid)}</p>
+                      </div>
+                    )}
+                  </div>
+                  {excessPaid > 0 && (
+                    <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-xs text-red-800 flex items-start gap-2">
+                      <span className="font-bold shrink-0">⚠️ Excess / Overpaid (+{formatCurrency(excessPaid)}):</span>
+                      <span>
+                        Total recorded <strong>Paid Received ({formatCurrency(totalPaid)})</strong> exceeds Total Billed ({formatCurrency(totalBilled)}). Check the cards below marked <strong>&quot;Paid &gt; Billed&quot;</strong> (switch to <em>Manual / Offline</em> tab on the card) for duplicate credits or a reduced card amount.
+                      </span>
+                    </div>
+                  )}
+
+                  {/* PRICING & PERSON QUANTITY CONFIGURATION BAR */}
+                  <div className="bg-gradient-to-r from-slate-50 via-sky-50/40 to-indigo-50/30 border border-slate-200 rounded-xl p-4 shadow-xs">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm">⚙️</span>
+                          <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                            Pricing Configuration & Person Quantity
+                          </h4>
+                          {syncingPricing && (
+                            <span className="text-[10px] text-cyan-600 animate-pulse font-bold bg-cyan-50 px-2 py-0.5 rounded border border-cyan-200">
+                              Recalculating & Updating Billing...
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Changing price unit or person quantity automatically scales rates and updates the customer pending balance.
+                        </p>
+                      </div>
+
+                      {/* Controls */}
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        {/* Price Unit Selector */}
+                        <div className="flex items-center gap-1 bg-white border border-slate-200 p-1 rounded-lg shadow-2xs">
+                          <span className="text-[9px] font-bold text-slate-400 uppercase px-1">Unit:</span>
+                          <button
+                            type="button"
+                            disabled={syncingPricing}
+                            onClick={() => handleSyncPricing({ priceUnit: "person" })}
+                            className={`px-2 py-1 rounded text-[11px] font-bold transition flex items-center gap-1 ${priceUnit === "person"
+                              ? "bg-cyan-600 text-white shadow-xs"
+                              : "text-slate-600 hover:bg-slate-100"
+                              }`}
+                            title="Scale prices per person"
+                          >
+                            <span>👤 Per Person</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={syncingPricing}
+                            onClick={() => handleSyncPricing({ priceUnit: "couple" })}
+                            className={`px-2 py-1 rounded text-[11px] font-bold transition flex items-center gap-1 ${priceUnit === "couple"
+                              ? "bg-cyan-600 text-white shadow-xs"
+                              : "text-slate-600 hover:bg-slate-100"
+                              }`}
+                            title="Base flight/rates are for a couple (2 pax)"
+                          >
+                            <span>👥 Couple</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={syncingPricing}
+                            onClick={() => handleSyncPricing({ priceUnit: "group" })}
+                            className={`px-2 py-1 rounded text-[11px] font-bold transition flex items-center gap-1 ${priceUnit === "group" || priceUnit === "family"
+                              ? "bg-cyan-600 text-white shadow-xs"
+                              : "text-slate-600 hover:bg-slate-100"
+                              }`}
+                            title="Flat price for the whole group"
+                          >
+                            <span>👨‍👩‍👧‍👦 Group (Flat)</span>
+                          </button>
+                        </div>
+
+                        {/* Pax Quantity Inputs */}
+                        <div className="flex items-center gap-2 bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-2xs">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[9px] font-bold text-slate-400 uppercase">Adults:</span>
+                            <input
+                              type="number"
+                              min={1}
+                              disabled={syncingPricing}
+                              defaultValue={currentAdults}
+                              key={`adults-${currentAdults}`}
+                              onBlur={(e) => {
+                                const val = Math.max(1, Number(e.target.value));
+                                if (val !== currentAdults) {
+                                  handleSyncPricing({ adults: val, children: currentChildren });
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  const val = Math.max(1, Number((e.target as any).value));
+                                  handleSyncPricing({ adults: val, children: currentChildren });
+                                }
+                              }}
+                              className="w-10 px-1 py-0.5 border border-slate-200 rounded text-xs font-bold text-center text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                            />
+                          </div>
+                          <span className="text-slate-300">|</span>
+                          <div className="flex items-center gap-1">
+                            <span className="text-[9px] font-bold text-slate-400 uppercase">Kids:</span>
+                            <input
+                              type="number"
+                              min={0}
+                              disabled={syncingPricing}
+                              defaultValue={currentChildren}
+                              key={`children-${currentChildren}`}
+                              onBlur={(e) => {
+                                const val = Math.max(0, Number(e.target.value));
+                                if (val !== currentChildren) {
+                                  handleSyncPricing({ adults: currentAdults, children: val });
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  const val = Math.max(0, Number((e.target as any).value));
+                                  handleSyncPricing({ adults: currentAdults, children: val });
+                                }
+                              }}
+                              className="w-10 px-1 py-0.5 border border-slate-200 rounded text-xs font-bold text-center text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                            />
+                          </div>
+                          <span className="text-[10px] font-bold text-cyan-800 bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-200">
+                            {paxCount} Pax
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* PAYMENT SEPARATION & COMPONENT BREAKDOWN TABLE */}
+                  {(() => {
+                    const renderQuotedCell = (compKey: string, currentVal: number, compName: string) => {
+                      const isEditing = editingPriceComp === compKey;
+
+                      if (isEditing) {
+                        return (
+                          <td className="py-2 text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <span className="text-[10px] text-slate-400 font-semibold">₹</span>
+                              <input
+                                type="number"
+                                min={0}
+                                autoFocus
+                                value={editPriceValue}
+                                onChange={(e) => setEditPriceValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    handleSyncPricing({ component: compKey, price: Number(editPriceValue) });
+                                  } else if (e.key === "Escape") {
+                                    setEditingPriceComp(null);
+                                  }
+                                }}
+                                className="w-24 px-1.5 py-0.5 border border-cyan-400 rounded text-xs font-bold text-right text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                              />
+                              <button
+                                type="button"
+                                disabled={syncingPricing}
+                                onClick={() => handleSyncPricing({ component: compKey, price: Number(editPriceValue) })}
+                                className="p-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded transition"
+                                title="Save Quoted Price"
+                              >
+                                <Check size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingPriceComp(null)}
+                                className="p-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded transition"
+                                title="Cancel"
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          </td>
+                        );
+                      }
+
+                      return (
+                        <td className="py-2.5 text-right font-semibold text-slate-700 group">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <span>{formatCurrency(currentVal)}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingPriceComp(compKey);
+                                setEditPriceValue(currentVal.toString());
+                              }}
+                              className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-cyan-700 hover:bg-cyan-50 rounded transition"
+                              title={`Edit ${compName} Quoted Price`}
+                            >
+                              <Edit2 size={11} />
+                            </button>
+                          </div>
+                        </td>
+                      );
+                    };
+
+                    return (
+                      <>
+                        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-slate-100 gap-2">
+                            <div>
+                              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                                <span>📊</span> Payment Separation (Component Breakdown)
+                              </h4>
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                What the customer was quoted vs what has been paid for each component
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => setForceMergeHotelLand(!isMergedHotelLand)}
+                                className={`px-2.5 py-1 rounded text-[11px] font-bold border transition flex items-center gap-1 ${isMergedHotelLand
+                                  ? "bg-sky-50 border-sky-300 text-sky-800"
+                                  : "bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200"
+                                  }`}
+                                title="Toggle between combined Stay + Land row vs separate rows"
+                              >
+                                <span>{isMergedHotelLand ? "🔗 Merged (Stay + Land)" : "➦ Separate (Stay & Land)"}</span>
+                              </button>
+                              {generalPaid > 0 && (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={allotting}
+                                    onClick={handleDirectAutoAllot}
+                                    className="px-2.5 py-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded text-[11px] font-bold shadow-xs transition flex items-center gap-1"
+                                    title="Automatically allot unassigned advance pool to pending services"
+                                  >
+                                    <span>⚡ 1-Click Auto-Allot ({formatCurrency(generalPaid)})</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={openAllotModal}
+                                    className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded text-[11px] font-bold transition flex items-center gap-1"
+                                    title="Custom manual advance allocation"
+                                  >
+                                    <span>Manual Allot</span>
+                                  </button>
+                                </div>
+                              )}
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const res = await api.post(`/operations/${id}/customer-payments`, {
+                                    milestone: `${transportTerm} Ticket Payment`,
+                                    category: "flight",
+                                    amount: Math.max(0, netFlightPending),
+                                  });
+                                  appendCreatedItem("customer-payments", res?.data);
+                                }}
+                                className="px-2.5 py-1 bg-sky-50 border border-sky-200 text-sky-700 hover:bg-sky-100 rounded text-[11px] font-bold transition flex items-center gap-1"
+                                title={`Add payment installment specifically for ${transportTerm.toLowerCase()}s`}
+                              >
+                                <span>+ {transportEmoji} {transportTerm}</span>
+                              </button>
+                              {isMergedHotelLand ? (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await api.post(`/operations/${id}/customer-payments`, {
+                                      milestone: "Land Package & Hotel Payment",
+                                      category: "land",
+                                      amount: Math.max(0, netCombinedLandHotelPending),
+                                    });
+                                    appendCreatedItem("customer-payments", res?.data);
+                                  }}
+                                  className="px-2.5 py-1 bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 rounded text-[11px] font-bold transition flex items-center gap-1"
+                                  title="Add payment installment specifically for Land Package & Stay"
+                                >
+                                  <span>+ 🏨🚗 Land & Stay</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await api.post(`/operations/${id}/customer-payments`, {
+                                      milestone: "Hotel Booking Payment",
+                                      category: "hotel",
+                                      amount: Math.max(0, netHotelPending),
+                                    });
+                                    appendCreatedItem("customer-payments", res?.data);
+                                  }}
+                                  className="px-2.5 py-1 bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 rounded text-[11px] font-bold transition flex items-center gap-1"
+                                  title="Add payment installment specifically for hotels"
+                                >
+                                  <span>+ 🏨 Hotel</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead>
+                                <tr className="text-[10px] text-slate-400 uppercase font-semibold border-b border-slate-100">
+                                  <th className="py-2">Component</th>
+                                  <th className="py-2 text-right">Customer Quoted</th>
+                                  <th className="py-2 text-right">Customer Paid</th>
+                                  <th className="py-2 text-right">Pending</th>
+                                  <th className="py-2 text-center">Status</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {/* Flights */}
+                                <tr className="hover:bg-slate-50/50">
+                                  <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
+                                    <span>✈️</span> Flights / Trains / Bus
+                                  </td>
+                                  {renderQuotedCell("flight", flightBilled, "Flights / Trains / Bus")}
+                                  <td className="py-2.5 text-right font-bold text-emerald-600">
+                                    {flightPaid > 0 ? (
+                                      <span>{formatCurrency(flightPaid)}</span>
+                                    ) : flightPoolCovered > 0 ? (
+                                      <div className="flex flex-col items-end">
+                                        <span className="text-emerald-700">{formatCurrency(flightPoolCovered)}</span>
+                                        <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
+                                      </div>
+                                    ) : (
+                                      <span>₹0</span>
+                                    )}
+                                  </td>
+                                  <td className={`py-2.5 text-right font-bold ${netFlightPending > 0 ? "text-red-600" : "text-slate-400"}`}>
+                                    {formatCurrency(netFlightPending)}
+                                  </td>
+                                  <td className="py-2.5 text-center">
+                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${flightBilled === 0 ? "bg-slate-100 text-slate-500" :
+                                      flightPaid >= flightBilled ? "bg-emerald-100 text-emerald-800" :
+                                        flightPaid + flightPoolCovered >= flightBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
+                                          flightPaid + flightPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
+                                      }`}>
+                                      {flightBilled === 0 ? "N/A" : flightPaid >= flightBilled ? "PAID" : flightPaid + flightPoolCovered >= flightBilled ? "PAID (POOL)" : flightPaid + flightPoolCovered > 0 ? "PARTIAL" : "PENDING"}
+                                    </span>
+                                  </td>
+                                </tr>
+
+                                {/* Stay & Land: Either Merged or Separate */}
+                                {isMergedHotelLand ? (
+                                  /* Combined Land Package & Stay Row */
+                                  <tr className="hover:bg-slate-50/50">
+                                    <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
+                                      <span>🏨🚗</span>
+                                      <div>
+                                        <span className="font-semibold">Land Package & Accommodations</span>
+                                        <span className="text-[10px] text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded font-semibold border border-sky-100 ml-2">
+                                          Combined
+                                        </span>
+                                      </div>
+                                    </td>
+                                    {renderQuotedCell("land", combinedLandHotelBilled, "Land Package & Accommodations")}
+                                    <td className="py-2.5 text-right font-bold text-emerald-600">
+                                      {combinedLandHotelPaid > 0 ? (
+                                        <span>{formatCurrency(combinedLandHotelPaid)}</span>
+                                      ) : combinedLandHotelPoolCovered > 0 ? (
+                                        <div className="flex flex-col items-end">
+                                          <span className="text-emerald-700">{formatCurrency(combinedLandHotelPoolCovered)}</span>
+                                          <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
+                                        </div>
+                                      ) : (
+                                        <span>₹0</span>
+                                      )}
+                                    </td>
+                                    <td className={`py-2.5 text-right font-bold ${netCombinedLandHotelPending > 0 ? "text-red-600" : "text-slate-400"}`}>
+                                      {formatCurrency(netCombinedLandHotelPending)}
+                                    </td>
+                                    <td className="py-2.5 text-center">
+                                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${combinedLandHotelBilled === 0 ? "bg-slate-100 text-slate-500" :
+                                        combinedLandHotelPaid >= combinedLandHotelBilled ? "bg-emerald-100 text-emerald-800" :
+                                          combinedLandHotelPaid + combinedLandHotelPoolCovered >= combinedLandHotelBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
+                                            combinedLandHotelPaid + combinedLandHotelPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
+                                        }`}>
+                                        {combinedLandHotelBilled === 0 ? "N/A" : combinedLandHotelPaid >= combinedLandHotelBilled ? "PAID" : combinedLandHotelPaid + combinedLandHotelPoolCovered >= combinedLandHotelBilled ? "PAID (POOL)" : combinedLandHotelPaid + combinedLandHotelPoolCovered > 0 ? "PARTIAL" : "PENDING"}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ) : (
+                                  <>
+                                    {/* Separate Hotels Row */}
+                                    <tr className="hover:bg-slate-50/50">
+                                      <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
+                                        <span>🏨</span> Hotel & Accommodation
+                                      </td>
+                                      {renderQuotedCell("hotel", hotelBilled, "Hotel & Accommodation")}
+                                      <td className="py-2.5 text-right font-bold text-emerald-600">
+                                        {hotelPaid > 0 ? (
+                                          <span>{formatCurrency(hotelPaid)}</span>
+                                        ) : hotelPoolCovered > 0 ? (
+                                          <div className="flex flex-col items-end">
+                                            <span className="text-emerald-700">{formatCurrency(hotelPoolCovered)}</span>
+                                            <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
+                                          </div>
+                                        ) : (
+                                          <span>₹0</span>
+                                        )}
+                                      </td>
+                                      <td className={`py-2.5 text-right font-bold ${netHotelPending > 0 ? "text-red-600" : "text-slate-400"}`}>
+                                        {formatCurrency(netHotelPending)}
+                                      </td>
+                                      <td className="py-2.5 text-center">
+                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${hotelBilled === 0 ? "bg-slate-100 text-slate-500" :
+                                          hotelPaid >= hotelBilled ? "bg-emerald-100 text-emerald-800" :
+                                            hotelPaid + hotelPoolCovered >= hotelBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
+                                              hotelPaid + hotelPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
+                                          }`}>
+                                          {hotelBilled === 0 ? "N/A" : hotelPaid >= hotelBilled ? "PAID" : hotelPaid + hotelPoolCovered >= hotelBilled ? "PAID (POOL)" : hotelPaid + hotelPoolCovered > 0 ? "PARTIAL" : "PENDING"}
+                                        </span>
+                                      </td>
+                                    </tr>
+
+                                    {/* Separate Land Package / Activities Row */}
+                                    <tr className="hover:bg-slate-50/50">
+                                      <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
+                                        <span>🚗</span> Land Package & Activities
+                                      </td>
+                                      {renderQuotedCell("land", landBilled, "Land Package & Activities")}
+                                      <td className="py-2.5 text-right font-bold text-emerald-600">
+                                        {landPaid > 0 ? (
+                                          <span>{formatCurrency(landPaid)}</span>
+                                        ) : landPoolCovered > 0 ? (
+                                          <div className="flex flex-col items-end">
+                                            <span className="text-emerald-700">{formatCurrency(landPoolCovered)}</span>
+                                            <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
+                                          </div>
+                                        ) : (
+                                          <span>₹0</span>
+                                        )}
+                                      </td>
+                                      <td className={`py-2.5 text-right font-bold ${netLandPending > 0 ? "text-red-600" : "text-slate-400"}`}>
+                                        {formatCurrency(netLandPending)}
+                                      </td>
+                                      <td className="py-2.5 text-center">
+                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${landBilled === 0 ? "bg-slate-100 text-slate-500" :
+                                          landPaid >= landBilled ? "bg-emerald-100 text-emerald-800" :
+                                            landPaid + landPoolCovered >= landBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
+                                              landPaid + landPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
+                                          }`}>
+                                          {landBilled === 0 ? "N/A" : landPaid >= landBilled ? "PAID" : landPaid + landPoolCovered >= landBilled ? "PAID (POOL)" : landPaid + landPoolCovered > 0 ? "PARTIAL" : "PENDING"}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  </>
+                                )}
+
+                                {/* Visa */}
+                                {visaBilled > 0 && (
+                                  <tr className="hover:bg-slate-50/50">
+                                    <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
+                                      <span>🛂</span> Visa Fees
+                                    </td>
+                                    {renderQuotedCell("visa", visaBilled, "Visa Fees")}
+                                    <td className="py-2.5 text-right font-bold text-emerald-600">
+                                      {visaPaid > 0 ? (
+                                        <span>{formatCurrency(visaPaid)}</span>
+                                      ) : visaPoolCovered > 0 ? (
+                                        <div className="flex flex-col items-end">
+                                          <span className="text-emerald-700">{formatCurrency(visaPoolCovered)}</span>
+                                          <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
+                                        </div>
+                                      ) : (
+                                        <span>₹0</span>
+                                      )}
+                                    </td>
+                                    <td className={`py-2.5 text-right font-bold ${netVisaPending > 0 ? "text-red-600" : "text-slate-400"}`}>
+                                      {formatCurrency(netVisaPending)}
+                                    </td>
+                                    <td className="py-2.5 text-center">
+                                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${visaPaid >= visaBilled ? "bg-emerald-100 text-emerald-800" :
+                                        visaPaid + visaPoolCovered >= visaBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
+                                          visaPaid + visaPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
+                                        }`}>
+                                        {visaPaid >= visaBilled ? "PAID" : visaPaid + visaPoolCovered >= visaBilled ? "PAID (POOL)" : visaPaid + visaPoolCovered > 0 ? "PARTIAL" : "PENDING"}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                )}
+
+                                {/* Insurance */}
+                                {insuranceBilled > 0 && (
+                                  <tr className="hover:bg-slate-50/50">
+                                    <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
+                                      <span>🛡️</span> Travel Insurance
+                                    </td>
+                                    {renderQuotedCell("insurance", insuranceBilled, "Travel Insurance")}
+                                    <td className="py-2.5 text-right font-bold text-emerald-600">
+                                      {insurancePaid > 0 ? (
+                                        <span>{formatCurrency(insurancePaid)}</span>
+                                      ) : insPoolCovered > 0 ? (
+                                        <div className="flex flex-col items-end">
+                                          <span className="text-emerald-700">{formatCurrency(insPoolCovered)}</span>
+                                          <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
+                                        </div>
+                                      ) : (
+                                        <span>₹0</span>
+                                      )}
+                                    </td>
+                                    <td className={`py-2.5 text-right font-bold ${netInsPending > 0 ? "text-red-600" : "text-slate-400"}`}>
+                                      {formatCurrency(netInsPending)}
+                                    </td>
+                                    <td className="py-2.5 text-center">
+                                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${insurancePaid >= insuranceBilled ? "bg-emerald-100 text-emerald-800" :
+                                        insurancePaid + insPoolCovered >= insuranceBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
+                                          insurancePaid + insPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
+                                        }`}>
+                                        {insurancePaid >= insuranceBilled ? "PAID" : insurancePaid + insPoolCovered >= insuranceBilled ? "PAID (POOL)" : insurancePaid + insPoolCovered > 0 ? "PARTIAL" : "PENDING"}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                )}
+
+                                {/* Misc */}
+                                {miscBilled > 0 && (
+                                  <tr className="hover:bg-slate-50/50">
+                                    <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
+                                      <span>🏷️</span> Misc Charges
+                                    </td>
+                                    {renderQuotedCell("misc", miscBilled, "Misc Charges")}
+                                    <td className="py-2.5 text-right font-bold text-emerald-600">
+                                      {miscPaid > 0 ? (
+                                        <span>{formatCurrency(miscPaid)}</span>
+                                      ) : miscPoolCovered > 0 ? (
+                                        <div className="flex flex-col items-end">
+                                          <span className="text-emerald-700">{formatCurrency(miscPoolCovered)}</span>
+                                          <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
+                                        </div>
+                                      ) : (
+                                        <span>₹0</span>
+                                      )}
+                                    </td>
+                                    <td className={`py-2.5 text-right font-bold ${netMiscPending > 0 ? "text-red-600" : "text-slate-400"}`}>
+                                      {formatCurrency(netMiscPending)}
+                                    </td>
+                                    <td className="py-2.5 text-center">
+                                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${miscPaid >= miscBilled ? "bg-emerald-100 text-emerald-800" :
+                                        miscPaid + miscPoolCovered >= miscBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
+                                          miscPaid + miscPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
+                                        }`}>
+                                        {miscPaid >= miscBilled ? "PAID" : miscPaid + miscPoolCovered >= miscBilled ? "PAID (POOL)" : miscPaid + miscPoolCovered > 0 ? "PARTIAL" : "PENDING"}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                )}
+
+                                {/* General Advance pool if any */}
+                                {generalPaid > 0 && (
+                                  <tr className="bg-amber-50/40">
+                                    <td className="py-2.5 font-medium text-slate-700 flex items-center gap-2">
+                                      <span>📦</span>
+                                      <div>
+                                        <div className="font-semibold text-slate-800">General / Unassigned Advance (POOL)</div>
+                                        <div className="text-[10px] text-slate-500 font-normal">
+                                          Customer paid advance without component tag
+                                        </div>
+                                      </div>
+                                    </td>
+                                    <td className="py-2.5 text-right text-slate-400">—</td>
+                                    <td className="py-2.5 text-right">
+                                      <div className="font-bold text-emerald-600">{formatCurrency(generalPaid)}</div>
+                                      {generalPaid - remainingPoolCalc > 0 && (
+                                        <div className="text-[9px] text-slate-500 font-medium">
+                                          {formatCurrency(generalPaid - remainingPoolCalc)} covered to components
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td className="py-2.5 text-right">
+                                      <div className="flex items-center gap-1.5 justify-end">
+                                        <button
+                                          type="button"
+                                          disabled={allotting}
+                                          onClick={handleDirectAutoAllot}
+                                          className="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[10px] font-bold transition flex items-center gap-1 shadow-2xs"
+                                          title="Automatically allot pool across pending Flights, Visa, Hotel, and Land"
+                                        >
+                                          <span>⚡ 1-Click Auto-Allot</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={openAllotModal}
+                                          className="px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 rounded text-[10px] font-bold transition flex items-center gap-1"
+                                        >
+                                          <span>Manual Allot</span>
+                                        </button>
+                                      </div>
+                                    </td>
+                                    <td className="py-2.5 text-center">
+                                      <span className="px-1.5 py-0.5 bg-amber-200 text-amber-800 border border-amber-300 rounded text-[9px] font-bold">
+                                        {remainingPoolCalc === 0 ? "POOL FULLY COVERED" : "POOL (AVAILABLE)"}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+
+                              <tfoot>
+                                {(() => {
+                                  const totalSepQuoted = isMergedHotelLand
+                                    ? (flightBilled + combinedLandHotelBilled + visaBilled + insuranceBilled + miscBilled)
+                                    : (flightBilled + hotelBilled + landBilled + visaBilled + insuranceBilled + miscBilled);
+                                  const totalSepPaid = flightPaid + hotelPaid + landPaid + visaPaid + insurancePaid + miscPaid + generalPaid;
+                                  const effectiveTotalQuoted = (op.sellingPrice && op.sellingPrice > 0)
+                                    ? op.sellingPrice
+                                    : (totalSepQuoted > 0 ? totalSepQuoted : (op.sellingPrice || 0));
+                                  const pendingTotal = Math.max(0, effectiveTotalQuoted - totalSepPaid);
+                                  return (
+                                    <tr className="border-t-2 border-slate-200 font-bold bg-slate-50/80">
+                                      <td className="py-2.5 text-slate-800">Total Billed / Received</td>
+                                      <td className="py-2.5 text-right text-slate-800">{formatCurrency(effectiveTotalQuoted)}</td>
+                                      <td className="py-2.5 text-right text-emerald-600">{formatCurrency(totalSepPaid)}</td>
+                                      <td className={`py-2.5 text-right ${pendingTotal > 0 ? "text-amber-600" : "text-slate-400"}`}>
+                                        {formatCurrency(pendingTotal)}
+                                      </td>
+                                      <td className="py-2.5 text-center">
+                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${totalSepPaid >= effectiveTotalQuoted && effectiveTotalQuoted > 0
+                                          ? "bg-emerald-100 text-emerald-800"
+                                          : totalSepPaid > 0
+                                            ? "bg-amber-100 text-amber-800"
+                                            : "bg-red-100 text-red-800"
+                                          }`}>
+                                          {totalSepPaid >= effectiveTotalQuoted && effectiveTotalQuoted > 0 ? "100% PAID" : totalSepPaid > 0 ? "PARTIAL" : "PENDING"}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  );
+                                })()}
+                              </tfoot>
+                            </table>
+                          </div>
+                        </div>
+
+                        {isOutOfSync && (
+                          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between">
+                            <p className="text-xs text-amber-800">
+                              Payment schedule total ({formatCurrency(totalBilled)}) differs from current billed amount ({formatCurrency((op as any).effectiveSelling ?? op.sellingPrice)}).
+                            </p>
+                            <button onClick={recalculate} className="text-xs font-bold text-amber-900 bg-amber-200/80 hover:bg-amber-200 px-3 py-1 rounded-lg flex items-center gap-1 transition-colors">
+                              <RefreshCw size={12} /> Sync Now
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
+              );
+            })()}
+
+            {(() => {
+              const groupedPayments: Record<string, any[]> = {};
+              const unassigned: any[] = [];
+              customerPayments.forEach((p, idx) => {
+                const pWithGlobalIdx = { ...p, _globalIdx: idx };
+                if (p.booking?._id) {
+                  if (!groupedPayments[p.booking._id]) groupedPayments[p.booking._id] = [];
+                  groupedPayments[p.booking._id].push(pWithGlobalIdx);
+                } else {
+                  unassigned.push(pWithGlobalIdx);
+                }
+              });
+
+              const renderPaymentCard = (p: any, idx: number) => (
+                <div key={p._id} className={`bg-white border rounded-xl p-4 space-y-3 ${(p.paidAmount || 0) > (p.amount || 0) ? "border-red-300 bg-red-50/20" : p.status === "overdue" ? "border-red-300 bg-red-50/30" : "border-slate-200"}`}>
+                  <div className="flex items-center justify-between"><span className="text-xs font-bold text-cyan-700">#{idx + 1} {p.status === "paid" && <span className="ml-1 bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-[9px]">PAID</span>}{(p.paidAmount || 0) > (p.amount || 0) && <span className="ml-1 bg-red-100 text-red-700 border border-red-200 px-1.5 py-0.5 rounded text-[9px] font-bold">⚠️ Paid {formatCurrency(p.paidAmount)} &gt; Billed {formatCurrency(p.amount)}</span>}{!p._isManual && (p.paidAmount || 0) > 0 && <span className="ml-1 bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[9px]">Received: {formatCurrency(p.paidAmount)}</span>}{p.category === "flight" && (() => { const mLower = (p.milestone || "").toLowerCase(); const badgeIsTrain = mLower.includes("train") || (isTrainOnlyTransport && !mLower.includes("flight")); return <span className={`ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeIsTrain ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-sky-100 text-sky-800 border-sky-200"}`}>{badgeIsTrain ? "🚆 TRAIN" : hasTrainTransports && !mLower.includes("flight") ? "✈️🚆 FLIGHT / TRAIN" : "✈️ FLIGHT"}</span>; })()}{p.category === "hotel" && <span className="ml-1 bg-indigo-100 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏨 HOTEL</span>}{p.category === "land" && <span className="ml-1 bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🚗 LAND</span>}{p.category === "visa" && <span className="ml-1 bg-purple-100 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛂 VISA</span>}{p.category === "insurance" && <span className="ml-1 bg-teal-100 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛡️ INSURANCE</span>}{p.category === "misc" && <span className="ml-1 bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏷️ MISC</span>}{p.status === "partial" && <span className="ml-1 bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded text-[9px]">PARTIAL</span>}{p.status === "overdue" && <span className="ml-1 bg-red-100 text-red-700 px-1.5 py-0.5 rounded text-[9px]">OVERDUE</span>}{p.paymentMode === "razorpay" && p.status === "paid" && <span className="ml-1 bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded text-[9px]">VIA LINK</span>}{(p as any).splitFrom && <span className="ml-1 bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded text-[9px]">SPLIT</span>}</span><div className="flex gap-2"><button onClick={() => sendReminder(p._id)} className="flex items-center gap-1 px-2 py-1 bg-amber-50 text-amber-700 rounded text-[10px] font-bold hover:bg-amber-100 transition-colors"><Bell size={10} /> Remind</button><button onClick={() => generateInvoicePdf({ mode: "single", operationId: op.operationId, customer: op.customers?.[0] || op.customer || { name: 'Unknown', email: '', phone: '', pax: 0 }, destination: op.destination, travelDates: op.travelDates, dateChangeHistory: op.booking?.dateChangeHistory || op.bookings?.[0]?.dateChangeHistory, milestone: p.milestone, amount: p.amount, dueDate: p.dueDate, paidAmount: p.paidAmount, status: p.status, paymentLink: p.paymentLinkEnabled ? p.paymentLink : undefined, sellingPrice: op.sellingPrice, allPayments: customerPayments.map(cp => ({ milestone: cp.milestone, amount: cp.amount, paidAmount: cp.paidAmount, status: cp.status })) })} className="flex items-center gap-1 px-2 py-1 bg-cyan-50 text-cyan-700 rounded text-[10px] font-bold"><Download size={10} /> Invoice</button><button onClick={() => saveItem("customer-payments", p._id, customerPayments[idx])} disabled={saving === p._id} className="flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-700 rounded text-[10px] font-bold disabled:opacity-50"><Check size={10} /> {saving === p._id ? "Saving..." : "Save"}</button><button onClick={() => {
+                    // If it's a split child and unpaid, show the special modal
+                    if ((p as any).splitFrom && (p.paidAmount || 0) === 0) {
+                      setDeleteSplitModal({ paymentId: p._id, amount: p.amount, milestone: p.milestone });
+                    } else {
+                      delItem("customer-payments", p._id);
+                    }
+                  }} className="text-red-400 hover:text-red-600"><Trash2 size={14} /></button></div></div>
+                  <div className="flex gap-2 bg-slate-100 p-1 rounded-lg w-max mb-4">
+                    <button onClick={() => { const u = [...customerPayments]; u[idx] = { ...u[idx], _isManual: false }; setCustomerPayments(u); }} className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${!p._isManual ? "bg-white shadow text-indigo-700" : "text-slate-500 hover:text-slate-700"}`}>Razorpay Link</button>
+                    <button onClick={() => { const u = [...customerPayments]; u[idx] = { ...u[idx], _isManual: true }; setCustomerPayments(u); }} className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${p._isManual ? "bg-white shadow text-cyan-700" : "text-slate-500 hover:text-slate-700"}`}>Manual / Offline</button>
+                  </div>
+
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Category / Service</label><Sel value={p.category || "all"} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], category: v as any }; setCustomerPayments(u); }} options={[{ v: "all", l: "General / Package" }, { v: "flight", l: "✈️ Flight & Train" }, { v: "hotel", l: "🏨 Hotel & Stay" }, { v: "land", l: "🚗 Land & Activities" }, { v: "visa", l: "🛂 Visa" }, { v: "insurance", l: "🛡️ Insurance" }, { v: "misc", l: "🏷️ Misc" }]} /></div>
+                    <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Milestone</label><Inp value={p.milestone} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], milestone: v }; setCustomerPayments(u); }} placeholder="Advance, Final..." /></div>
+                    <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Total Amount</label><Inp type="number" value={p.amount} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], amount: Number(v) }; setCustomerPayments(u); }} /></div>
+                    <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Due Date</label><Inp type="date" value={p.dueDate?.split("T")[0] || ""} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], dueDate: v }; setCustomerPayments(u); }} /></div>
+                    <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={p.status} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], status: v }; setCustomerPayments(u); }} options={[{ v: "upcoming", l: "Pending" }, { v: "paid", l: "Paid" }]} /></div>
+
+                    {p._isManual && (
+                      <>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Paid Received</label><Inp type="number" value={p.paidAmount} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paidAmount: Number(v) }; setCustomerPayments(u); }} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Mode (Manual)</label><Inp value={p.paymentMode} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paymentMode: v }; setCustomerPayments(u); }} placeholder="UPI/NEFT/Cash" /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">TXN ID</label><Inp value={p.transactionId} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], transactionId: v }; setCustomerPayments(u); }} /></div>
+                        <div className="col-span-2 md:col-span-4"><label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks</label><textarea value={p.remarks || ""} onChange={(e) => { const u = [...customerPayments]; u[idx] = { ...u[idx], remarks: e.target.value }; setCustomerPayments(u); }} placeholder="e.g. Received via bank transfer, partial advance..." rows={2} className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 resize-none" /></div>
+                      </>
+                    )}
+                  </div>
+
+                  {!p._isManual && (
+                    p.status === "paid" && p.paymentLink ? (
+                      <div className="pt-2 border-t border-slate-100 mt-2">
+                        <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-100 text-emerald-700 px-3 py-2 rounded-lg text-xs font-semibold">
+                          <Check size={14} /> Paid via Link: <a href={p.paymentLink} target="_blank" rel="noopener noreferrer" className="underline truncate max-w-sm">{p.paymentLink}</a>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-3 pt-4 border-t border-slate-100 mt-2">
+                        <div className="flex items-end gap-3">
+                          <div className="flex-1"><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Link URL</label><Inp value={p.paymentLink || ""} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paymentLink: v }; setCustomerPayments(u); }} placeholder="https://razorpay.me/..." /></div>
+                          {p.status !== "paid" && <button onClick={() => handleGeneratePaymentLink(p, idx)} disabled={paymentLinkLoading === p._id} className="flex items-center gap-1.5 px-4 py-2 h-9 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-bold hover:bg-indigo-100 transition-colors whitespace-nowrap disabled:opacity-50"><LinkIcon size={14} /> {paymentLinkLoading === p._id ? "Generating..." : "Generate Link for ₹" + (p.amount - (p.paidAmount || 0))}</button>}
+                        </div>
+                        <div className="flex items-end pb-1"><label className="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" checked={p.paymentLinkEnabled} onChange={(e) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paymentLinkEnabled: e.target.checked }; setCustomerPayments(u); }} className="w-3.5 h-3.5 rounded" /><span className="text-slate-600">Include payment link in invoice</span></label></div>
+                      </div>
+                    )
+                  )}
+                </div>
+              );
+
+              return (
+                <div className="space-y-6 mt-4">
+                  {Object.entries(groupedPayments).map(([bookingId, payments]) => {
+                    const bInfo = op.bookings?.find((b: any) => b._id === bookingId) || op.booking;
+                    const cIndex = op.bookings?.findIndex((b: any) => b._id === bookingId) || 0;
+                    const cName = op.customers?.[cIndex]?.name || 'Customer';
+
+                    return (
+                      <div key={bookingId} className="border border-indigo-100 bg-indigo-50/20 rounded-xl overflow-hidden">
+                        <div className="bg-indigo-100/50 px-4 py-3 border-b border-indigo-100 flex justify-between items-center">
+                          <span className="text-xs font-bold text-indigo-800">{cName}'s Payments <span className="font-normal text-[10px] ml-2 bg-white px-1.5 py-0.5 rounded text-indigo-600 border border-indigo-200 uppercase">ID: {bInfo?.bookingId || bookingId}</span></span>
+                          <div className="text-[10px] text-indigo-600 font-bold bg-white px-2 py-1 rounded-md border border-indigo-100">
+                            Total: {formatCurrency(payments.reduce((s, p) => s + (p.amount || 0), 0))} | Pending: <span className="text-amber-600">{formatCurrency(Math.max(0, payments.reduce((s, p) => s + ((p.amount || 0) - (p.paidAmount || 0)), 0)))}</span>
+                            {payments.reduce((s, p) => s + (p.paidAmount || 0), 0) > payments.reduce((s, p) => s + (p.amount || 0), 0) && (
+                              <span className="ml-1.5 text-red-600">(+{formatCurrency(payments.reduce((s, p) => s + (p.paidAmount || 0), 0) - payments.reduce((s, p) => s + (p.amount || 0), 0))} excess)</span>
                             )}
                           </div>
                         </div>
-                      ))}
+                        <div className="p-4 space-y-3">
+                          {payments.map(p => renderPaymentCard(p, p._globalIdx))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {unassigned.length > 0 && (
+                    <div className="border border-slate-200 bg-slate-50/50 rounded-xl overflow-hidden">
+                      <div className="bg-slate-100 px-4 py-2 border-b border-slate-200 flex justify-between items-center">
+                        <span className="text-xs font-bold text-slate-700">General / Unassigned Payments</span>
+                      </div>
+                      <div className="p-4 space-y-3">
+                        {unassigned.map(p => renderPaymentCard(p, p._globalIdx))}
+                      </div>
                     </div>
                   )}
                 </div>
+              );
+            })()}
+            {customerPayments.length === 0 && <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">No payments yet.</div>}
+          </div>
+        )}
 
-                {!isGrouped && (
-                  <>
-                    <div className="border-t border-slate-100 pt-3">
-                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Vendor / Service Provider</p>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Name</label>
-                          <VendorPick
-                            value={a.vendorName || ""}
-                            onChange={(val, matched) => {
-                              setActivities((prev) => {
-                                const u = [...prev];
-                                if (!u[idx]) return prev;
-                                const vContact = matched ? (matched.phone || matched.contactPhone || matched.mobile || "") : u[idx].vendorContact;
-                                const vEmail = matched ? (matched.email || matched.contactEmail || "") : u[idx].vendorEmail;
-                                u[idx] = {
-                                  ...u[idx],
-                                  vendorName: val,
-                                  vendorContact: vContact !== undefined ? vContact : (u[idx].vendorContact || ""),
-                                  vendorEmail: vEmail !== undefined ? vEmail : (u[idx].vendorEmail || ""),
-                                };
-                                return u;
-                              });
+        {/* P&L */}
+        {tab === "pnl" && (() => {
+          const tCost = transports.reduce((s, t) => s + (t.vendorCost || 0), 0);
+          const aCost = accommodations.reduce((s, a) => s + (a.vendorCost || 0), 0);
+          const actCost = activities.reduce((s, a) => {
+            const base = a.vendorCost || 0;
+            const transferCost = (a.transfers || []).reduce((ts, tr) => ts + (tr.hasPricing ? (tr.vendorCost || 0) : 0), 0);
+            return s + base + transferCost;
+          }, 0);
+          const visaCost = op.visaCost || 0;
+          const visaPayStatus = (op.visaPaymentStatus || "pending").toLowerCase();
+          const visaVendorPaid = visaPayStatus === "paid" ? visaCost : visaPayStatus === "partial" ? Math.min(visaCost, op.visaPaidAmount || 0) : 0;
+          const insuranceCost = op.insuranceCost || 0;
+          const insurancePayStatus = (op.insurancePaymentStatus || "pending").toLowerCase();
+          const insuranceVendorPaid = insurancePayStatus === "paid" ? insuranceCost : insurancePayStatus === "partial" ? Math.min(insuranceCost, op.insurancePaidAmount || 0) : 0;
+          const miscList = op.miscCharges || [];
+          const miscTotal = miscList.reduce((s, c) => s + (c.amount || 0), 0);
+          const total = tCost + aCost + actCost + visaCost + insuranceCost + miscTotal;
+          const profit = op.sellingPrice - total;
+          const margin = op.sellingPrice > 0 ? Math.round((profit / op.sellingPrice) * 100) : 0;
+          const custRcvd = customerPayments.reduce((s, p) => s + (p.paidAmount || 0), 0);
+          const tPaid = transports.reduce((s, t) => s + (t.paymentStatus?.toLowerCase() === "paid" ? (t.vendorCost || 0) : t.paymentStatus?.toLowerCase() === "partial" ? (t.paidAmount || 0) : 0), 0);
+          const aPaid = accommodations.reduce((s, a) => s + (a.paymentStatus?.toLowerCase() === "paid" ? (a.vendorCost || 0) : a.paymentStatus?.toLowerCase() === "partial" ? (a.paidAmount || 0) : 0), 0);
+          const actPaid = activities.reduce((s, a) => {
+            const basePaid = a.paymentStatus?.toLowerCase() === "paid" ? (a.vendorCost || 0) : a.paymentStatus?.toLowerCase() === "partial" ? (a.paidAmount || 0) : 0;
+            const transferPaid = (a.transfers || []).reduce((ts, tr) => ts + (tr.hasPricing ? (tr.paymentStatus?.toLowerCase() === "paid" ? (tr.vendorCost || 0) : tr.paymentStatus?.toLowerCase() === "partial" ? (tr.paidAmount || 0) : 0) : 0), 0);
+            return s + basePaid + transferPaid;
+          }, 0);
+          const vendorPaid = tPaid + aPaid + actPaid + visaVendorPaid + insuranceVendorPaid;
+          return (
+            <div className="space-y-4">
+              {/* VISA + MISC CHARGES EDITOR */}
+              <div className="bg-white rounded-xl border border-slate-200 p-6">
+                <h3 className="text-sm font-bold text-slate-800 mb-4">Additional Costs</h3>
+                <div className="space-y-4">
+                  {/* Visa & Insurance Costs with Payment Status */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {/* Visa Cost + Paid/Pending Controls */}
+                    <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-3">
+                      <CostInput
+                        label="Visa Cost (₹)"
+                        value={op.visaCost || 0}
+                        subtitle="Total visa/immigration fees"
+                        onSave={async (val) => {
+                          const nextPaid = visaPayStatus === "paid" ? val : visaPayStatus === "partial" ? Math.min(val, op.visaPaidAmount || 0) : 0;
+                          setOp((prev) => (prev ? { ...prev, visaCost: val, visaPaidAmount: nextPaid } : prev));
+                          try {
+                            await api.put(`/operations/${id}`, { visaCost: val, visaPaidAmount: nextPaid });
+                          } catch (err) {
+                            console.error("Failed to update visa cost", err);
+                          }
+                        }}
+                      />
+                      <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
+                        <div className="flex items-center gap-2">
+                          <label className="text-[10px] font-bold text-slate-500 uppercase">Payment Status</label>
+                          <select
+                            value={visaPayStatus}
+                            onChange={async (e) => {
+                              const nextStatus = e.target.value as "pending" | "partial" | "paid";
+                              const nextPaid = nextStatus === "paid" ? visaCost : nextStatus === "pending" ? 0 : Math.min(visaCost, op.visaPaidAmount || 0);
+                              setOp((prev) => (prev ? { ...prev, visaPaymentStatus: nextStatus, visaPaidAmount: nextPaid } : prev));
+                              try {
+                                await api.put(`/operations/${id}`, { visaPaymentStatus: nextStatus, visaPaidAmount: nextPaid });
+                              } catch (err) {
+                                console.error("Failed to update visa payment status", err);
+                              }
                             }}
-                            onSelectVendor={(v) => {
-                              setActivities((prev) => {
-                                const u = [...prev];
-                                if (!u[idx]) return prev;
-                                u[idx] = {
-                                  ...u[idx],
-                                  vendorName: v.name,
-                                  vendorContact: v.phone || v.contactPhone || v.mobile || u[idx].vendorContact || "",
-                                  vendorEmail: v.email || v.contactEmail || u[idx].vendorEmail || "",
-                                };
-                                return u;
-                              });
-                            }}
-                            vendors={vendorList}
-                            filterType="activity"
-                            placeholder="e.g. Local Guide Co."
-                          />
+                            className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                          >
+                            {PAY_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                          </select>
                         </div>
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">Contact (Phone)</label>
-                          <Inp
-                            value={a.vendorContact || ""}
-                            onChange={(v) => {
-                              setActivities((prev) => {
-                                const u = [...prev];
-                                if (u[idx]) u[idx] = { ...u[idx], vendorContact: v };
-                                return u;
-                              });
-                            }}
-                            placeholder="+91 98765 43210"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">Email (optional)</label>
-                          <Inp
-                            value={a.vendorEmail || ""}
-                            onChange={(v) => {
-                              setActivities((prev) => {
-                                const u = [...prev];
-                                if (u[idx]) u[idx] = { ...u[idx], vendorEmail: v };
-                                return u;
-                              });
-                            }}
-                            placeholder="vendor@email.com"
-                          />
-                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${visaPayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
+                          visaPayStatus === "partial" ? "bg-amber-100 text-amber-700" :
+                            "bg-slate-200 text-slate-600"
+                          }`}>
+                          {visaPayStatus === "paid" ? `Paid ${formatCurrency(visaCost)}` : visaPayStatus === "partial" ? `Partial · Due ${formatCurrency(Math.max(0, visaCost - visaVendorPaid))}` : "Unpaid"}
+                        </span>
                       </div>
-                    </div>
-
-                    <div className="border-t border-slate-100 pt-3">
-                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Payment & Pricing</p>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label>
-                          <Inp
-                            type="number"
-                            value={a.vendorCost}
-                            onChange={(v) => {
-                              const u = [...activities];
-                              u[idx] = { ...u[idx], vendorCost: Number(v) };
-                              setActivities(u);
-                            }}
-                            placeholder="0"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label>
-                          <Inp
-                            type="number"
-                            value={a.sellingPrice}
-                            onChange={(v) => {
-                              const u = [...activities];
-                              u[idx] = { ...u[idx], sellingPrice: Number(v) };
-                              setActivities(u);
-                            }}
-                            placeholder="0"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label>
-                          <Inp
-                            type="date"
-                            value={a.paymentDueDate?.split("T")[0] || ""}
-                            onChange={(v) => {
-                              const u = [...activities];
-                              u[idx] = { ...u[idx], paymentDueDate: v };
-                              setActivities(u);
-                            }}
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label>
-                          <Sel
-                            value={a.paymentStatus || "pending"}
-                            onChange={(v) => {
-                              setActivities((prev) => {
-                                const u = [...prev];
-                                if (u[idx]) u[idx] = { ...u[idx], paymentStatus: v };
-                                return u;
-                              });
-                            }}
-                            options={PAY_OPTS}
-                          />
-                        </div>
-                      </div>
-                      {(a.paymentStatus?.toLowerCase() === "partial") && (
-                        <PartialPaymentFields
-                          vendorCost={a.vendorCost}
-                          paidAmount={a.paidAmount}
-                          onChangePaidAmount={(val) => {
-                            setActivities((prev) => {
-                              const u = [...prev];
-                              if (u[idx]) u[idx] = { ...u[idx], paidAmount: val };
-                              return u;
-                            });
+                      {visaPayStatus === "partial" && (
+                        <CostInput
+                          label="Visa Paid (₹)"
+                          value={op.visaPaidAmount || 0}
+                          subtitle={`Remaining: ${formatCurrency(Math.max(0, visaCost - (op.visaPaidAmount || 0)))}`}
+                          onSave={async (val) => {
+                            const clamped = Math.min(visaCost, Math.max(0, val));
+                            setOp((prev) => (prev ? { ...prev, visaPaidAmount: clamped } : prev));
+                            try {
+                              await api.put(`/operations/${id}`, { visaPaidAmount: clamped });
+                            } catch (err) {
+                              console.error("Failed to update visa paid amount", err);
+                            }
                           }}
                         />
                       )}
                     </div>
 
-                    <div>
-                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks / Notes</label>
-                      <Inp
-                        value={a.remarks || ""}
-                        onChange={(v) => {
-                          const u = [...activities];
-                          u[idx] = { ...u[idx], remarks: v };
-                          setActivities(u);
-                        }}
-                        placeholder="e.g. Entry tickets, guide allowance included..."
-                      />
-                    </div>
-                  </>
-                )}
-              </div>
-            );
-
-            return grouped.map((g) => {
-              if (!g.isGroup) {
-                return renderActivityCard(g.item, g.idx, false);
-              } else {
-                const dayLabels = g.items.map((x: any) => x.item.tripDay || `Day ${x.i + 1}`).join(", ");
-                return (
-                  <div key={g.groupId} className={`rounded-xl border p-4 space-y-4 mb-4 ${g.items.some((x: any) => dirtyActivityIds.has(x.item._id)) ? "bg-amber-50/30 border-amber-300" : "bg-indigo-50/20 border-indigo-200"}`}>
-                    <div className="flex justify-between items-center">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-indigo-700 bg-indigo-100 px-2.5 py-1 rounded-md">
-                          GROUP: {g.items.length} Itinerary Days ({dayLabels})
-                        </span>
-                        {g.items.some((x: any) => dirtyActivityIds.has(x.item._id)) && (
-                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Unsaved group changes</span>
-                        )}
-                      </div>
-                      <button
-                        onClick={() => handleUngroup('activities', g.groupId)}
-                        className="flex items-center gap-1 px-2.5 py-1.5 bg-orange-50 text-orange-700 rounded-lg text-[10px] font-bold hover:bg-orange-100 transition-colors"
-                      >
-                        Ungroup All
-                      </button>
-                    </div>
-
-                    <div className="space-y-3 border-l-2 border-indigo-200 pl-4 ml-1">
-                      {g.items.map(({ item: a, i: idx }: { item: any; i: number }) =>
-                        renderActivityCard(a, idx, true)
-                      )}
-                    </div>
-
-                    <div className="bg-white rounded-xl border border-indigo-100 p-4 mt-4 shadow-sm">
-                      <div className="flex justify-between items-center mb-3">
-                        <div>
-                          <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">Group Vendor & Aggregate Pricing</span>
-                          <p className="text-[9px] text-slate-400">Common / aggregate expense for these {g.items.length} days</p>
-                        </div>
-                        <button
-                          onClick={() => saveGroup("activities", g.items)}
-                          className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-[10px] font-bold transition-colors ${g.items.some((x: any) => dirtyActivityIds.has(x.item._id)) ? "bg-amber-500 text-white hover:bg-amber-600 shadow-sm" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
-                        >
-                          {saving === g.masterInfo.item._id ? "Saving..." : <><Check size={10} /> Save Group Pricing</>}
-                        </button>
-                      </div>
-
-                      {(() => {
-                        const masterId = g.masterInfo.item?._id;
-                        const actualIdx = activities.findIndex((item: any) => item._id === masterId);
-                        const a = actualIdx !== -1 ? activities[actualIdx] : (activities[g.masterInfo.i] || g.masterInfo.item);
-                        const idx = actualIdx !== -1 ? actualIdx : g.masterInfo.i;
-                        return (
-                          <>
-                            <div className="mb-4">
-                              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Vendor / Service Provider</p>
-                              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Company / Guide Name</label>
-                                  <VendorPick
-                                    value={a.vendorName || ""}
-                                    onChange={(val, matched) => {
-                                      setActivities((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        const vContact = matched ? (matched.phone || matched.contactPhone || matched.mobile || "") : u[targetIdx].vendorContact;
-                                        const vEmail = matched ? (matched.email || matched.contactEmail || "") : u[targetIdx].vendorEmail;
-                                        u[targetIdx] = {
-                                          ...u[targetIdx],
-                                          vendorName: val,
-                                          vendorContact: vContact !== undefined ? vContact : (u[targetIdx].vendorContact || ""),
-                                          vendorEmail: vEmail !== undefined ? vEmail : (u[targetIdx].vendorEmail || ""),
-                                        };
-                                        return u;
-                                      });
-                                    }}
-                                    onSelectVendor={(v) => {
-                                      setActivities((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        u[targetIdx] = {
-                                          ...u[targetIdx],
-                                          vendorName: v.name,
-                                          vendorContact: v.phone || v.contactPhone || v.mobile || u[targetIdx].vendorContact || "",
-                                          vendorEmail: v.email || v.contactEmail || u[targetIdx].vendorEmail || "",
-                                        };
-                                        return u;
-                                      });
-                                    }}
-                                    vendors={vendorList}
-                                    filterType="activity"
-                                    placeholder="e.g. Kashmir Tours & Guide Services"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Contact (Phone)</label>
-                                  <Inp
-                                    value={a.vendorContact || ""}
-                                    onChange={(v) => {
-                                      setActivities((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        u[targetIdx] = { ...u[targetIdx], vendorContact: v };
-                                        return u;
-                                      });
-                                    }}
-                                    placeholder="+91 98765 43210"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Email (optional)</label>
-                                  <Inp
-                                    value={a.vendorEmail || ""}
-                                    onChange={(v) => {
-                                      setActivities((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        u[targetIdx] = { ...u[targetIdx], vendorEmail: v };
-                                        return u;
-                                      });
-                                    }}
-                                    placeholder="vendor@email.com"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="mb-4">
-                              <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Aggregate Expense & Pricing</p>
-                              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label>
-                                  <Inp
-                                    type="number"
-                                    value={a.vendorCost}
-                                    onChange={(v) => {
-                                      setActivities((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        u[targetIdx] = { ...u[targetIdx], vendorCost: Number(v) };
-                                        return u;
-                                      });
-                                    }}
-                                    placeholder="0"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label>
-                                  <Inp
-                                    type="number"
-                                    value={a.sellingPrice}
-                                    onChange={(v) => {
-                                      setActivities((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        u[targetIdx] = { ...u[targetIdx], sellingPrice: Number(v) };
-                                        return u;
-                                      });
-                                    }}
-                                    placeholder="0"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label>
-                                  <Inp
-                                    type="date"
-                                    value={a.paymentDueDate?.split("T")[0] || ""}
-                                    onChange={(v) => {
-                                      setActivities((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        u[targetIdx] = { ...u[targetIdx], paymentDueDate: v };
-                                        return u;
-                                      });
-                                    }}
-                                  />
-                                </div>
-                                <div>
-                                  <label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label>
-                                  <Sel
-                                    value={a.paymentStatus || "pending"}
-                                    onChange={(v) => {
-                                      setActivities((prev) => {
-                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                        if (targetIdx === -1) return prev;
-                                        const u = [...prev];
-                                        u[targetIdx] = { ...u[targetIdx], paymentStatus: v };
-                                        return u;
-                                      });
-                                    }}
-                                    options={PAY_OPTS}
-                                  />
-                                </div>
-                              </div>
-                              {(a.paymentStatus?.toLowerCase() === "partial") && (
-                                <PartialPaymentFields
-                                  vendorCost={a.vendorCost}
-                                  paidAmount={a.paidAmount}
-                                  onChangePaidAmount={(val) => {
-                                    setActivities((prev) => {
-                                      const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                      if (targetIdx === -1) return prev;
-                                      const u = [...prev];
-                                      u[targetIdx] = { ...u[targetIdx], paidAmount: val };
-                                      return u;
-                                    });
-                                  }}
-                                />
-                              )}
-                            </div>
-
-                            <div>
-                              <label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks / Notes</label>
-                              <Inp
-                                value={a.remarks || ""}
-                                onChange={(v) => {
-                                  setActivities((prev) => {
-                                    const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
-                                    if (targetIdx === -1) return prev;
-                                    const u = [...prev];
-                                    u[targetIdx] = { ...u[targetIdx], remarks: v };
-                                    return u;
-                                  });
-                                }}
-                                placeholder="e.g. Combined expense covering guide and entrance passes for all grouped days..."
-                              />
-                            </div>
-                          </>
-                        );
-                      })()}
-                    </div>
-                  </div>
-                );
-              }
-            });
-          })()}
-          {activities.length === 0 && <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">No itinerary days yet. Add one above or import from itinerary.</div>}
-        </div>
-      )}
-
-      {/* CUSTOMER PAYMENTS */}
-      {tab === "payments" && (
-        <div className="space-y-4 max-w-3xl">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-slate-800">Customer Payment Schedule</h3>
-              <p className="text-[10px] text-slate-400 mt-1">Track installments received from the customer</p>
-            </div>
-            <div className="flex gap-2">
-              <button onClick={recalculate} className="flex items-center gap-1.5 px-3 py-2 bg-cyan-50 border border-cyan-200 text-cyan-700 rounded-lg text-xs font-semibold hover:bg-cyan-100 transition-colors" title="Recalculate pricing and sync customer payments with operation totals">
-                <RefreshCw size={13} /> Recalculate
-              </button>
-              {customerPayments.length > 0 && <button onClick={() => generateInvoicePdf({ mode: "summary", operationId: op.operationId, customer: op.customers?.[0] || op.customer || {name: 'Unknown', email: '', phone: '', pax: 0}, destination: op.destination, travelDates: op.travelDates, dateChangeHistory: op.booking?.dateChangeHistory || op.bookings?.[0]?.dateChangeHistory, milestone: "Full Statement", amount: customerPayments.reduce((s,p)=>s+p.amount,0), dueDate: undefined, paidAmount: customerPayments.reduce((s,p)=>s+p.paidAmount,0), status: "statement", sellingPrice: op.sellingPrice, allPayments: customerPayments.map(cp=>({milestone:cp.milestone,amount:cp.amount,paidAmount:cp.paidAmount,status:cp.status})) })} className="flex items-center gap-1 px-3 py-2 bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-200"><Download size={14} /> Statement</button>}
-              <button onClick={() => setSplitModalOpen(true)} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Installment</button>
-            </div>
-          </div>
-          {customerPayments.length > 0 && (() => {
-            const totalBilled = customerPayments.reduce((s, p) => s + (p.amount || 0), 0);
-            const totalPaid = customerPayments.reduce((s, p) => s + (p.paidAmount || 0), 0);
-            const netPending = Math.max(0, totalBilled - totalPaid);
-            const excessPaid = Math.max(0, totalPaid - totalBilled);
-            const isOutOfSync = op && (op as any).effectiveSelling !== totalBilled && totalBilled > 0;
-
-            return (
-              <div className="space-y-2">
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center justify-between flex-wrap gap-3">
-                  <div className="text-center">
-                    <p className="text-[9px] text-slate-400 uppercase">Total Billed</p>
-                    <p className="text-sm font-bold text-slate-800">{formatCurrency(totalBilled)}</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-[9px] text-slate-400 uppercase">Received</p>
-                    <p className="text-sm font-bold text-emerald-600">{formatCurrency(totalPaid)}</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-[9px] text-slate-400 uppercase">Pending</p>
-                    <p className="text-sm font-bold text-amber-600">{formatCurrency(netPending)}</p>
-                  </div>
-                  {excessPaid > 0 && (
-                    <div className="text-center">
-                      <p className="text-[9px] text-red-500 uppercase font-bold">Excess Recorded</p>
-                      <p className="text-sm font-bold text-red-600">+{formatCurrency(excessPaid)}</p>
-                    </div>
-                  )}
-                </div>
-                {excessPaid > 0 && (
-                  <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-xs text-red-800 flex items-start gap-2">
-                    <span className="font-bold shrink-0">⚠️ Excess / Overpaid (+{formatCurrency(excessPaid)}):</span>
-                    <span>
-                      Total recorded <strong>Paid Received ({formatCurrency(totalPaid)})</strong> exceeds Total Billed ({formatCurrency(totalBilled)}). Check the cards below marked <strong>&quot;Paid &gt; Billed&quot;</strong> (switch to <em>Manual / Offline</em> tab on the card) for duplicate credits or a reduced card amount.
-                    </span>
-                  </div>
-                )}
-
-          {/* PRICING & PERSON QUANTITY CONFIGURATION BAR */}
-          <div className="bg-gradient-to-r from-slate-50 via-sky-50/40 to-indigo-50/30 border border-slate-200 rounded-xl p-4 shadow-xs">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm">⚙️</span>
-                  <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    Pricing Configuration & Person Quantity
-                  </h4>
-                  {syncingPricing && (
-                    <span className="text-[10px] text-cyan-600 animate-pulse font-bold bg-cyan-50 px-2 py-0.5 rounded border border-cyan-200">
-                      Recalculating & Updating Billing...
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Changing price unit or person quantity automatically scales rates and updates the customer pending balance.
-                </p>
-              </div>
-
-              {/* Controls */}
-              <div className="flex items-center gap-2.5 flex-wrap">
-                {/* Price Unit Selector */}
-                <div className="flex items-center gap-1 bg-white border border-slate-200 p-1 rounded-lg shadow-2xs">
-                  <span className="text-[9px] font-bold text-slate-400 uppercase px-1">Unit:</span>
-                  <button
-                    type="button"
-                    disabled={syncingPricing}
-                    onClick={() => handleSyncPricing({ priceUnit: "person" })}
-                    className={`px-2 py-1 rounded text-[11px] font-bold transition flex items-center gap-1 ${
-                      priceUnit === "person"
-                        ? "bg-cyan-600 text-white shadow-xs"
-                        : "text-slate-600 hover:bg-slate-100"
-                    }`}
-                    title="Scale prices per person"
-                  >
-                    <span>👤 Per Person</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={syncingPricing}
-                    onClick={() => handleSyncPricing({ priceUnit: "couple" })}
-                    className={`px-2 py-1 rounded text-[11px] font-bold transition flex items-center gap-1 ${
-                      priceUnit === "couple"
-                        ? "bg-cyan-600 text-white shadow-xs"
-                        : "text-slate-600 hover:bg-slate-100"
-                    }`}
-                    title="Base flight/rates are for a couple (2 pax)"
-                  >
-                    <span>👥 Couple</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={syncingPricing}
-                    onClick={() => handleSyncPricing({ priceUnit: "group" })}
-                    className={`px-2 py-1 rounded text-[11px] font-bold transition flex items-center gap-1 ${
-                      priceUnit === "group" || priceUnit === "family"
-                        ? "bg-cyan-600 text-white shadow-xs"
-                        : "text-slate-600 hover:bg-slate-100"
-                    }`}
-                    title="Flat price for the whole group"
-                  >
-                    <span>👨‍👩‍👧‍👦 Group (Flat)</span>
-                  </button>
-                </div>
-
-                {/* Pax Quantity Inputs */}
-                <div className="flex items-center gap-2 bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-2xs">
-                  <div className="flex items-center gap-1">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase">Adults:</span>
-                    <input
-                      type="number"
-                      min={1}
-                      disabled={syncingPricing}
-                      defaultValue={currentAdults}
-                      key={`adults-${currentAdults}`}
-                      onBlur={(e) => {
-                        const val = Math.max(1, Number(e.target.value));
-                        if (val !== currentAdults) {
-                          handleSyncPricing({ adults: val, children: currentChildren });
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          const val = Math.max(1, Number((e.target as any).value));
-                          handleSyncPricing({ adults: val, children: currentChildren });
-                        }
-                      }}
-                      className="w-10 px-1 py-0.5 border border-slate-200 rounded text-xs font-bold text-center text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    />
-                  </div>
-                  <span className="text-slate-300">|</span>
-                  <div className="flex items-center gap-1">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase">Kids:</span>
-                    <input
-                      type="number"
-                      min={0}
-                      disabled={syncingPricing}
-                      defaultValue={currentChildren}
-                      key={`children-${currentChildren}`}
-                      onBlur={(e) => {
-                        const val = Math.max(0, Number(e.target.value));
-                        if (val !== currentChildren) {
-                          handleSyncPricing({ adults: currentAdults, children: val });
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          const val = Math.max(0, Number((e.target as any).value));
-                          handleSyncPricing({ adults: currentAdults, children: val });
-                        }
-                      }}
-                      className="w-10 px-1 py-0.5 border border-slate-200 rounded text-xs font-bold text-center text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    />
-                  </div>
-                  <span className="text-[10px] font-bold text-cyan-800 bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-200">
-                    {paxCount} Pax
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* PAYMENT SEPARATION & COMPONENT BREAKDOWN TABLE */}
-          {(() => {
-            const renderQuotedCell = (compKey: string, currentVal: number, compName: string) => {
-              const isEditing = editingPriceComp === compKey;
-
-              if (isEditing) {
-                return (
-                  <td className="py-2 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <span className="text-[10px] text-slate-400 font-semibold">₹</span>
-                      <input
-                        type="number"
-                        min={0}
-                        autoFocus
-                        value={editPriceValue}
-                        onChange={(e) => setEditPriceValue(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            handleSyncPricing({ component: compKey, price: Number(editPriceValue) });
-                          } else if (e.key === "Escape") {
-                            setEditingPriceComp(null);
+                    {/* Insurance Cost + Paid/Pending Controls */}
+                    <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-3">
+                      <CostInput
+                        label="Insurance Cost (₹)"
+                        value={op.insuranceCost || 0}
+                        subtitle="Travel insurance charges"
+                        onSave={async (val) => {
+                          const nextPaid = insurancePayStatus === "paid" ? val : insurancePayStatus === "partial" ? Math.min(val, op.insurancePaidAmount || 0) : 0;
+                          setOp((prev) => (prev ? { ...prev, insuranceCost: val, insurancePaidAmount: nextPaid } : prev));
+                          try {
+                            await api.put(`/operations/${id}`, { insuranceCost: val, insurancePaidAmount: nextPaid });
+                          } catch (err) {
+                            console.error("Failed to update insurance cost", err);
                           }
                         }}
-                        className="w-24 px-1.5 py-0.5 border border-cyan-400 rounded text-xs font-bold text-right text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       />
-                      <button
-                        type="button"
-                        disabled={syncingPricing}
-                        onClick={() => handleSyncPricing({ component: compKey, price: Number(editPriceValue) })}
-                        className="p-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded transition"
-                        title="Save Quoted Price"
-                      >
-                        <Check size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingPriceComp(null)}
-                        className="p-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded transition"
-                        title="Cancel"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  </td>
-                );
-              }
-
-              return (
-                <td className="py-2.5 text-right font-semibold text-slate-700 group">
-                  <div className="flex items-center justify-end gap-1.5">
-                    <span>{formatCurrency(currentVal)}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingPriceComp(compKey);
-                        setEditPriceValue(currentVal.toString());
-                      }}
-                      className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-cyan-700 hover:bg-cyan-50 rounded transition"
-                      title={`Edit ${compName} Quoted Price`}
-                    >
-                      <Edit2 size={11} />
-                    </button>
-                  </div>
-                </td>
-              );
-            };
-
-            return (
-              <>
-                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-slate-100 gap-2">
-              <div>
-                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                  <span>📊</span> Payment Separation (Component Breakdown)
-                </h4>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  What the customer was quoted vs what has been paid for each component
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setForceMergeHotelLand(!isMergedHotelLand)}
-                  className={`px-2.5 py-1 rounded text-[11px] font-bold border transition flex items-center gap-1 ${
-                    isMergedHotelLand 
-                      ? "bg-sky-50 border-sky-300 text-sky-800" 
-                      : "bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200"
-                  }`}
-                  title="Toggle between combined Stay + Land row vs separate rows"
-                >
-                  <span>{isMergedHotelLand ? "🔗 Merged (Stay + Land)" : "➦ Separate (Stay & Land)"}</span>
-                </button>
-                {generalPaid > 0 && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={allotting}
-                      onClick={handleDirectAutoAllot}
-                      className="px-2.5 py-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded text-[11px] font-bold shadow-xs transition flex items-center gap-1"
-                      title="Automatically allot unassigned advance pool to pending services"
-                    >
-                      <span>⚡ 1-Click Auto-Allot ({formatCurrency(generalPaid)})</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openAllotModal}
-                      className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded text-[11px] font-bold transition flex items-center gap-1"
-                      title="Custom manual advance allocation"
-                    >
-                      <span>Manual Allot</span>
-                    </button>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const res = await api.post(`/operations/${id}/customer-payments`, {
-                      milestone: `${transportTerm} Ticket Payment`,
-                      category: "flight",
-                      amount: Math.max(0, netFlightPending),
-                    });
-                    appendCreatedItem("customer-payments", res?.data);
-                  }}
-                  className="px-2.5 py-1 bg-sky-50 border border-sky-200 text-sky-700 hover:bg-sky-100 rounded text-[11px] font-bold transition flex items-center gap-1"
-                  title={`Add payment installment specifically for ${transportTerm.toLowerCase()}s`}
-                >
-                  <span>+ {transportEmoji} {transportTerm}</span>
-                </button>
-                {isMergedHotelLand ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await api.post(`/operations/${id}/customer-payments`, {
-                        milestone: "Land Package & Hotel Payment",
-                        category: "land",
-                        amount: Math.max(0, netCombinedLandHotelPending),
-                      });
-                      appendCreatedItem("customer-payments", res?.data);
-                    }}
-                    className="px-2.5 py-1 bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 rounded text-[11px] font-bold transition flex items-center gap-1"
-                    title="Add payment installment specifically for Land Package & Stay"
-                  >
-                    <span>+ 🏨🚗 Land & Stay</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const res = await api.post(`/operations/${id}/customer-payments`, {
-                        milestone: "Hotel Booking Payment",
-                        category: "hotel",
-                        amount: Math.max(0, netHotelPending),
-                      });
-                      appendCreatedItem("customer-payments", res?.data);
-                    }}
-                    className="px-2.5 py-1 bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 rounded text-[11px] font-bold transition flex items-center gap-1"
-                    title="Add payment installment specifically for hotels"
-                  >
-                    <span>+ 🏨 Hotel</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="text-[10px] text-slate-400 uppercase font-semibold border-b border-slate-100">
-                    <th className="py-2">Component</th>
-                    <th className="py-2 text-right">Customer Quoted</th>
-                    <th className="py-2 text-right">Customer Paid</th>
-                    <th className="py-2 text-right">Pending</th>
-                    <th className="py-2 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {/* Flights */}
-                  <tr className="hover:bg-slate-50/50">
-                    <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
-                      <span>✈️</span> Flights / Trains / Bus
-                    </td>
-                    {renderQuotedCell("flight", flightBilled, "Flights / Trains / Bus")}
-                    <td className="py-2.5 text-right font-bold text-emerald-600">
-                      {flightPaid > 0 ? (
-                        <span>{formatCurrency(flightPaid)}</span>
-                      ) : flightPoolCovered > 0 ? (
-                        <div className="flex flex-col items-end">
-                          <span className="text-emerald-700">{formatCurrency(flightPoolCovered)}</span>
-                          <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
-                        </div>
-                      ) : (
-                        <span>₹0</span>
-                      )}
-                    </td>
-                    <td className={`py-2.5 text-right font-bold ${netFlightPending > 0 ? "text-red-600" : "text-slate-400"}`}>
-                      {formatCurrency(netFlightPending)}
-                    </td>
-                    <td className="py-2.5 text-center">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        flightBilled === 0 ? "bg-slate-100 text-slate-500" :
-                        flightPaid >= flightBilled ? "bg-emerald-100 text-emerald-800" :
-                        flightPaid + flightPoolCovered >= flightBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
-                        flightPaid + flightPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
-                      }`}>
-                        {flightBilled === 0 ? "N/A" : flightPaid >= flightBilled ? "PAID" : flightPaid + flightPoolCovered >= flightBilled ? "PAID (POOL)" : flightPaid + flightPoolCovered > 0 ? "PARTIAL" : "PENDING"}
-                      </span>
-                    </td>
-                  </tr>
-
-                  {/* Stay & Land: Either Merged or Separate */}
-                  {isMergedHotelLand ? (
-                    /* Combined Land Package & Stay Row */
-                    <tr className="hover:bg-slate-50/50">
-                      <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
-                        <span>🏨🚗</span>
-                        <div>
-                          <span className="font-semibold">Land Package & Accommodations</span>
-                          <span className="text-[10px] text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded font-semibold border border-sky-100 ml-2">
-                            Combined
-                          </span>
-                        </div>
-                      </td>
-                      {renderQuotedCell("land", combinedLandHotelBilled, "Land Package & Accommodations")}
-                      <td className="py-2.5 text-right font-bold text-emerald-600">
-                        {combinedLandHotelPaid > 0 ? (
-                          <span>{formatCurrency(combinedLandHotelPaid)}</span>
-                        ) : combinedLandHotelPoolCovered > 0 ? (
-                          <div className="flex flex-col items-end">
-                            <span className="text-emerald-700">{formatCurrency(combinedLandHotelPoolCovered)}</span>
-                            <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
-                          </div>
-                        ) : (
-                          <span>₹0</span>
-                        )}
-                      </td>
-                      <td className={`py-2.5 text-right font-bold ${netCombinedLandHotelPending > 0 ? "text-red-600" : "text-slate-400"}`}>
-                        {formatCurrency(netCombinedLandHotelPending)}
-                      </td>
-                      <td className="py-2.5 text-center">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          combinedLandHotelBilled === 0 ? "bg-slate-100 text-slate-500" :
-                          combinedLandHotelPaid >= combinedLandHotelBilled ? "bg-emerald-100 text-emerald-800" :
-                          combinedLandHotelPaid + combinedLandHotelPoolCovered >= combinedLandHotelBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
-                          combinedLandHotelPaid + combinedLandHotelPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
-                        }`}>
-                          {combinedLandHotelBilled === 0 ? "N/A" : combinedLandHotelPaid >= combinedLandHotelBilled ? "PAID" : combinedLandHotelPaid + combinedLandHotelPoolCovered >= combinedLandHotelBilled ? "PAID (POOL)" : combinedLandHotelPaid + combinedLandHotelPoolCovered > 0 ? "PARTIAL" : "PENDING"}
-                        </span>
-                      </td>
-                    </tr>
-                  ) : (
-                    <>
-                      {/* Separate Hotels Row */}
-                      <tr className="hover:bg-slate-50/50">
-                        <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
-                          <span>🏨</span> Hotel & Accommodation
-                        </td>
-                        {renderQuotedCell("hotel", hotelBilled, "Hotel & Accommodation")}
-                        <td className="py-2.5 text-right font-bold text-emerald-600">
-                          {hotelPaid > 0 ? (
-                            <span>{formatCurrency(hotelPaid)}</span>
-                          ) : hotelPoolCovered > 0 ? (
-                            <div className="flex flex-col items-end">
-                              <span className="text-emerald-700">{formatCurrency(hotelPoolCovered)}</span>
-                              <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
-                            </div>
-                          ) : (
-                            <span>₹0</span>
-                          )}
-                        </td>
-                        <td className={`py-2.5 text-right font-bold ${netHotelPending > 0 ? "text-red-600" : "text-slate-400"}`}>
-                          {formatCurrency(netHotelPending)}
-                        </td>
-                        <td className="py-2.5 text-center">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            hotelBilled === 0 ? "bg-slate-100 text-slate-500" :
-                            hotelPaid >= hotelBilled ? "bg-emerald-100 text-emerald-800" :
-                            hotelPaid + hotelPoolCovered >= hotelBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
-                            hotelPaid + hotelPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
-                          }`}>
-                            {hotelBilled === 0 ? "N/A" : hotelPaid >= hotelBilled ? "PAID" : hotelPaid + hotelPoolCovered >= hotelBilled ? "PAID (POOL)" : hotelPaid + hotelPoolCovered > 0 ? "PARTIAL" : "PENDING"}
-                          </span>
-                        </td>
-                      </tr>
-
-                      {/* Separate Land Package / Activities Row */}
-                      <tr className="hover:bg-slate-50/50">
-                        <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
-                          <span>🚗</span> Land Package & Activities
-                        </td>
-                        {renderQuotedCell("land", landBilled, "Land Package & Activities")}
-                        <td className="py-2.5 text-right font-bold text-emerald-600">
-                          {landPaid > 0 ? (
-                            <span>{formatCurrency(landPaid)}</span>
-                          ) : landPoolCovered > 0 ? (
-                            <div className="flex flex-col items-end">
-                              <span className="text-emerald-700">{formatCurrency(landPoolCovered)}</span>
-                              <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
-                            </div>
-                          ) : (
-                            <span>₹0</span>
-                          )}
-                        </td>
-                        <td className={`py-2.5 text-right font-bold ${netLandPending > 0 ? "text-red-600" : "text-slate-400"}`}>
-                          {formatCurrency(netLandPending)}
-                        </td>
-                        <td className="py-2.5 text-center">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            landBilled === 0 ? "bg-slate-100 text-slate-500" :
-                            landPaid >= landBilled ? "bg-emerald-100 text-emerald-800" :
-                            landPaid + landPoolCovered >= landBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
-                            landPaid + landPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
-                          }`}>
-                            {landBilled === 0 ? "N/A" : landPaid >= landBilled ? "PAID" : landPaid + landPoolCovered >= landBilled ? "PAID (POOL)" : landPaid + landPoolCovered > 0 ? "PARTIAL" : "PENDING"}
-                          </span>
-                        </td>
-                      </tr>
-                    </>
-                  )}
-
-                  {/* Visa */}
-                  {visaBilled > 0 && (
-                    <tr className="hover:bg-slate-50/50">
-                      <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
-                        <span>🛂</span> Visa Fees
-                      </td>
-                      {renderQuotedCell("visa", visaBilled, "Visa Fees")}
-                      <td className="py-2.5 text-right font-bold text-emerald-600">
-                        {visaPaid > 0 ? (
-                          <span>{formatCurrency(visaPaid)}</span>
-                        ) : visaPoolCovered > 0 ? (
-                          <div className="flex flex-col items-end">
-                            <span className="text-emerald-700">{formatCurrency(visaPoolCovered)}</span>
-                            <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
-                          </div>
-                        ) : (
-                          <span>₹0</span>
-                        )}
-                      </td>
-                      <td className={`py-2.5 text-right font-bold ${netVisaPending > 0 ? "text-red-600" : "text-slate-400"}`}>
-                        {formatCurrency(netVisaPending)}
-                      </td>
-                      <td className="py-2.5 text-center">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          visaPaid >= visaBilled ? "bg-emerald-100 text-emerald-800" :
-                          visaPaid + visaPoolCovered >= visaBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
-                          visaPaid + visaPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
-                        }`}>
-                          {visaPaid >= visaBilled ? "PAID" : visaPaid + visaPoolCovered >= visaBilled ? "PAID (POOL)" : visaPaid + visaPoolCovered > 0 ? "PARTIAL" : "PENDING"}
-                        </span>
-                      </td>
-                    </tr>
-                  )}
-
-                  {/* Insurance */}
-                  {insuranceBilled > 0 && (
-                    <tr className="hover:bg-slate-50/50">
-                      <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
-                        <span>🛡️</span> Travel Insurance
-                      </td>
-                      {renderQuotedCell("insurance", insuranceBilled, "Travel Insurance")}
-                      <td className="py-2.5 text-right font-bold text-emerald-600">
-                        {insurancePaid > 0 ? (
-                          <span>{formatCurrency(insurancePaid)}</span>
-                        ) : insPoolCovered > 0 ? (
-                          <div className="flex flex-col items-end">
-                            <span className="text-emerald-700">{formatCurrency(insPoolCovered)}</span>
-                            <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
-                          </div>
-                        ) : (
-                          <span>₹0</span>
-                        )}
-                      </td>
-                      <td className={`py-2.5 text-right font-bold ${netInsPending > 0 ? "text-red-600" : "text-slate-400"}`}>
-                        {formatCurrency(netInsPending)}
-                      </td>
-                      <td className="py-2.5 text-center">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          insurancePaid >= insuranceBilled ? "bg-emerald-100 text-emerald-800" :
-                          insurancePaid + insPoolCovered >= insuranceBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
-                          insurancePaid + insPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
-                        }`}>
-                          {insurancePaid >= insuranceBilled ? "PAID" : insurancePaid + insPoolCovered >= insuranceBilled ? "PAID (POOL)" : insurancePaid + insPoolCovered > 0 ? "PARTIAL" : "PENDING"}
-                        </span>
-                      </td>
-                    </tr>
-                  )}
-
-                  {/* Misc */}
-                  {miscBilled > 0 && (
-                    <tr className="hover:bg-slate-50/50">
-                      <td className="py-2.5 font-medium text-slate-800 flex items-center gap-2">
-                        <span>🏷️</span> Misc Charges
-                      </td>
-                      {renderQuotedCell("misc", miscBilled, "Misc Charges")}
-                      <td className="py-2.5 text-right font-bold text-emerald-600">
-                        {miscPaid > 0 ? (
-                          <span>{formatCurrency(miscPaid)}</span>
-                        ) : miscPoolCovered > 0 ? (
-                          <div className="flex flex-col items-end">
-                            <span className="text-emerald-700">{formatCurrency(miscPoolCovered)}</span>
-                            <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">via Advance Pool</span>
-                          </div>
-                        ) : (
-                          <span>₹0</span>
-                        )}
-                      </td>
-                      <td className={`py-2.5 text-right font-bold ${netMiscPending > 0 ? "text-red-600" : "text-slate-400"}`}>
-                        {formatCurrency(netMiscPending)}
-                      </td>
-                      <td className="py-2.5 text-center">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          miscPaid >= miscBilled ? "bg-emerald-100 text-emerald-800" :
-                          miscPaid + miscPoolCovered >= miscBilled ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
-                          miscPaid + miscPoolCovered > 0 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"
-                        }`}>
-                          {miscPaid >= miscBilled ? "PAID" : miscPaid + miscPoolCovered >= miscBilled ? "PAID (POOL)" : miscPaid + miscPoolCovered > 0 ? "PARTIAL" : "PENDING"}
-                        </span>
-                      </td>
-                    </tr>
-                  )}
-
-                  {/* General Advance pool if any */}
-                  {generalPaid > 0 && (
-                    <tr className="bg-amber-50/40">
-                      <td className="py-2.5 font-medium text-slate-700 flex items-center gap-2">
-                        <span>📦</span>
-                        <div>
-                          <div className="font-semibold text-slate-800">General / Unassigned Advance (POOL)</div>
-                          <div className="text-[10px] text-slate-500 font-normal">
-                            Customer paid advance without component tag
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-2.5 text-right text-slate-400">—</td>
-                      <td className="py-2.5 text-right">
-                        <div className="font-bold text-emerald-600">{formatCurrency(generalPaid)}</div>
-                        {generalPaid - remainingPoolCalc > 0 && (
-                          <div className="text-[9px] text-slate-500 font-medium">
-                            {formatCurrency(generalPaid - remainingPoolCalc)} covered to components
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-2.5 text-right">
-                        <div className="flex items-center gap-1.5 justify-end">
-                          <button
-                            type="button"
-                            disabled={allotting}
-                            onClick={handleDirectAutoAllot}
-                            className="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[10px] font-bold transition flex items-center gap-1 shadow-2xs"
-                            title="Automatically allot pool across pending Flights, Visa, Hotel, and Land"
+                      <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
+                        <div className="flex items-center gap-2">
+                          <label className="text-[10px] font-bold text-slate-500 uppercase">Payment Status</label>
+                          <select
+                            value={insurancePayStatus}
+                            onChange={async (e) => {
+                              const nextStatus = e.target.value as "pending" | "partial" | "paid";
+                              const nextPaid = nextStatus === "paid" ? insuranceCost : nextStatus === "pending" ? 0 : Math.min(insuranceCost, op.insurancePaidAmount || 0);
+                              setOp((prev) => (prev ? { ...prev, insurancePaymentStatus: nextStatus, insurancePaidAmount: nextPaid } : prev));
+                              try {
+                                await api.put(`/operations/${id}`, { insurancePaymentStatus: nextStatus, insurancePaidAmount: nextPaid });
+                              } catch (err) {
+                                console.error("Failed to update insurance payment status", err);
+                              }
+                            }}
+                            className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                           >
-                            <span>⚡ 1-Click Auto-Allot</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={openAllotModal}
-                            className="px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 rounded text-[10px] font-bold transition flex items-center gap-1"
-                          >
-                            <span>Manual Allot</span>
-                          </button>
+                            {PAY_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                          </select>
                         </div>
-                      </td>
-                      <td className="py-2.5 text-center">
-                        <span className="px-1.5 py-0.5 bg-amber-200 text-amber-800 border border-amber-300 rounded text-[9px] font-bold">
-                          {remainingPoolCalc === 0 ? "POOL FULLY COVERED" : "POOL (AVAILABLE)"}
-                        </span>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-
-                <tfoot>
-                  {(() => {
-                    const totalSepQuoted = isMergedHotelLand
-                      ? (flightBilled + combinedLandHotelBilled + visaBilled + insuranceBilled + miscBilled)
-                      : (flightBilled + hotelBilled + landBilled + visaBilled + insuranceBilled + miscBilled);
-                    const totalSepPaid = flightPaid + hotelPaid + landPaid + visaPaid + insurancePaid + miscPaid + generalPaid;
-                    const effectiveTotalQuoted = (op.sellingPrice && op.sellingPrice > 0)
-                      ? op.sellingPrice
-                      : (totalSepQuoted > 0 ? totalSepQuoted : (op.sellingPrice || 0));
-                    const pendingTotal = Math.max(0, effectiveTotalQuoted - totalSepPaid);
-                    return (
-                      <tr className="border-t-2 border-slate-200 font-bold bg-slate-50/80">
-                        <td className="py-2.5 text-slate-800">Total Billed / Received</td>
-                        <td className="py-2.5 text-right text-slate-800">{formatCurrency(effectiveTotalQuoted)}</td>
-                        <td className="py-2.5 text-right text-emerald-600">{formatCurrency(totalSepPaid)}</td>
-                        <td className={`py-2.5 text-right ${pendingTotal > 0 ? "text-amber-600" : "text-slate-400"}`}>
-                          {formatCurrency(pendingTotal)}
-                        </td>
-                        <td className="py-2.5 text-center">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            totalSepPaid >= effectiveTotalQuoted && effectiveTotalQuoted > 0
-                              ? "bg-emerald-100 text-emerald-800"
-                              : totalSepPaid > 0
-                              ? "bg-amber-100 text-amber-800"
-                              : "bg-red-100 text-red-800"
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${insurancePayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
+                          insurancePayStatus === "partial" ? "bg-amber-100 text-amber-700" :
+                            "bg-slate-200 text-slate-600"
                           }`}>
-                            {totalSepPaid >= effectiveTotalQuoted && effectiveTotalQuoted > 0 ? "100% PAID" : totalSepPaid > 0 ? "PARTIAL" : "PENDING"}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })()}
-                </tfoot>
-              </table>
-            </div>
-          </div>
-
-          {isOutOfSync && (
-            <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center justify-between">
-              <p className="text-xs text-amber-800">
-                Payment schedule total ({formatCurrency(totalBilled)}) differs from current billed amount ({formatCurrency((op as any).effectiveSelling ?? op.sellingPrice)}).
-              </p>
-              <button onClick={recalculate} className="text-xs font-bold text-amber-900 bg-amber-200/80 hover:bg-amber-200 px-3 py-1 rounded-lg flex items-center gap-1 transition-colors">
-                <RefreshCw size={12} /> Sync Now
-              </button>
-            </div>
-          )}
-        </>
-      );
-    })()}
-  </div>
-);
-})()}
-          
-          {(() => {
-            const groupedPayments: Record<string, any[]> = {};
-            const unassigned: any[] = [];
-            customerPayments.forEach((p, idx) => {
-              const pWithGlobalIdx = { ...p, _globalIdx: idx };
-              if (p.booking?._id) {
-                if (!groupedPayments[p.booking._id]) groupedPayments[p.booking._id] = [];
-                groupedPayments[p.booking._id].push(pWithGlobalIdx);
-              } else {
-                unassigned.push(pWithGlobalIdx);
-              }
-            });
-
-              const renderPaymentCard = (p: any, idx: number) => (
-              <div key={p._id} className={`bg-white border rounded-xl p-4 space-y-3 ${(p.paidAmount || 0) > (p.amount || 0) ? "border-red-300 bg-red-50/20" : p.status==="overdue"?"border-red-300 bg-red-50/30":"border-slate-200"}`}>
-                <div className="flex items-center justify-between"><span className="text-xs font-bold text-cyan-700">#{idx+1} {p.status==="paid"&&<span className="ml-1 bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-[9px]">PAID</span>}{(p.paidAmount || 0) > (p.amount || 0) && <span className="ml-1 bg-red-100 text-red-700 border border-red-200 px-1.5 py-0.5 rounded text-[9px] font-bold">⚠️ Paid {formatCurrency(p.paidAmount)} &gt; Billed {formatCurrency(p.amount)}</span>}{!p._isManual && (p.paidAmount || 0) > 0 && <span className="ml-1 bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[9px]">Received: {formatCurrency(p.paidAmount)}</span>}{p.category === "flight" && (() => { const mLower = (p.milestone || "").toLowerCase(); const badgeIsTrain = mLower.includes("train") || (isTrainOnlyTransport && !mLower.includes("flight")); return <span className={`ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeIsTrain ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-sky-100 text-sky-800 border-sky-200"}`}>{badgeIsTrain ? "🚆 TRAIN" : hasTrainTransports && !mLower.includes("flight") ? "✈️🚆 FLIGHT / TRAIN" : "✈️ FLIGHT"}</span>; })()}{p.category === "hotel" && <span className="ml-1 bg-indigo-100 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏨 HOTEL</span>}{p.category === "land" && <span className="ml-1 bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🚗 LAND</span>}{p.category === "visa" && <span className="ml-1 bg-purple-100 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛂 VISA</span>}{p.category === "insurance" && <span className="ml-1 bg-teal-100 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛡️ INSURANCE</span>}{p.category === "misc" && <span className="ml-1 bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏷️ MISC</span>}{p.status==="partial"&&<span className="ml-1 bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded text-[9px]">PARTIAL</span>}{p.status==="overdue"&&<span className="ml-1 bg-red-100 text-red-700 px-1.5 py-0.5 rounded text-[9px]">OVERDUE</span>}{p.paymentMode==="razorpay"&&p.status==="paid"&&<span className="ml-1 bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded text-[9px]">VIA LINK</span>}{(p as any).splitFrom&&<span className="ml-1 bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded text-[9px]">SPLIT</span>}</span><div className="flex gap-2"><button onClick={() => sendReminder(p._id)} className="flex items-center gap-1 px-2 py-1 bg-amber-50 text-amber-700 rounded text-[10px] font-bold hover:bg-amber-100 transition-colors"><Bell size={10}/> Remind</button><button onClick={() => generateInvoicePdf({ mode: "single", operationId: op.operationId, customer: op.customers?.[0] || op.customer || {name: 'Unknown', email: '', phone: '', pax: 0}, destination: op.destination, travelDates: op.travelDates, dateChangeHistory: op.booking?.dateChangeHistory || op.bookings?.[0]?.dateChangeHistory, milestone: p.milestone, amount: p.amount, dueDate: p.dueDate, paidAmount: p.paidAmount, status: p.status, paymentLink: p.paymentLinkEnabled ? p.paymentLink : undefined, sellingPrice: op.sellingPrice, allPayments: customerPayments.map(cp => ({ milestone: cp.milestone, amount: cp.amount, paidAmount: cp.paidAmount, status: cp.status })) })} className="flex items-center gap-1 px-2 py-1 bg-cyan-50 text-cyan-700 rounded text-[10px] font-bold"><Download size={10}/> Invoice</button><button onClick={() => saveItem("customer-payments", p._id, customerPayments[idx])} disabled={saving === p._id} className="flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-700 rounded text-[10px] font-bold disabled:opacity-50"><Check size={10}/> {saving === p._id ? "Saving..." : "Save"}</button><button onClick={() => {
-                  // If it's a split child and unpaid, show the special modal
-                  if ((p as any).splitFrom && (p.paidAmount || 0) === 0) {
-                    setDeleteSplitModal({ paymentId: p._id, amount: p.amount, milestone: p.milestone });
-                  } else {
-                    delItem("customer-payments", p._id);
-                  }
-                }} className="text-red-400 hover:text-red-600"><Trash2 size={14} /></button></div></div>
-                <div className="flex gap-2 bg-slate-100 p-1 rounded-lg w-max mb-4">
-                  <button onClick={() => {const u=[...customerPayments]; u[idx]={...u[idx], _isManual: false}; setCustomerPayments(u);}} className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${!p._isManual ? "bg-white shadow text-indigo-700" : "text-slate-500 hover:text-slate-700"}`}>Razorpay Link</button>
-                  <button onClick={() => {const u=[...customerPayments]; u[idx]={...u[idx], _isManual: true}; setCustomerPayments(u);}} className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${p._isManual ? "bg-white shadow text-cyan-700" : "text-slate-500 hover:text-slate-700"}`}>Manual / Offline</button>
-                </div>
-  
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Category / Service</label><Sel value={p.category || "all"} onChange={(v)=>{const u=[...customerPayments];u[idx]={...u[idx],category:v as any};setCustomerPayments(u);}} options={[{v:"all",l:"General / Package"},{v:"flight",l:"✈️ Flight & Train"},{v:"hotel",l:"🏨 Hotel & Stay"},{v:"land",l:"🚗 Land & Activities"},{v:"visa",l:"🛂 Visa"},{v:"insurance",l:"🛡️ Insurance"},{v:"misc",l:"🏷️ Misc"}]} /></div>
-                  <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Milestone</label><Inp value={p.milestone} onChange={(v)=>{const u=[...customerPayments];u[idx]={...u[idx],milestone:v};setCustomerPayments(u);}} placeholder="Advance, Final..." /></div>
-                  <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Total Amount</label><Inp type="number" value={p.amount} onChange={(v)=>{const u=[...customerPayments];u[idx]={...u[idx],amount:Number(v)};setCustomerPayments(u);}} /></div>
-                  <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Due Date</label><Inp type="date" value={p.dueDate?.split("T")[0]||""} onChange={(v)=>{const u=[...customerPayments];u[idx]={...u[idx],dueDate:v};setCustomerPayments(u);}} /></div>
-                  <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={p.status} onChange={(v)=>{const u=[...customerPayments];u[idx]={...u[idx],status:v};setCustomerPayments(u);}} options={[{v:"upcoming",l:"Pending"},{v:"paid",l:"Paid"}]} /></div>
-                  
-                  {p._isManual && (
-                    <>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Paid Received</label><Inp type="number" value={p.paidAmount} onChange={(v)=>{const u=[...customerPayments];u[idx]={...u[idx],paidAmount:Number(v)};setCustomerPayments(u);}} /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Mode (Manual)</label><Inp value={p.paymentMode} onChange={(v)=>{const u=[...customerPayments];u[idx]={...u[idx],paymentMode:v};setCustomerPayments(u);}} placeholder="UPI/NEFT/Cash" /></div>
-                      <div><label className="text-[9px] text-slate-400 uppercase block mb-1">TXN ID</label><Inp value={p.transactionId} onChange={(v)=>{const u=[...customerPayments];u[idx]={...u[idx],transactionId:v};setCustomerPayments(u);}} /></div>
-                      <div className="col-span-2 md:col-span-4"><label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks</label><textarea value={p.remarks || ""} onChange={(e)=>{const u=[...customerPayments];u[idx]={...u[idx],remarks:e.target.value};setCustomerPayments(u);}} placeholder="e.g. Received via bank transfer, partial advance..." rows={2} className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 resize-none" /></div>
-                    </>
-                  )}
-                </div>
-                
-                {!p._isManual && (
-                  p.status === "paid" && p.paymentLink ? (
-                    <div className="pt-2 border-t border-slate-100 mt-2">
-                      <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-100 text-emerald-700 px-3 py-2 rounded-lg text-xs font-semibold">
-                        <Check size={14} /> Paid via Link: <a href={p.paymentLink} target="_blank" rel="noopener noreferrer" className="underline truncate max-w-sm">{p.paymentLink}</a>
+                          {insurancePayStatus === "paid" ? `Paid ${formatCurrency(insuranceCost)}` : insurancePayStatus === "partial" ? `Partial · Due ${formatCurrency(Math.max(0, insuranceCost - insuranceVendorPaid))}` : "Unpaid"}
+                        </span>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-3 pt-4 border-t border-slate-100 mt-2">
-                      <div className="flex items-end gap-3">
-                        <div className="flex-1"><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Link URL</label><Inp value={p.paymentLink||""} onChange={(v)=>{const u=[...customerPayments];u[idx]={...u[idx],paymentLink:v};setCustomerPayments(u);}} placeholder="https://razorpay.me/..." /></div>
-                        {p.status !== "paid" && <button onClick={() => handleGeneratePaymentLink(p, idx)} disabled={paymentLinkLoading === p._id} className="flex items-center gap-1.5 px-4 py-2 h-9 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-bold hover:bg-indigo-100 transition-colors whitespace-nowrap disabled:opacity-50"><LinkIcon size={14}/> {paymentLinkLoading === p._id ? "Generating..." : "Generate Link for ₹" + (p.amount - (p.paidAmount || 0))}</button>}
-                      </div>
-                      <div className="flex items-end pb-1"><label className="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" checked={p.paymentLinkEnabled} onChange={(e)=>{const u=[...customerPayments];u[idx]={...u[idx],paymentLinkEnabled:e.target.checked};setCustomerPayments(u);}} className="w-3.5 h-3.5 rounded" /><span className="text-slate-600">Include payment link in invoice</span></label></div>
-                    </div>
-                  )
-                )}
-              </div>
-            );
-
-            return (
-              <div className="space-y-6 mt-4">
-                {Object.entries(groupedPayments).map(([bookingId, payments]) => {
-                  const bInfo = op.bookings?.find((b: any) => b._id === bookingId) || op.booking;
-                  const cIndex = op.bookings?.findIndex((b: any) => b._id === bookingId) || 0;
-                  const cName = op.customers?.[cIndex]?.name || 'Customer';
-                  
-                  return (
-                    <div key={bookingId} className="border border-indigo-100 bg-indigo-50/20 rounded-xl overflow-hidden">
-                      <div className="bg-indigo-100/50 px-4 py-3 border-b border-indigo-100 flex justify-between items-center">
-                        <span className="text-xs font-bold text-indigo-800">{cName}'s Payments <span className="font-normal text-[10px] ml-2 bg-white px-1.5 py-0.5 rounded text-indigo-600 border border-indigo-200 uppercase">ID: {bInfo?.bookingId || bookingId}</span></span>
-                        <div className="text-[10px] text-indigo-600 font-bold bg-white px-2 py-1 rounded-md border border-indigo-100">
-                          Total: {formatCurrency(payments.reduce((s,p)=>s+(p.amount||0),0))} | Pending: <span className="text-amber-600">{formatCurrency(Math.max(0, payments.reduce((s,p)=>s+((p.amount||0)-(p.paidAmount||0)),0)))}</span>
-                          {payments.reduce((s,p)=>s+(p.paidAmount||0),0) > payments.reduce((s,p)=>s+(p.amount||0),0) && (
-                            <span className="ml-1.5 text-red-600">(+{formatCurrency(payments.reduce((s,p)=>s+(p.paidAmount||0),0) - payments.reduce((s,p)=>s+(p.amount||0),0))} excess)</span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="p-4 space-y-3">
-                         {payments.map(p => renderPaymentCard(p, p._globalIdx))}
-                      </div>
-                    </div>
-                  );
-                })}
-                {unassigned.length > 0 && (
-                  <div className="border border-slate-200 bg-slate-50/50 rounded-xl overflow-hidden">
-                    <div className="bg-slate-100 px-4 py-2 border-b border-slate-200 flex justify-between items-center">
-                      <span className="text-xs font-bold text-slate-700">General / Unassigned Payments</span>
-                    </div>
-                    <div className="p-4 space-y-3">
-                       {unassigned.map(p => renderPaymentCard(p, p._globalIdx))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-          {customerPayments.length===0&&<div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">No payments yet.</div>}
-        </div>
-      )}
-
-      {/* P&L */}
-      {tab === "pnl" && (() => {
-        const tCost = transports.reduce((s,t)=>s+(t.vendorCost||0),0);
-        const aCost = accommodations.reduce((s,a)=>s+(a.vendorCost||0),0);
-        const actCost = activities.reduce((s, a) => {
-          const base = a.vendorCost || 0;
-          const transferCost = (a.transfers || []).reduce((ts, tr) => ts + (tr.hasPricing ? (tr.vendorCost || 0) : 0), 0);
-          return s + base + transferCost;
-        }, 0);
-        const visaCost = op.visaCost || 0;
-        const visaPayStatus = (op.visaPaymentStatus || "pending").toLowerCase();
-        const visaVendorPaid = visaPayStatus === "paid" ? visaCost : visaPayStatus === "partial" ? Math.min(visaCost, op.visaPaidAmount || 0) : 0;
-        const insuranceCost = op.insuranceCost || 0;
-        const insurancePayStatus = (op.insurancePaymentStatus || "pending").toLowerCase();
-        const insuranceVendorPaid = insurancePayStatus === "paid" ? insuranceCost : insurancePayStatus === "partial" ? Math.min(insuranceCost, op.insurancePaidAmount || 0) : 0;
-        const miscList = op.miscCharges || [];
-        const miscTotal = miscList.reduce((s, c) => s + (c.amount || 0), 0);
-        const total = tCost+aCost+actCost+visaCost+insuranceCost+miscTotal;
-        const profit = op.sellingPrice - total;
-        const margin = op.sellingPrice>0?Math.round((profit/op.sellingPrice)*100):0;
-        const custRcvd = customerPayments.reduce((s,p)=>s+(p.paidAmount||0),0);
-        const tPaid = transports.reduce((s, t) => s + (t.paymentStatus?.toLowerCase() === "paid" ? (t.vendorCost || 0) : t.paymentStatus?.toLowerCase() === "partial" ? (t.paidAmount || 0) : 0), 0);
-        const aPaid = accommodations.reduce((s, a) => s + (a.paymentStatus?.toLowerCase() === "paid" ? (a.vendorCost || 0) : a.paymentStatus?.toLowerCase() === "partial" ? (a.paidAmount || 0) : 0), 0);
-        const actPaid = activities.reduce((s, a) => {
-          const basePaid = a.paymentStatus?.toLowerCase() === "paid" ? (a.vendorCost || 0) : a.paymentStatus?.toLowerCase() === "partial" ? (a.paidAmount || 0) : 0;
-          const transferPaid = (a.transfers || []).reduce((ts, tr) => ts + (tr.hasPricing ? (tr.paymentStatus?.toLowerCase() === "paid" ? (tr.vendorCost || 0) : tr.paymentStatus?.toLowerCase() === "partial" ? (tr.paidAmount || 0) : 0) : 0), 0);
-          return s + basePaid + transferPaid;
-        }, 0);
-        const vendorPaid = tPaid+aPaid+actPaid+visaVendorPaid+insuranceVendorPaid;
-        return (
-          <div className="space-y-4">
-            {/* VISA + MISC CHARGES EDITOR */}
-            <div className="bg-white rounded-xl border border-slate-200 p-6">
-              <h3 className="text-sm font-bold text-slate-800 mb-4">Additional Costs</h3>
-              <div className="space-y-4">
-                {/* Visa & Insurance Costs with Payment Status */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  {/* Visa Cost + Paid/Pending Controls */}
-                  <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-3">
-                    <CostInput
-                      label="Visa Cost (₹)"
-                      value={op.visaCost || 0}
-                      subtitle="Total visa/immigration fees"
-                      onSave={async (val) => {
-                        const nextPaid = visaPayStatus === "paid" ? val : visaPayStatus === "partial" ? Math.min(val, op.visaPaidAmount || 0) : 0;
-                        setOp((prev) => (prev ? { ...prev, visaCost: val, visaPaidAmount: nextPaid } : prev));
-                        try {
-                          await api.put(`/operations/${id}`, { visaCost: val, visaPaidAmount: nextPaid });
-                        } catch (err) {
-                          console.error("Failed to update visa cost", err);
-                        }
-                      }}
-                    />
-                    <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
-                      <div className="flex items-center gap-2">
-                        <label className="text-[10px] font-bold text-slate-500 uppercase">Payment Status</label>
-                        <select
-                          value={visaPayStatus}
-                          onChange={async (e) => {
-                            const nextStatus = e.target.value as "pending" | "partial" | "paid";
-                            const nextPaid = nextStatus === "paid" ? visaCost : nextStatus === "pending" ? 0 : Math.min(visaCost, op.visaPaidAmount || 0);
-                            setOp((prev) => (prev ? { ...prev, visaPaymentStatus: nextStatus, visaPaidAmount: nextPaid } : prev));
+                      {insurancePayStatus === "partial" && (
+                        <CostInput
+                          label="Insurance Paid (₹)"
+                          value={op.insurancePaidAmount || 0}
+                          subtitle={`Remaining: ${formatCurrency(Math.max(0, insuranceCost - (op.insurancePaidAmount || 0)))}`}
+                          onSave={async (val) => {
+                            const clamped = Math.min(insuranceCost, Math.max(0, val));
+                            setOp((prev) => (prev ? { ...prev, insurancePaidAmount: clamped } : prev));
                             try {
-                              await api.put(`/operations/${id}`, { visaPaymentStatus: nextStatus, visaPaidAmount: nextPaid });
+                              await api.put(`/operations/${id}`, { insurancePaidAmount: clamped });
                             } catch (err) {
-                              console.error("Failed to update visa payment status", err);
+                              console.error("Failed to update insurance paid amount", err);
                             }
                           }}
-                          className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                        >
-                          {PAY_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-                        </select>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                        visaPayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
-                        visaPayStatus === "partial" ? "bg-amber-100 text-amber-700" :
-                        "bg-slate-200 text-slate-600"
-                      }`}>
-                        {visaPayStatus === "paid" ? `Paid ${formatCurrency(visaCost)}` : visaPayStatus === "partial" ? `Partial · Due ${formatCurrency(Math.max(0, visaCost - visaVendorPaid))}` : "Unpaid"}
-                      </span>
+                        />
+                      )}
                     </div>
-                    {visaPayStatus === "partial" && (
-                      <CostInput
-                        label="Visa Paid (₹)"
-                        value={op.visaPaidAmount || 0}
-                        subtitle={`Remaining: ${formatCurrency(Math.max(0, visaCost - (op.visaPaidAmount || 0)))}`}
-                        onSave={async (val) => {
-                          const clamped = Math.min(visaCost, Math.max(0, val));
-                          setOp((prev) => (prev ? { ...prev, visaPaidAmount: clamped } : prev));
+                  </div>
+                  {/* Misc Charges */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-xs font-semibold text-slate-600">Miscellaneous Charges</label>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const updated = [...(op.miscCharges || []), { label: "", amount: 0, isVendorCost: false }];
+                          setOp((prev) => (prev ? { ...prev, miscCharges: updated } : prev));
                           try {
-                            await api.put(`/operations/${id}`, { visaPaidAmount: clamped });
+                            await api.put(`/operations/${id}`, { miscCharges: updated });
                           } catch (err) {
-                            console.error("Failed to update visa paid amount", err);
+                            console.error("Failed to add misc charge", err);
                           }
                         }}
-                      />
+                        className="flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-600 rounded text-[11px] font-semibold hover:bg-slate-200 cursor-pointer"
+                      >
+                        <Plus size={11} /> Add Charge
+                      </button>
+                    </div>
+                    {(op.miscCharges || []).length === 0 && (
+                      <p className="text-xs text-slate-400 italic">No misc charges yet. Click "+ Add Charge" to add.</p>
                     )}
-                  </div>
-
-                  {/* Insurance Cost + Paid/Pending Controls */}
-                  <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-3">
-                    <CostInput
-                      label="Insurance Cost (₹)"
-                      value={op.insuranceCost || 0}
-                      subtitle="Travel insurance charges"
-                      onSave={async (val) => {
-                        const nextPaid = insurancePayStatus === "paid" ? val : insurancePayStatus === "partial" ? Math.min(val, op.insurancePaidAmount || 0) : 0;
-                        setOp((prev) => (prev ? { ...prev, insuranceCost: val, insurancePaidAmount: nextPaid } : prev));
-                        try {
-                          await api.put(`/operations/${id}`, { insuranceCost: val, insurancePaidAmount: nextPaid });
-                        } catch (err) {
-                          console.error("Failed to update insurance cost", err);
-                        }
-                      }}
-                    />
-                    <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-200/70">
-                      <div className="flex items-center gap-2">
-                        <label className="text-[10px] font-bold text-slate-500 uppercase">Payment Status</label>
-                        <select
-                          value={insurancePayStatus}
-                          onChange={async (e) => {
-                            const nextStatus = e.target.value as "pending" | "partial" | "paid";
-                            const nextPaid = nextStatus === "paid" ? insuranceCost : nextStatus === "pending" ? 0 : Math.min(insuranceCost, op.insurancePaidAmount || 0);
-                            setOp((prev) => (prev ? { ...prev, insurancePaymentStatus: nextStatus, insurancePaidAmount: nextPaid } : prev));
+                    <div className="space-y-2">
+                      {(op.miscCharges || []).map((mc, mci) => (
+                        <MiscChargeRow
+                          key={mci}
+                          charge={mc}
+                          onUpdate={async (updatedItem) => {
+                            const currentMisc = [...(op.miscCharges || [])];
+                            currentMisc[mci] = updatedItem;
+                            setOp((prev) => (prev ? { ...prev, miscCharges: currentMisc } : prev));
                             try {
-                              await api.put(`/operations/${id}`, { insurancePaymentStatus: nextStatus, insurancePaidAmount: nextPaid });
+                              await api.put(`/operations/${id}`, { miscCharges: currentMisc });
                             } catch (err) {
-                              console.error("Failed to update insurance payment status", err);
+                              console.error("Failed to update misc charge", err);
                             }
                           }}
-                          className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold bg-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                        >
-                          {PAY_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-                        </select>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                        insurancePayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
-                        insurancePayStatus === "partial" ? "bg-amber-100 text-amber-700" :
-                        "bg-slate-200 text-slate-600"
-                      }`}>
-                        {insurancePayStatus === "paid" ? `Paid ${formatCurrency(insuranceCost)}` : insurancePayStatus === "partial" ? `Partial · Due ${formatCurrency(Math.max(0, insuranceCost - insuranceVendorPaid))}` : "Unpaid"}
-                      </span>
+                          onDelete={async () => {
+                            const currentMisc = (op.miscCharges || []).filter((_, fi) => fi !== mci);
+                            setOp((prev) => (prev ? { ...prev, miscCharges: currentMisc } : prev));
+                            try {
+                              await api.put(`/operations/${id}`, { miscCharges: currentMisc });
+                            } catch (err) {
+                              console.error("Failed to delete misc charge", err);
+                            }
+                          }}
+                        />
+                      ))}
                     </div>
-                    {insurancePayStatus === "partial" && (
-                      <CostInput
-                        label="Insurance Paid (₹)"
-                        value={op.insurancePaidAmount || 0}
-                        subtitle={`Remaining: ${formatCurrency(Math.max(0, insuranceCost - (op.insurancePaidAmount || 0)))}`}
-                        onSave={async (val) => {
-                          const clamped = Math.min(insuranceCost, Math.max(0, val));
-                          setOp((prev) => (prev ? { ...prev, insurancePaidAmount: clamped } : prev));
-                          try {
-                            await api.put(`/operations/${id}`, { insurancePaidAmount: clamped });
-                          } catch (err) {
-                            console.error("Failed to update insurance paid amount", err);
-                          }
-                        }}
-                      />
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white rounded-xl border border-slate-200 p-6"><h3 className="text-sm font-bold text-slate-800 mb-4">Profit & Loss</h3><div className="space-y-2">
+                  <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Selling Price</span><span className="text-sm font-bold">{formatCurrency(op.sellingPrice)}</span></div>
+                  <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Flights, Trains &amp; Bus ({transports.length})</span><span className="text-sm text-red-600">-{formatCurrency(tCost)}</span></div>
+                  <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Accommodation ({accommodations.length})</span><span className="text-sm text-red-600">-{formatCurrency(aCost)}</span></div>
+                  <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Itinerary Days & Transfers ({activities.length})</span><span className="text-sm text-red-600">-{formatCurrency(actCost)}</span></div>
+                  {visaCost > 0 && (
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                      <span className="text-sm text-slate-600 flex items-center gap-2">
+                        Visa Cost
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${visaPayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
+                          visaPayStatus === "partial" ? "bg-amber-100 text-amber-700" :
+                            "bg-slate-100 text-slate-600"
+                          }`}>{visaPayStatus}</span>
+                      </span>
+                      <span className="text-sm text-red-600">-{formatCurrency(visaCost)}</span>
+                    </div>
+                  )}
+                  {insuranceCost > 0 && (
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                      <span className="text-sm text-slate-600 flex items-center gap-2">
+                        Insurance Cost
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${insurancePayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
+                          insurancePayStatus === "partial" ? "bg-amber-100 text-amber-700" :
+                            "bg-slate-100 text-slate-600"
+                          }`}>{insurancePayStatus}</span>
+                      </span>
+                      <span className="text-sm text-red-600">-{formatCurrency(insuranceCost)}</span>
+                    </div>
+                  )}
+                  {miscList.map((c, ci) => (<div key={ci} className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">{c.label || "Misc Charge"}</span><span className="text-sm text-red-600">-{formatCurrency(c.amount)}</span></div>))}
+                  <div className="flex justify-between py-2 border-b border-slate-200"><span className="text-sm font-semibold">Total Cost</span><span className="text-sm font-bold text-red-600">-{formatCurrency(total)}</span></div>
+                  <div className="flex justify-between py-3 border-t-2 border-slate-300"><span className="font-bold">Profit</span><span className={`text-lg font-bold ${profit >= 0 ? "text-emerald-600" : "text-red-600"}`}>{formatCurrency(profit)}</span></div>
+                  <div className="flex justify-between"><span className="text-xs text-slate-500">Margin</span><span className="font-bold text-cyan-700">{margin}%</span></div>
+                </div><button onClick={recalculate} className="mt-4 px-4 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold flex items-center gap-2"><Save size={14} /> Sync</button></div>
+                <div className="bg-white rounded-xl border border-slate-200 p-6"><h3 className="text-sm font-bold text-slate-800 mb-4">Cash Position</h3><div className="space-y-2">
+                  <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Customer Paid</span><span className="text-sm font-bold text-emerald-600">{formatCurrency(custRcvd)}</span></div>
+                  <div className="py-2 border-b border-slate-100">
+                    <div className="flex justify-between">
+                      <span className="text-sm text-slate-600">Vendor Paid</span>
+                      <span className="text-sm font-bold text-red-600">{formatCurrency(vendorPaid)}</span>
+                    </div>
+                    {vendorPaid > 0 && (
+                      <div className="mt-1 pl-2 space-y-0.5 text-[11px] text-slate-400">
+                        {tPaid > 0 && <div className="flex justify-between"><span>Flights, Trains &amp; Bus Paid</span><span>{formatCurrency(tPaid)}</span></div>}
+                        {aPaid > 0 && <div className="flex justify-between"><span>Accommodation Paid</span><span>{formatCurrency(aPaid)}</span></div>}
+                        {actPaid > 0 && <div className="flex justify-between"><span>Days &amp; Separate Transfers Paid</span><span>{formatCurrency(actPaid)}</span></div>}
+                        {visaVendorPaid > 0 && <div className="flex justify-between"><span>Visa Paid</span><span>{formatCurrency(visaVendorPaid)}</span></div>}
+                        {insuranceVendorPaid > 0 && <div className="flex justify-between"><span>Insurance Paid</span><span>{formatCurrency(insuranceVendorPaid)}</span></div>}
+                      </div>
                     )}
                   </div>
-                </div>
-                {/* Misc Charges */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-xs font-semibold text-slate-600">Miscellaneous Charges</label>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const updated = [...(op.miscCharges || []), { label: "", amount: 0, isVendorCost: false }];
-                        setOp((prev) => (prev ? { ...prev, miscCharges: updated } : prev));
-                        try {
-                          await api.put(`/operations/${id}`, { miscCharges: updated });
-                        } catch (err) {
-                          console.error("Failed to add misc charge", err);
-                        }
-                      }}
-                      className="flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-600 rounded text-[11px] font-semibold hover:bg-slate-200 cursor-pointer"
-                    >
-                      <Plus size={11} /> Add Charge
-                    </button>
-                  </div>
-                  {(op.miscCharges || []).length === 0 && (
-                    <p className="text-xs text-slate-400 italic">No misc charges yet. Click "+ Add Charge" to add.</p>
-                  )}
-                  <div className="space-y-2">
-                    {(op.miscCharges || []).map((mc, mci) => (
-                      <MiscChargeRow
-                        key={mci}
-                        charge={mc}
-                        onUpdate={async (updatedItem) => {
-                          const currentMisc = [...(op.miscCharges || [])];
-                          currentMisc[mci] = updatedItem;
-                          setOp((prev) => (prev ? { ...prev, miscCharges: currentMisc } : prev));
-                          try {
-                            await api.put(`/operations/${id}`, { miscCharges: currentMisc });
-                          } catch (err) {
-                            console.error("Failed to update misc charge", err);
-                          }
-                        }}
-                        onDelete={async () => {
-                          const currentMisc = (op.miscCharges || []).filter((_, fi) => fi !== mci);
-                          setOp((prev) => (prev ? { ...prev, miscCharges: currentMisc } : prev));
-                          try {
-                            await api.put(`/operations/${id}`, { miscCharges: currentMisc });
-                          } catch (err) {
-                            console.error("Failed to delete misc charge", err);
-                          }
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
+                  <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Vendor Pending</span><span className="text-sm text-amber-600">{formatCurrency(total - vendorPaid)}</span></div>
+                  <div className="flex justify-between py-3 border-t-2 border-slate-300"><span className="font-bold">Net in Hand</span><span className={`text-lg font-bold ${(custRcvd - vendorPaid) >= 0 ? "text-emerald-600" : "text-red-600"}`}>{formatCurrency(custRcvd - vendorPaid)}</span></div>
+                </div></div>
               </div>
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-6"><h3 className="text-sm font-bold text-slate-800 mb-4">Profit & Loss</h3><div className="space-y-2">
-              <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Selling Price</span><span className="text-sm font-bold">{formatCurrency(op.sellingPrice)}</span></div>
-              <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Flights, Trains &amp; Bus ({transports.length})</span><span className="text-sm text-red-600">-{formatCurrency(tCost)}</span></div>
-              <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Accommodation ({accommodations.length})</span><span className="text-sm text-red-600">-{formatCurrency(aCost)}</span></div>
-              <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Itinerary Days & Transfers ({activities.length})</span><span className="text-sm text-red-600">-{formatCurrency(actCost)}</span></div>
-              {visaCost > 0 && (
-                <div className="flex justify-between items-center py-2 border-b border-slate-100">
-                  <span className="text-sm text-slate-600 flex items-center gap-2">
-                    Visa Cost
-                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
-                      visaPayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
-                      visaPayStatus === "partial" ? "bg-amber-100 text-amber-700" :
-                      "bg-slate-100 text-slate-600"
-                    }`}>{visaPayStatus}</span>
-                  </span>
-                  <span className="text-sm text-red-600">-{formatCurrency(visaCost)}</span>
-                </div>
-              )}
-              {insuranceCost > 0 && (
-                <div className="flex justify-between items-center py-2 border-b border-slate-100">
-                  <span className="text-sm text-slate-600 flex items-center gap-2">
-                    Insurance Cost
-                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
-                      insurancePayStatus === "paid" ? "bg-emerald-100 text-emerald-700" :
-                      insurancePayStatus === "partial" ? "bg-amber-100 text-amber-700" :
-                      "bg-slate-100 text-slate-600"
-                    }`}>{insurancePayStatus}</span>
-                  </span>
-                  <span className="text-sm text-red-600">-{formatCurrency(insuranceCost)}</span>
-                </div>
-              )}
-              {miscList.map((c, ci) => (<div key={ci} className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">{c.label || "Misc Charge"}</span><span className="text-sm text-red-600">-{formatCurrency(c.amount)}</span></div>))}
-              <div className="flex justify-between py-2 border-b border-slate-200"><span className="text-sm font-semibold">Total Cost</span><span className="text-sm font-bold text-red-600">-{formatCurrency(total)}</span></div>
-              <div className="flex justify-between py-3 border-t-2 border-slate-300"><span className="font-bold">Profit</span><span className={`text-lg font-bold ${profit>=0?"text-emerald-600":"text-red-600"}`}>{formatCurrency(profit)}</span></div>
-              <div className="flex justify-between"><span className="text-xs text-slate-500">Margin</span><span className="font-bold text-cyan-700">{margin}%</span></div>
-            </div><button onClick={recalculate} className="mt-4 px-4 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold flex items-center gap-2"><Save size={14}/> Sync</button></div>
-            <div className="bg-white rounded-xl border border-slate-200 p-6"><h3 className="text-sm font-bold text-slate-800 mb-4">Cash Position</h3><div className="space-y-2">
-              <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Customer Paid</span><span className="text-sm font-bold text-emerald-600">{formatCurrency(custRcvd)}</span></div>
-              <div className="py-2 border-b border-slate-100">
-                <div className="flex justify-between">
-                  <span className="text-sm text-slate-600">Vendor Paid</span>
-                  <span className="text-sm font-bold text-red-600">{formatCurrency(vendorPaid)}</span>
-                </div>
-                {vendorPaid > 0 && (
-                  <div className="mt-1 pl-2 space-y-0.5 text-[11px] text-slate-400">
-                    {tPaid > 0 && <div className="flex justify-between"><span>Flights, Trains &amp; Bus Paid</span><span>{formatCurrency(tPaid)}</span></div>}
-                    {aPaid > 0 && <div className="flex justify-between"><span>Accommodation Paid</span><span>{formatCurrency(aPaid)}</span></div>}
-                    {actPaid > 0 && <div className="flex justify-between"><span>Days &amp; Separate Transfers Paid</span><span>{formatCurrency(actPaid)}</span></div>}
-                    {visaVendorPaid > 0 && <div className="flex justify-between"><span>Visa Paid</span><span>{formatCurrency(visaVendorPaid)}</span></div>}
-                    {insuranceVendorPaid > 0 && <div className="flex justify-between"><span>Insurance Paid</span><span>{formatCurrency(insuranceVendorPaid)}</span></div>}
-                  </div>
-                )}
-              </div>
-              <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Vendor Pending</span><span className="text-sm text-amber-600">{formatCurrency(total-vendorPaid)}</span></div>
-              <div className="flex justify-between py-3 border-t-2 border-slate-300"><span className="font-bold">Net in Hand</span><span className={`text-lg font-bold ${(custRcvd-vendorPaid)>=0?"text-emerald-600":"text-red-600"}`}>{formatCurrency(custRcvd-vendorPaid)}</span></div>
-            </div></div>
-            </div>
-          </div>);
-      })()}
+            </div>);
+        })()}
 
-      {/* TAX INVOICE */}
-      {tab === "invoice" && (
-        <AdminTaxInvoicePanel
-          defaultDraft={buildTaxInvoiceFromOperation(
-            {
-              op,
-              transports,
-              accommodations,
-              activities,
-              customerPayments,
-            },
-            ((op as any)?.taxInvoice || (op?.booking as any)?.taxInvoice)?.itemDisplayMode || "category"
-          )}
-          buildDraftForMode={(mode) =>
-            buildTaxInvoiceFromOperation(
+        {/* TAX INVOICE */}
+        {tab === "invoice" && (
+          <AdminTaxInvoicePanel
+            defaultDraft={buildTaxInvoiceFromOperation(
               {
                 op,
                 transports,
@@ -6047,18 +6146,29 @@ export default function OperationDetailPage() {
                 activities,
                 customerPayments,
               },
-              mode
-            )
-          }
-          savedConfig={(op as any)?.taxInvoice || (op?.booking as any)?.taxInvoice}
-          contextLabel="Post-Sales Operations"
-          onSave={async (invoiceData) => {
-            await api.put(`/operations/${op._id}`, { taxInvoice: invoiceData });
-            await refreshOperationTotals();
-          }}
-        />
-      )}
-    </div>
+              ((op as any)?.taxInvoice || (op?.booking as any)?.taxInvoice)?.itemDisplayMode || "category"
+            )}
+            buildDraftForMode={(mode) =>
+              buildTaxInvoiceFromOperation(
+                {
+                  op,
+                  transports,
+                  accommodations,
+                  activities,
+                  customerPayments,
+                },
+                mode
+              )
+            }
+            savedConfig={(op as any)?.taxInvoice || (op?.booking as any)?.taxInvoice}
+            contextLabel="Post-Sales Operations"
+            onSave={async (invoiceData) => {
+              await api.put(`/operations/${op._id}`, { taxInvoice: invoiceData });
+              await refreshOperationTotals();
+            }}
+          />
+        )}
+      </div>
 
       {/* SPLIT MODAL */}
       {splitModalOpen && (
@@ -6072,7 +6182,7 @@ export default function OperationDetailPage() {
               {((op?.bookings && op.bookings.length > 1) || op?.departureId) && (
                 <div>
                   <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Assign to Booking Group</label>
-                  <select value={splitData.primaryPaymentId} onChange={e => setSplitData({...splitData, primaryPaymentId: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-1 focus:ring-cyan-500">
+                  <select value={splitData.primaryPaymentId} onChange={e => setSplitData({ ...splitData, primaryPaymentId: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-1 focus:ring-cyan-500">
                     <option value="">General Operation / Unassigned</option>
                     {op.bookings?.map((b: any, i: number) => (
                       <option key={b._id} value={b._id}>{op.customers?.[i]?.name || 'Customer'} (ID: {b.bookingId || b._id})</option>
@@ -6081,11 +6191,11 @@ export default function OperationDetailPage() {
                 </div>
               )}
 
-              <button onClick={async () => { 
-                setSplitModalOpen(false); 
+              <button onClick={async () => {
+                setSplitModalOpen(false);
                 const bookingId = splitData.primaryPaymentId || (op?.bookings && op.bookings.length === 1 ? op.bookings[0]._id : op?.booking?._id);
-                const res = await api.post(`/operations/${id}/customer-payments`, { booking: bookingId || undefined }); 
-                appendCreatedItem("customer-payments", res?.data); 
+                const res = await api.post(`/operations/${id}/customer-payments`, { booking: bookingId || undefined });
+                appendCreatedItem("customer-payments", res?.data);
               }} className="w-full text-left p-4 border border-slate-200 rounded-xl hover:border-cyan-500 hover:bg-cyan-50 transition-colors group">
                 <p className="text-sm font-bold text-slate-800 group-hover:text-cyan-700">Add Extra Charge (Increases Trip Cost)</p>
                 <p className="text-xs text-slate-500 mt-1">Use this if the customer added a new activity or penalty.</p>
@@ -6094,11 +6204,11 @@ export default function OperationDetailPage() {
               <div className="border border-indigo-200 bg-indigo-50/30 rounded-xl p-4">
                 <p className="text-sm font-bold text-indigo-900">Split into Smaller Installment</p>
                 <p className="text-xs text-indigo-700 mt-1 mb-3">Use this to split a large payment into a smaller card so you can send a payment link to the customer for just this amount. This will automatically deduct from the existing unpaid balance.</p>
-                
+
                 <div className="space-y-3">
                   <div>
                     <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Amount to Split (₹)</label>
-                    <input type="number" value={splitData.amount} onChange={e => setSplitData({...splitData, amount: e.target.value})} placeholder="50000" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                    <input type="number" value={splitData.amount} onChange={e => setSplitData({ ...splitData, amount: e.target.value })} placeholder="50000" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500" />
                   </div>
                   <button onClick={handleSplitSubmit} disabled={saving === "split"} className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-sm disabled:opacity-50 transition-colors mt-2">
                     {saving === "split" ? "Processing..." : "Deduct & Create Card"}
@@ -6119,7 +6229,7 @@ export default function OperationDetailPage() {
               <h2 className="text-sm font-bold text-slate-800">Add Passenger</h2>
               <button onClick={() => setPassengerModalOpen(false)} className="text-slate-400 hover:text-slate-600"><X size={16} /></button>
             </div>
-            
+
             <div className="p-5 overflow-y-auto space-y-4">
               {(() => {
                 const isGroupTour = op?.departureId || (op?.bookings && op.bookings.length > 1);
@@ -6131,15 +6241,15 @@ export default function OperationDetailPage() {
                           <button onClick={() => setAddPassengerMode("existing")} className={`flex-1 py-1.5 text-xs font-bold rounded-md ${addPassengerMode === "existing" ? "bg-white shadow-sm text-slate-800" : "text-slate-500 hover:text-slate-700"}`}>Add to Existing Booking</button>
                           <button onClick={() => setAddPassengerMode("new")} className={`flex-1 py-1.5 text-xs font-bold rounded-md ${addPassengerMode === "new" ? "bg-white shadow-sm text-slate-800" : "text-slate-500 hover:text-slate-700"}`}>Treat as New Booking</button>
                         </div>
-                        
+
                         {addPassengerMode === "existing" && op?.bookings && op.bookings.length > 0 && (
                           <div>
                             <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Select Booking Group</label>
                             <select value={linkedBookingId} onChange={e => setLinkedBookingId(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
                               <option value="">-- Choose Booking --</option>
                               {op.bookings.map((b: any, i: number) => {
-                                 const c = op.customers?.[i];
-                                 return <option key={b._id} value={b._id}>{c?.name || 'Customer'} (Booking ID: {b.bookingId || b._id})</option>
+                                const c = op.customers?.[i];
+                                return <option key={b._id} value={b._id}>{c?.name || 'Customer'} (Booking ID: {b.bookingId || b._id})</option>
                               })}
                             </select>
                           </div>
@@ -6157,7 +6267,7 @@ export default function OperationDetailPage() {
                             </div>
                             <div>
                               <label className="text-[10px] font-bold text-amber-700 uppercase block mb-1">PAN Card</label>
-                              <input type="text" value={newPassenger.panCard || ''} onChange={e => setNewPassenger({...newPassenger, panCard: e.target.value})} className="w-full px-3 py-1.5 border border-amber-200 rounded-md text-sm uppercase" placeholder="ABCDE1234F" />
+                              <input type="text" value={newPassenger.panCard || ''} onChange={e => setNewPassenger({ ...newPassenger, panCard: e.target.value })} className="w-full px-3 py-1.5 border border-amber-200 rounded-md text-sm uppercase" placeholder="ABCDE1234F" />
                             </div>
                           </div>
                         )}
@@ -6169,12 +6279,12 @@ export default function OperationDetailPage() {
 
               <div>
                 <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Full Name <span className="text-red-500">*</span></label>
-                <input type="text" value={newPassenger.name} onChange={e => setNewPassenger({...newPassenger, name: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" placeholder="John Doe" />
+                <input type="text" value={newPassenger.name} onChange={e => setNewPassenger({ ...newPassenger, name: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" placeholder="John Doe" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Type</label>
-                  <select value={newPassenger.type} onChange={e => setNewPassenger({...newPassenger, type: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                  <select value={newPassenger.type} onChange={e => setNewPassenger({ ...newPassenger, type: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
                     <option value="adult">Adult</option>
                     <option value="child">Child</option>
                     <option value="infant">Infant</option>
@@ -6182,7 +6292,7 @@ export default function OperationDetailPage() {
                 </div>
                 <div>
                   <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Gender</label>
-                  <select value={newPassenger.gender || ""} onChange={e => setNewPassenger({...newPassenger, gender: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                  <select value={newPassenger.gender || ""} onChange={e => setNewPassenger({ ...newPassenger, gender: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
                     <option value="">-- Select Gender --</option>
                     <option value="male">Male</option>
                     <option value="female">Female</option>
@@ -6228,16 +6338,16 @@ export default function OperationDetailPage() {
                 <div className="space-y-3">
                   <div>
                     <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Passport Number</label>
-                    <input type="text" value={newPassenger.passportNumber} onChange={e => setNewPassenger({...newPassenger, passportNumber: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                    <input type="text" value={newPassenger.passportNumber} onChange={e => setNewPassenger({ ...newPassenger, passportNumber: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Expiry Date</label>
-                      <input type="date" value={newPassenger.passportExpiry} onChange={e => setNewPassenger({...newPassenger, passportExpiry: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                      <input type="date" value={newPassenger.passportExpiry} onChange={e => setNewPassenger({ ...newPassenger, passportExpiry: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                     </div>
                     <div>
                       <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Issuing Country</label>
-                      <input type="text" value={newPassenger.issuingCountry} onChange={e => setNewPassenger({...newPassenger, issuingCountry: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                      <input type="text" value={newPassenger.issuingCountry} onChange={e => setNewPassenger({ ...newPassenger, issuingCountry: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                     </div>
                   </div>
                 </div>
@@ -6397,7 +6507,7 @@ export default function OperationDetailPage() {
                 )}
               </div>
             </div>
-            
+
             <div className="px-5 py-4 border-t border-slate-100 flex justify-end">
               <button onClick={handleAddPassenger} disabled={addingPassenger} className="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white font-bold rounded-lg text-xs disabled:opacity-50">
                 {addingPassenger ? "Adding..." : "Add Passenger"}
@@ -6759,11 +6869,10 @@ export default function OperationDetailPage() {
                               isCustom: false,
                             });
                           }}
-                          className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
-                            isSelected
-                              ? "border-cyan-500 bg-cyan-50/60 ring-2 ring-cyan-500/20"
-                              : "border-slate-200 hover:border-slate-300 bg-white"
-                          }`}
+                          className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${isSelected
+                            ? "border-cyan-500 bg-cyan-50/60 ring-2 ring-cyan-500/20"
+                            : "border-slate-200 hover:border-slate-300 bg-white"
+                            }`}
                         >
                           <div>
                             <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -6878,7 +6987,7 @@ export default function OperationDetailPage() {
             <div className="p-6 border-b border-slate-100">
               <h3 className="text-base font-bold text-slate-800">Delete Split Installment</h3>
               <p className="text-xs text-slate-500 mt-1">
-                You're deleting <span className="font-semibold text-slate-700">"{deleteSplitModal.milestone}"</span> (₹{deleteSplitModal.amount.toLocaleString('en-IN')}). 
+                You're deleting <span className="font-semibold text-slate-700">"{deleteSplitModal.milestone}"</span> (₹{deleteSplitModal.amount.toLocaleString('en-IN')}).
                 This was split from a parent installment. What should happen to this amount?
               </p>
             </div>
