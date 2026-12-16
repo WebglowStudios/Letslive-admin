@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
 import { ArrowLeft, Truck, Home, Compass, CreditCard, FileText, TrendingUp, Plus, Trash2, Check, Save, Download, Copy, Link as LinkIcon, Bell, Wand2, X, User, Edit2, RefreshCw, List, Building2, BedDouble, Star, ExternalLink, ArrowRightLeft, Receipt } from "lucide-react";
 import Link from "next/link";
 import { useRole } from "@/hooks/usePermission";
@@ -80,7 +80,7 @@ interface Activity {
   transfers?: ActivityTransfer[];
 }
 interface CPayment { _id: string; milestone: string; category?: 'all' | 'flight' | 'hotel' | 'land' | 'visa' | 'insurance' | 'misc'; amount: number; paidAmount: number; dueDate: string; paidDate: string; status: string; financeStatus: string; paymentLinkEnabled: boolean; paymentLink: string; paymentMode: string; transactionId: string; remarks?: string; _isManual?: boolean; booking?: any; }
-interface OpData { _id: string; operationId: string; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
+interface OpData { _id: string; operationId: string; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; paymentHistory?: { amount: number; method: string; transactionId?: string; date: string; status: string }[]; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
 
 export const getWebsiteBaseUrl = (_brand?: string, _bookingId?: string, _operationId?: string) => {
   const envUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
@@ -5803,9 +5803,35 @@ export default function OperationDetailPage() {
                 }
               });
 
-              const renderPaymentCard = (p: any, idx: number) => (
-                <div key={p._id} className={`bg-white border rounded-xl p-4 space-y-3 ${(p.paidAmount || 0) > (p.amount || 0) ? "border-red-300 bg-red-50/20" : p.status === "overdue" ? "border-red-300 bg-red-50/30" : "border-slate-200"}`}>
-                  <div className="flex items-center justify-between"><span className="text-xs font-bold text-cyan-700">#{idx + 1} {p.status === "paid" && <span className="ml-1 bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-[9px]">PAID</span>}{(p.paidAmount || 0) > (p.amount || 0) && <span className="ml-1 bg-red-100 text-red-700 border border-red-200 px-1.5 py-0.5 rounded text-[9px] font-bold">⚠️ Paid {formatCurrency(p.paidAmount)} &gt; Billed {formatCurrency(p.amount)}</span>}{!p._isManual && (p.paidAmount || 0) > 0 && <span className="ml-1 bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[9px]">Received: {formatCurrency(p.paidAmount)}</span>}{p.category === "flight" && (() => { const mLower = (p.milestone || "").toLowerCase(); const badgeIsTrain = mLower.includes("train") || (isTrainOnlyTransport && !mLower.includes("flight")); return <span className={`ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeIsTrain ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-sky-100 text-sky-800 border-sky-200"}`}>{badgeIsTrain ? "🚆 TRAIN" : hasTrainTransports && !mLower.includes("flight") ? "✈️🚆 FLIGHT / TRAIN" : "✈️ FLIGHT"}</span>; })()}{p.category === "hotel" && <span className="ml-1 bg-indigo-100 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏨 HOTEL</span>}{p.category === "land" && <span className="ml-1 bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🚗 LAND</span>}{p.category === "visa" && <span className="ml-1 bg-purple-100 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛂 VISA</span>}{p.category === "insurance" && <span className="ml-1 bg-teal-100 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛡️ INSURANCE</span>}{p.category === "misc" && <span className="ml-1 bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏷️ MISC</span>}{p.status === "partial" && <span className="ml-1 bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded text-[9px]">PARTIAL</span>}{p.status === "overdue" && <span className="ml-1 bg-red-100 text-red-700 px-1.5 py-0.5 rounded text-[9px]">OVERDUE</span>}{p.paymentMode === "razorpay" && p.status === "paid" && <span className="ml-1 bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded text-[9px]">VIA LINK</span>}{(p as any).splitFrom && <span className="ml-1 bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded text-[9px]">SPLIT</span>}</span><div className="flex gap-2"><button onClick={() => sendReminder(p._id)} className="flex items-center gap-1 px-2 py-1 bg-amber-50 text-amber-700 rounded text-[10px] font-bold hover:bg-amber-100 transition-colors"><Bell size={10} /> Remind</button><button onClick={() => generateInvoicePdf({ mode: "single", operationId: op.operationId, customer: op.customers?.[0] || op.customer || { name: 'Unknown', email: '', phone: '', pax: 0 }, destination: op.destination, travelDates: op.travelDates, dateChangeHistory: op.booking?.dateChangeHistory || op.bookings?.[0]?.dateChangeHistory, milestone: p.milestone, amount: p.amount, dueDate: p.dueDate, paidAmount: p.paidAmount, status: p.status, paymentLink: p.paymentLinkEnabled ? p.paymentLink : undefined, sellingPrice: op.sellingPrice, allPayments: customerPayments.map(cp => ({ milestone: cp.milestone, amount: cp.amount, paidAmount: cp.paidAmount, status: cp.status })) })} className="flex items-center gap-1 px-2 py-1 bg-cyan-50 text-cyan-700 rounded text-[10px] font-bold"><Download size={10} /> Invoice</button><button onClick={() => saveItem("customer-payments", p._id, customerPayments[idx])} disabled={saving === p._id} className="flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-700 rounded text-[10px] font-bold disabled:opacity-50"><Check size={10} /> {saving === p._id ? "Saving..." : "Save"}</button><button onClick={() => {
+              const renderPaymentCard = (p: any, idx: number) => {
+                const cardAmount = Number(p.amount) || 0;
+                const cardPaid = Number(p.paidAmount) || 0;
+                const cardPending = Math.max(0, cardAmount - cardPaid);
+                const isCardPartial = cardPaid > 0 && cardPending > 0;
+                const isCardFullyPaid = cardAmount > 0 ? cardPaid >= cardAmount : p.status === "paid";
+
+                return (
+                <div key={p._id} className={`bg-white border rounded-xl p-4 space-y-3 ${cardPaid > cardAmount ? "border-red-300 bg-red-50/20" : isCardPartial ? "border-amber-300 bg-amber-50/20" : p.status === "overdue" ? "border-red-300 bg-red-50/30" : "border-slate-200"}`}>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-cyan-700 flex items-center flex-wrap gap-1">
+                      <span>#{idx + 1}</span>
+                      {isCardFullyPaid && <span className="bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded text-[9px]">PAID</span>}
+                      {isCardPartial && <span className="bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.5 rounded text-[9px] font-bold">PARTIAL · PAID {formatCurrency(cardPaid)} · PENDING {formatCurrency(cardPending)}</span>}
+                      {cardPaid > cardAmount && <span className="bg-red-100 text-red-700 border border-red-200 px-1.5 py-0.5 rounded text-[9px] font-bold">⚠️ Paid {formatCurrency(cardPaid)} &gt; Billed {formatCurrency(cardAmount)}</span>}
+                      {cardPaid > 0 && <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded text-[9px]">Paid: {formatCurrency(cardPaid)}</span>}
+                      {cardPending > 0 && <span className="bg-red-50 text-red-700 border border-red-200 px-1.5 py-0.5 rounded text-[9px] font-bold">Pending: {formatCurrency(cardPending)}</span>}
+                      {p.paidDate && cardPaid > 0 && <span className="bg-cyan-50 text-cyan-700 border border-cyan-200 px-1.5 py-0.5 rounded text-[9px]">Paid Date: {formatDate(p.paidDate)}</span>}
+                      {p.category === "flight" && (() => { const mLower = (p.milestone || "").toLowerCase(); const badgeIsTrain = mLower.includes("train") || (isTrainOnlyTransport && !mLower.includes("flight")); return <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeIsTrain ? "bg-amber-100 text-amber-800 border-amber-200" : "bg-sky-100 text-sky-800 border-sky-200"}`}>{badgeIsTrain ? "🚆 TRAIN" : hasTrainTransports && !mLower.includes("flight") ? "✈️🚆 FLIGHT / TRAIN" : "✈️ FLIGHT"}</span>; })()}
+                      {p.category === "hotel" && <span className="bg-indigo-100 text-indigo-800 border border-indigo-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏨 HOTEL</span>}
+                      {p.category === "land" && <span className="bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🚗 LAND</span>}
+                      {p.category === "visa" && <span className="bg-purple-100 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛂 VISA</span>}
+                      {p.category === "insurance" && <span className="bg-teal-100 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🛡️ INSURANCE</span>}
+                      {p.category === "misc" && <span className="bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded text-[9px] font-bold">🏷️ MISC</span>}
+                      {p.status === "overdue" && cardPending > 0 && <span className="bg-red-100 text-red-700 px-1.5 py-0.5 rounded text-[9px]">OVERDUE</span>}
+                      {p.paymentMode === "razorpay" && cardPaid > 0 && <span className="bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded text-[9px]">VIA LINK</span>}
+                      {(p as any).splitFrom && <span className="bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded text-[9px]">SPLIT</span>}
+                    </span>
+                    <div className="flex gap-2"><button onClick={() => sendReminder(p._id)} className="flex items-center gap-1 px-2 py-1 bg-amber-50 text-amber-700 rounded text-[10px] font-bold hover:bg-amber-100 transition-colors"><Bell size={10} /> Remind</button><button onClick={() => generateInvoicePdf({ mode: "single", operationId: op.operationId, customer: op.customers?.[0] || op.customer || { name: 'Unknown', email: '', phone: '', pax: 0 }, destination: op.destination, travelDates: op.travelDates, dateChangeHistory: op.booking?.dateChangeHistory || op.bookings?.[0]?.dateChangeHistory, milestone: p.milestone, amount: p.amount, dueDate: p.dueDate, paidAmount: p.paidAmount, status: p.status, paymentLink: p.paymentLinkEnabled ? p.paymentLink : undefined, sellingPrice: op.sellingPrice, allPayments: customerPayments.map(cp => ({ milestone: cp.milestone, amount: cp.amount, paidAmount: cp.paidAmount, status: cp.status })) })} className="flex items-center gap-1 px-2 py-1 bg-cyan-50 text-cyan-700 rounded text-[10px] font-bold"><Download size={10} /> Invoice</button><button onClick={() => saveItem("customer-payments", p._id, customerPayments[idx])} disabled={saving === p._id} className="flex items-center gap-1 px-2 py-1 bg-emerald-50 text-emerald-700 rounded text-[10px] font-bold disabled:opacity-50"><Check size={10} /> {saving === p._id ? "Saving..." : "Save"}</button><button onClick={() => {
                     // If it's a split child and unpaid, show the special modal
                     if ((p as any).splitFrom && (p.paidAmount || 0) === 0) {
                       setDeleteSplitModal({ paymentId: p._id, amount: p.amount, milestone: p.milestone });
@@ -5813,6 +5839,29 @@ export default function OperationDetailPage() {
                       delItem("customer-payments", p._id);
                     }
                   }} className="text-red-400 hover:text-red-600"><Trash2 size={14} /></button></div></div>
+
+                  {/* Clear Paid vs Pending Breakdown Bar */}
+                  <div className={`px-3 py-2 rounded-lg border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                    isCardPartial
+                      ? "bg-amber-50 border-amber-200 text-amber-900"
+                      : isCardFullyPaid
+                        ? "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+                        : "bg-slate-50 border-slate-200 text-slate-700"
+                  }`}>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <span>Installment Total: <strong className="text-slate-900">{formatCurrency(cardAmount)}</strong></span>
+                      <span className="text-slate-300">|</span>
+                      <span>Paid: <strong className="text-emerald-700">{formatCurrency(cardPaid)}</strong></span>
+                      <span className="text-slate-300">|</span>
+                      <span>Pending: <strong className={cardPending > 0 ? "text-red-600" : "text-slate-500"}>{formatCurrency(cardPending)}</strong></span>
+                    </div>
+                    {isCardPartial && (
+                      <span className="text-[11px] font-bold text-amber-800">
+                        ⚠️ Only {formatCurrency(cardPaid)} paid — {formatCurrency(cardPending)} still pending
+                      </span>
+                    )}
+                  </div>
+
                   <div className="flex gap-2 bg-slate-100 p-1 rounded-lg w-max mb-4">
                     <button onClick={() => { const u = [...customerPayments]; u[idx] = { ...u[idx], _isManual: false }; setCustomerPayments(u); }} className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${!p._isManual ? "bg-white shadow text-indigo-700" : "text-slate-500 hover:text-slate-700"}`}>Razorpay Link</button>
                     <button onClick={() => { const u = [...customerPayments]; u[idx] = { ...u[idx], _isManual: true }; setCustomerPayments(u); }} className={`px-4 py-1.5 text-xs font-bold rounded-md transition-all ${p._isManual ? "bg-white shadow text-cyan-700" : "text-slate-500 hover:text-slate-700"}`}>Manual / Offline</button>
@@ -5823,11 +5872,12 @@ export default function OperationDetailPage() {
                     <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Milestone</label><Inp value={p.milestone} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], milestone: v }; setCustomerPayments(u); }} placeholder="Advance, Final..." /></div>
                     <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Total Amount</label><Inp type="number" value={p.amount} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], amount: Number(v) }; setCustomerPayments(u); }} /></div>
                     <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Due Date</label><Inp type="date" value={p.dueDate?.split("T")[0] || ""} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], dueDate: v }; setCustomerPayments(u); }} /></div>
-                    <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={p.status} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], status: v }; setCustomerPayments(u); }} options={[{ v: "upcoming", l: "Pending" }, { v: "paid", l: "Paid" }]} /></div>
+                    <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={isCardPartial ? "partial" : isCardFullyPaid ? "paid" : p.status} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], status: v }; setCustomerPayments(u); }} options={[{ v: "upcoming", l: "Pending" }, { v: "partial", l: "Partially Paid" }, { v: "paid", l: "Paid" }]} /></div>
 
                     {p._isManual && (
                       <>
                         <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Paid Received</label><Inp type="number" value={p.paidAmount} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paidAmount: Number(v) }; setCustomerPayments(u); }} /></div>
+                        <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Paid Date</label><Inp type="date" value={p.paidDate?.split("T")[0] || ""} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paidDate: v }; setCustomerPayments(u); }} /></div>
                         <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Mode (Manual)</label><Inp value={p.paymentMode} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paymentMode: v }; setCustomerPayments(u); }} placeholder="UPI/NEFT/Cash" /></div>
                         <div><label className="text-[9px] text-slate-400 uppercase block mb-1">TXN ID</label><Inp value={p.transactionId} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], transactionId: v }; setCustomerPayments(u); }} /></div>
                         <div className="col-span-2 md:col-span-4"><label className="text-[9px] text-slate-400 uppercase block mb-1">Remarks</label><textarea value={p.remarks || ""} onChange={(e) => { const u = [...customerPayments]; u[idx] = { ...u[idx], remarks: e.target.value }; setCustomerPayments(u); }} placeholder="e.g. Received via bank transfer, partial advance..." rows={2} className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 resize-none" /></div>
@@ -5836,24 +5886,38 @@ export default function OperationDetailPage() {
                   </div>
 
                   {!p._isManual && (
-                    p.status === "paid" && p.paymentLink ? (
+                    isCardFullyPaid && p.paymentLink ? (
                       <div className="pt-2 border-t border-slate-100 mt-2">
-                        <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-100 text-emerald-700 px-3 py-2 rounded-lg text-xs font-semibold">
-                          <Check size={14} /> Paid via Link: <a href={p.paymentLink} target="_blank" rel="noopener noreferrer" className="underline truncate max-w-sm">{p.paymentLink}</a>
+                        <div className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-100 text-emerald-700 px-3 py-2 rounded-lg text-xs font-semibold">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Check size={14} className="shrink-0" /> Fully Paid via Link: <a href={p.paymentLink} target="_blank" rel="noopener noreferrer" className="underline truncate max-w-sm">{p.paymentLink}</a>
+                          </div>
+                          {p.paidDate && <span className="text-[11px] text-emerald-800 whitespace-nowrap">{formatDate(p.paidDate)}</span>}
                         </div>
                       </div>
                     ) : (
                       <div className="flex flex-col gap-3 pt-4 border-t border-slate-100 mt-2">
+                        {isCardPartial && (
+                          <div className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2 rounded-lg text-xs font-medium">
+                            <span>
+                              Partially paid via {p.paymentMode || "Razorpay"}: <strong>{formatCurrency(cardPaid)}</strong> received
+                              {p.paidDate ? ` on ${formatDate(p.paidDate)}` : ""}
+                              {p.transactionId ? ` · TXN: ${p.transactionId}` : ""}
+                            </span>
+                            <span className="font-bold text-red-600 whitespace-nowrap">Pending: {formatCurrency(cardPending)}</span>
+                          </div>
+                        )}
                         <div className="flex items-end gap-3">
                           <div className="flex-1"><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Link URL</label><Inp value={p.paymentLink || ""} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paymentLink: v }; setCustomerPayments(u); }} placeholder="https://razorpay.me/..." /></div>
-                          {p.status !== "paid" && <button onClick={() => handleGeneratePaymentLink(p, idx)} disabled={paymentLinkLoading === p._id} className="flex items-center gap-1.5 px-4 py-2 h-9 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-bold hover:bg-indigo-100 transition-colors whitespace-nowrap disabled:opacity-50"><LinkIcon size={14} /> {paymentLinkLoading === p._id ? "Generating..." : "Generate Link for ₹" + (p.amount - (p.paidAmount || 0))}</button>}
+                          {cardPending > 0 && <button onClick={() => handleGeneratePaymentLink(p, idx)} disabled={paymentLinkLoading === p._id} className="flex items-center gap-1.5 px-4 py-2 h-9 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-bold hover:bg-indigo-100 transition-colors whitespace-nowrap disabled:opacity-50"><LinkIcon size={14} /> {paymentLinkLoading === p._id ? "Generating..." : "Generate Link for " + formatCurrency(cardPending)}</button>}
                         </div>
                         <div className="flex items-end pb-1"><label className="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" checked={p.paymentLinkEnabled} onChange={(e) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paymentLinkEnabled: e.target.checked }; setCustomerPayments(u); }} className="w-3.5 h-3.5 rounded" /><span className="text-slate-600">Include payment link in invoice</span></label></div>
                       </div>
                     )
                   )}
                 </div>
-              );
+                );
+              };
 
               return (
                 <div className="space-y-6 mt-4">
@@ -5893,6 +5957,116 @@ export default function OperationDetailPage() {
               );
             })()}
             {customerPayments.length === 0 && <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">No payments yet.</div>}
+
+            {/* Booking Payment History (Read-only mirror from linked Booking(s) with exact dates) */}
+            {(() => {
+              const linkedBookings: any[] = [];
+              const seenIds = new Set<string>();
+              [...(op.bookings || []), ...(op.booking ? [op.booking] : [])].forEach((b: any) => {
+                if (!b?._id || seenIds.has(String(b._id))) return;
+                seenIds.add(String(b._id));
+                linkedBookings.push(b);
+              });
+
+              const historyRows = linkedBookings
+                .flatMap((b: any, bIdx: number) => {
+                  const custName =
+                    b?.primaryTraveller?.firstName
+                      ? `${b.primaryTraveller.firstName} ${b.primaryTraveller.lastName || ""}`.trim()
+                      : op.customers?.[bIdx]?.name || op.customer?.name || "Customer";
+                  return (b.paymentHistory || []).map((h: any, idx: number) => ({
+                    ...h,
+                    bookingMongoId: b._id,
+                    bookingCode: b.bookingId || String(b._id),
+                    customerName: custName,
+                    _key: `${b._id}-${idx}`,
+                  }));
+                })
+                .sort((a: any, b: any) => {
+                  const da = a.date ? new Date(a.date).getTime() : 0;
+                  const db = b.date ? new Date(b.date).getTime() : 0;
+                  return db - da;
+                });
+
+              const historyTotal = historyRows
+                .filter((r: any) => !r.status || r.status.toLowerCase() === "success" || r.status.toLowerCase() === "paid")
+                .reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
+
+              if (linkedBookings.length === 0) return null;
+
+              return (
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 mt-4 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+                    <div>
+                      <p className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
+                        <Receipt size={14} className="text-cyan-600" />
+                        Booking Payment History (With Dates)
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Exact transaction log synced from linked Booking{linkedBookings.length > 1 ? "s" : ""} — unaffected by advance allocations.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {historyRows.length > 0 && (
+                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                          {historyRows.length} {historyRows.length === 1 ? "Entry" : "Entries"} · {formatCurrency(historyTotal)}
+                        </span>
+                      )}
+                      {linkedBookings.map((b: any) => (
+                        <Link
+                          key={b._id}
+                          href={`/bookings/${b._id}`}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-lg transition-colors"
+                        >
+                          <span>{b.bookingId || "View Booking"}</span>
+                          <ExternalLink size={11} />
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+
+                  {historyRows.length > 0 ? (
+                    <div className="divide-y divide-slate-100">
+                      {historyRows.map((p: any) => (
+                        <div key={p._key} className="flex items-center justify-between py-2.5 gap-3">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="text-sm font-semibold text-slate-800">{formatCurrency(Number(p.amount) || 0)}</p>
+                              {linkedBookings.length > 1 && (
+                                <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded">
+                                  {p.customerName} ({p.bookingCode})
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-500 truncate">
+                              {p.method || "Payment"} {p.transactionId ? `· ${p.transactionId}` : ""}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-xs font-medium text-slate-600">
+                              {p.date ? formatDateTime(p.date) : "Date not recorded"}
+                            </p>
+                            <span
+                              className={`inline-block mt-0.5 text-[10px] font-semibold px-2 py-0.5 rounded-full capitalize ${
+                                (p.status || "").toLowerCase() === "success" || (p.status || "").toLowerCase() === "paid"
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : (p.status || "").toLowerCase() === "failed"
+                                    ? "bg-red-100 text-red-700"
+                                    : "bg-amber-100 text-amber-700"
+                              }`}
+                            >
+                              {p.status || "recorded"}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-400 text-center py-4">No booking payment history records yet</p>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
 
