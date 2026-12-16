@@ -80,7 +80,7 @@ interface Activity {
   transfers?: ActivityTransfer[];
 }
 interface CPayment { _id: string; milestone: string; category?: 'all' | 'flight' | 'hotel' | 'land' | 'visa' | 'insurance' | 'misc'; amount: number; paidAmount: number; dueDate: string; paidDate: string; status: string; financeStatus: string; paymentLinkEnabled: boolean; paymentLink: string; paymentMode: string; transactionId: string; remarks?: string; _isManual?: boolean; booking?: any; }
-interface OpData { _id: string; operationId: string; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
+interface OpData { _id: string; operationId: string; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
 
 export const getWebsiteBaseUrl = (_brand?: string, _bookingId?: string, _operationId?: string) => {
   const envUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
@@ -1895,15 +1895,27 @@ export default function OperationDetailPage() {
     }
   }
 
-  // Smart Virtual Pool distribution across components (Priority: Flight -> Visa -> Insurance -> Hotel/Land -> Misc)
+  // Smart Virtual Pool distribution across components (uses saved non-destructive advanceAllotments if present, else waterfall)
+  const savedAllot = op.advanceAllotments;
+  const hasSavedAllot = Boolean(
+    savedAllot &&
+    ((savedAllot.flight || 0) + (savedAllot.visa || 0) + (savedAllot.insurance || 0) + (savedAllot.hotel || 0) + (savedAllot.land || 0) + (savedAllot.misc || 0)) > 0
+  );
+
   let remainingPoolCalc = generalPaid;
-  const flightPoolCovered = Math.min(remainingPoolCalc, Math.max(0, flightBilled - flightPaid));
+  const flightPoolCovered = hasSavedAllot
+    ? Math.min(remainingPoolCalc, Math.max(0, Number(savedAllot?.flight || 0)))
+    : Math.min(remainingPoolCalc, Math.max(0, flightBilled - flightPaid));
   remainingPoolCalc = Math.max(0, remainingPoolCalc - flightPoolCovered);
 
-  const visaPoolCovered = Math.min(remainingPoolCalc, Math.max(0, visaBilled - visaPaid));
+  const visaPoolCovered = hasSavedAllot
+    ? Math.min(remainingPoolCalc, Math.max(0, Number(savedAllot?.visa || 0)))
+    : Math.min(remainingPoolCalc, Math.max(0, visaBilled - visaPaid));
   remainingPoolCalc = Math.max(0, remainingPoolCalc - visaPoolCovered);
 
-  const insPoolCovered = Math.min(remainingPoolCalc, Math.max(0, insuranceBilled - insurancePaid));
+  const insPoolCovered = hasSavedAllot
+    ? Math.min(remainingPoolCalc, Math.max(0, Number(savedAllot?.insurance || 0)))
+    : Math.min(remainingPoolCalc, Math.max(0, insuranceBilled - insurancePaid));
   remainingPoolCalc = Math.max(0, remainingPoolCalc - insPoolCovered);
 
   let hotelPoolCovered = 0;
@@ -1911,17 +1923,25 @@ export default function OperationDetailPage() {
   let combinedLandHotelPoolCovered = 0;
 
   if (isMergedHotelLand) {
-    combinedLandHotelPoolCovered = Math.min(remainingPoolCalc, Math.max(0, combinedLandHotelBilled - combinedLandHotelPaid));
+    combinedLandHotelPoolCovered = hasSavedAllot
+      ? Math.min(remainingPoolCalc, Math.max(0, Number(savedAllot?.land || 0) + Number(savedAllot?.hotel || 0)))
+      : Math.min(remainingPoolCalc, Math.max(0, combinedLandHotelBilled - combinedLandHotelPaid));
     remainingPoolCalc = Math.max(0, remainingPoolCalc - combinedLandHotelPoolCovered);
   } else {
-    hotelPoolCovered = Math.min(remainingPoolCalc, Math.max(0, hotelBilled - hotelPaid));
+    hotelPoolCovered = hasSavedAllot
+      ? Math.min(remainingPoolCalc, Math.max(0, Number(savedAllot?.hotel || 0)))
+      : Math.min(remainingPoolCalc, Math.max(0, hotelBilled - hotelPaid));
     remainingPoolCalc = Math.max(0, remainingPoolCalc - hotelPoolCovered);
 
-    landPoolCovered = Math.min(remainingPoolCalc, Math.max(0, landBilled - landPaid));
+    landPoolCovered = hasSavedAllot
+      ? Math.min(remainingPoolCalc, Math.max(0, Number(savedAllot?.land || 0)))
+      : Math.min(remainingPoolCalc, Math.max(0, landBilled - landPaid));
     remainingPoolCalc = Math.max(0, remainingPoolCalc - landPoolCovered);
   }
 
-  const miscPoolCovered = Math.min(remainingPoolCalc, Math.max(0, miscBilled - miscPaid));
+  const miscPoolCovered = hasSavedAllot
+    ? Math.min(remainingPoolCalc, Math.max(0, Number(savedAllot?.misc || 0)))
+    : Math.min(remainingPoolCalc, Math.max(0, miscBilled - miscPaid));
   remainingPoolCalc = Math.max(0, remainingPoolCalc - miscPoolCovered);
 
   const netFlightPending = Math.max(0, flightBilled - flightPaid - flightPoolCovered);
@@ -1933,6 +1953,18 @@ export default function OperationDetailPage() {
   const netMiscPending = Math.max(0, miscBilled - miscPaid - miscPoolCovered);
 
   const openAllotModal = () => {
+    if (hasSavedAllot) {
+      setAllotAmounts({
+        flight: flightPoolCovered,
+        land: isMergedHotelLand ? combinedLandHotelPoolCovered : landPoolCovered,
+        hotel: isMergedHotelLand ? 0 : hotelPoolCovered,
+        visa: visaPoolCovered,
+        insurance: insPoolCovered,
+        misc: miscPoolCovered,
+      });
+      setAllotModalOpen(true);
+      return;
+    }
     let pool = generalPaid;
     const f = Math.min(pool, Math.max(0, flightBilled - flightPaid));
     pool = Math.max(0, pool - f);
@@ -2045,14 +2077,14 @@ export default function OperationDetailPage() {
   };
 
   const handleResetToPool = async () => {
-    if (!confirm("Are you sure you want to merge all categorized payments back into the general advance pool?")) return;
+    if (!confirm("Reset custom component allocation back to auto general advance pool? (Customer payment cards will not be altered or combined.)")) return;
     setAllotting(true);
     try {
       await api.post(`/operations/${id}/customer-payments/allot`, { resetToPool: true });
       setAllotModalOpen(false);
       fetchAll();
     } catch (err: any) {
-      alert(err?.response?.data?.message || "Failed to reset payments to pool");
+      alert(err?.response?.data?.message || "Failed to reset advance allocation");
     } finally {
       setAllotting(false);
     }
@@ -7048,7 +7080,7 @@ export default function OperationDetailPage() {
                   <span>⚡</span> Allot Advance Payments to Components
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Transfer unassigned general advances to Flights, Land Package, Hotels, etc.
+                  Assign unassigned general advances across Flights, Land Package, Hotels, Visa, etc. (Payment cards remain intact.)
                 </p>
               </div>
               <button
@@ -7328,7 +7360,7 @@ export default function OperationDetailPage() {
                 disabled={allotting}
                 className="text-xs font-semibold text-slate-500 hover:text-red-600 transition underline disabled:opacity-50"
               >
-                Reset All Payments to Pool
+                Reset Component Breakdown
               </button>
               <div className="flex gap-2">
                 <button
@@ -7344,7 +7376,7 @@ export default function OperationDetailPage() {
                   disabled={allotting || ((allotAmounts.flight || 0) + (allotAmounts.land || 0) + (allotAmounts.hotel || 0) + (allotAmounts.visa || 0) + (allotAmounts.insurance || 0) + (allotAmounts.misc || 0)) <= 0 || ((allotAmounts.flight || 0) + (allotAmounts.land || 0) + (allotAmounts.hotel || 0) + (allotAmounts.visa || 0) + (allotAmounts.insurance || 0) + (allotAmounts.misc || 0)) > generalPaid}
                   className="px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-700 text-white transition flex items-center gap-1.5 disabled:opacity-50 shadow-xs"
                 >
-                  {allotting ? "Allotting..." : "Confirm & Allot in Database"}
+                  {allotting ? "Saving..." : "Save Advance Allocation"}
                 </button>
               </div>
             </div>
