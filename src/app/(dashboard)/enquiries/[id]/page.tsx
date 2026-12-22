@@ -3074,51 +3074,51 @@ export default function EnquiryDetailPage() {
                               </button>
 
                               {/* Secondary Actions Toolbar */}
-                              <div className="grid grid-cols-5 gap-1.5 pt-1.5 border-t border-slate-200/60">
+                              <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-slate-200/60">
                                 <button
                                   type="button"
                                   onClick={() => handleCopyItineraryLink(pkg._id)}
-                                  className="flex items-center justify-center gap-1 text-[11px] font-medium bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 h-7 rounded-md transition-colors shadow-2xs"
+                                  className="flex-1 min-w-[68px] flex items-center justify-center gap-1 text-[11px] font-medium bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 h-7 px-2 rounded-md transition-colors shadow-2xs"
                                   title="Copy customer itinerary link"
                                 >
-                                  <Copy size={11} className={copiedItineraryId === pkg._id ? "text-emerald-600" : "text-slate-500"} />
+                                  <Copy size={11} className={copiedItineraryId === pkg._id ? "text-emerald-600 shrink-0" : "text-slate-500 shrink-0"} />
                                   <span className="truncate">{copiedItineraryId === pkg._id ? "Copied!" : "Copy"}</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleDownloadItineraryPdf(pkg._id)}
                                   disabled={downloadingPdfId === pkg._id}
-                                  className="flex items-center justify-center gap-1 text-[11px] font-medium bg-white hover:bg-cyan-50 border border-slate-200 hover:border-cyan-200 text-cyan-700 h-7 rounded-md transition-colors shadow-2xs disabled:opacity-50"
+                                  className="flex-1 min-w-[64px] flex items-center justify-center gap-1 text-[11px] font-medium bg-white hover:bg-cyan-50 border border-slate-200 hover:border-cyan-200 text-cyan-700 h-7 px-2 rounded-md transition-colors shadow-2xs disabled:opacity-50"
                                   title="Download itinerary PDF"
                                 >
                                   {downloadingPdfId === pkg._id ? (
-                                    <Loader2 size={11} className="animate-spin text-cyan-600" />
+                                    <Loader2 size={11} className="animate-spin text-cyan-600 shrink-0" />
                                   ) : (
-                                    <Download size={11} className="text-cyan-600" />
+                                    <Download size={11} className="text-cyan-600 shrink-0" />
                                   )}
                                   <span className="truncate">{downloadingPdfId === pkg._id ? "PDF..." : "PDF"}</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleRenameItinerary(pkg._id, pkg.name)}
-                                  className="flex items-center justify-center gap-1 text-[11px] font-medium bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-200 text-slate-700 hover:text-amber-700 h-7 rounded-md transition-colors shadow-2xs"
+                                  className="flex-1 min-w-[74px] flex items-center justify-center gap-1 text-[11px] font-medium bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-200 text-slate-700 hover:text-amber-700 h-7 px-2 rounded-md transition-colors shadow-2xs"
                                   title="Rename itinerary title"
                                 >
-                                  <Tag size={11} className="text-slate-500" />
+                                  <Tag size={11} className="text-slate-500 shrink-0" />
                                   <span className="truncate">Rename</span>
                                 </button>
                                 <Link
                                   href={`/itineraries/${pkg._id}/edit`}
-                                  className="flex items-center justify-center gap-1 text-[11px] font-medium bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 h-7 rounded-md transition-colors shadow-2xs text-center"
+                                  className="flex-1 min-w-[60px] flex items-center justify-center gap-1 text-[11px] font-medium bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 h-7 px-2 rounded-md transition-colors shadow-2xs text-center"
                                   title="Edit itinerary"
                                 >
-                                  <Edit2 size={11} className="text-slate-500" />
+                                  <Edit2 size={11} className="text-slate-500 shrink-0" />
                                   <span>Edit</span>
                                 </Link>
                                 <button
                                   type="button"
                                   onClick={() => handleDelink(pkg._id)}
-                                  className="flex items-center justify-center gap-1 text-[11px] font-medium bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 h-7 rounded-md transition-colors shadow-2xs"
+                                  className="flex-1 min-w-[64px] flex items-center justify-center gap-1 text-[11px] font-medium bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 h-7 px-2 rounded-md transition-colors shadow-2xs"
                                   title="Delink itinerary from enquiry"
                                 >
                                   <span>Delink</span>
@@ -3128,47 +3128,48 @@ export default function EnquiryDetailPage() {
                           ))}
                         </div>
                       ) : enquiry.packageName && (
-                        <div className="flex items-center justify-between mt-2">
-                          <p className="flex items-center gap-2 text-sm text-cyan-600 font-medium">
-                            <Package size={13} className="shrink-0" /> {enquiry.packageName}
+                        <div className="flex flex-col gap-2 mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                          <p className="flex items-start gap-2 text-xs text-cyan-700 font-semibold leading-snug break-words">
+                            <Package size={14} className="shrink-0 text-cyan-600 mt-0.5" />
+                            <span className="min-w-0">{enquiry.packageName}</span>
                           </p>
                           {enquiry.package && typeof enquiry.package === 'object' && '_id' in enquiry.package && (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-200/70">
                               <button
                                 type="button"
                                 onClick={() => handleRenameItinerary((enquiry.package as any)._id, enquiry.packageName || "")}
-                                className="text-[11px] bg-amber-50 text-amber-800 px-2 py-1 rounded-md hover:bg-amber-100 transition-colors font-semibold flex items-center gap-1 border border-amber-200"
+                                className="text-[11px] bg-amber-50 text-amber-800 px-2.5 py-1 rounded-md hover:bg-amber-100 transition-colors font-semibold flex items-center gap-1 border border-amber-200 whitespace-nowrap"
                                 title="Rename itinerary title"
                               >
-                                <Tag size={11} /> Rename
+                                <Tag size={11} className="shrink-0" /> Rename
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleCopyItineraryLink((enquiry.package as any)._id)}
-                                className="text-[11px] bg-emerald-50 text-emerald-700 px-2 py-1 rounded-md hover:bg-emerald-100 transition-colors font-semibold flex items-center gap-1 border border-emerald-200"
+                                className="text-[11px] bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-md hover:bg-emerald-100 transition-colors font-semibold flex items-center gap-1 border border-emerald-200 whitespace-nowrap"
                                 title="Copy customer itinerary link"
                               >
-                                <Copy size={11} /> {copiedItineraryId === (enquiry.package as any)._id ? "Copied!" : "Copy Link"}
+                                <Copy size={11} className="shrink-0" /> {copiedItineraryId === (enquiry.package as any)._id ? "Copied!" : "Copy Link"}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDownloadItineraryPdf((enquiry.package as any)._id)}
                                 disabled={downloadingPdfId === (enquiry.package as any)._id}
-                                className="text-[11px] bg-cyan-50 text-cyan-700 px-2 py-1 rounded-md hover:bg-cyan-100 transition-colors font-semibold flex items-center gap-1 border border-cyan-200 disabled:opacity-50"
+                                className="text-[11px] bg-cyan-50 text-cyan-700 px-2.5 py-1 rounded-md hover:bg-cyan-100 transition-colors font-semibold flex items-center gap-1 border border-cyan-200 disabled:opacity-50 whitespace-nowrap"
                                 title="Download itinerary PDF"
                               >
                                 {downloadingPdfId === (enquiry.package as any)._id ? (
-                                  <Loader2 size={11} className="animate-spin text-cyan-600" />
+                                  <Loader2 size={11} className="animate-spin text-cyan-600 shrink-0" />
                                 ) : (
-                                  <Download size={11} className="text-cyan-600" />
+                                  <Download size={11} className="text-cyan-600 shrink-0" />
                                 )}
                                 PDF
                               </button>
                               <Link
                                 href={`/itineraries/${(enquiry.package as any)._id}/edit`}
-                                className="text-[11px] bg-cyan-50 text-cyan-700 px-2 py-1 rounded-md hover:bg-cyan-100 transition-colors font-semibold border border-cyan-100"
+                                className="text-[11px] bg-cyan-50 text-cyan-700 px-2.5 py-1 rounded-md hover:bg-cyan-100 transition-colors font-semibold border border-cyan-200 inline-flex items-center gap-1 whitespace-nowrap"
                               >
-                                Edit
+                                <Edit2 size={11} className="shrink-0" /> Edit
                               </Link>
                             </div>
                           )}
