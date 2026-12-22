@@ -318,14 +318,14 @@ export default function MicroBookingsListPage() {
             <table className="w-full">
               <thead>
                 <tr className="text-left text-xs font-medium text-slate-500 uppercase tracking-wider bg-slate-50">
-                  <th className="px-5 py-3">Ref ID</th>
-                  <th className="px-5 py-3">Title &amp; Services</th>
-                  <th className="px-5 py-3">Client</th>
-                  <th className="px-5 py-3">Travel Date</th>
-                  <th className="px-5 py-3">Billed / Profit</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Created</th>
-                  <th className="px-5 py-3">Quick Actions</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Ref ID</th>
+                  <th className="px-4 py-3 min-w-[210px]">Title &amp; Services</th>
+                  <th className="px-4 py-3 min-w-[200px] whitespace-nowrap">Client</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Travel Date</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Billed / Profit</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Status</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Created</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Quick Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -350,7 +350,7 @@ export default function MicroBookingsListPage() {
                     const profit = billed - (op.totalVendorCost || 0);
                     return (
                       <tr key={op._id} className="hover:bg-slate-50">
-                        <td className="px-5 py-4">
+                        <td className="px-4 py-4 whitespace-nowrap">
                           <Link
                             href={`/operations/${op._id}`}
                             className="font-mono text-sm font-bold text-cyan-700 hover:underline"
@@ -369,8 +369,8 @@ export default function MicroBookingsListPage() {
                             </span>
                           </div>
                         </td>
-                        <td className="px-5 py-4">
-                          <p className="text-sm font-medium text-slate-800 max-w-[230px] truncate" title={title}>
+                        <td className="px-4 py-4 min-w-[210px]">
+                          <p className="text-sm font-medium text-slate-800 max-w-[240px] truncate" title={title}>
                             {title}
                           </p>
                           <div className="flex flex-wrap gap-1 mt-1">
@@ -384,22 +384,22 @@ export default function MicroBookingsListPage() {
                             ))}
                           </div>
                         </td>
-                        <td className="px-5 py-4">
-                          <p className="text-sm font-medium text-slate-700">{guest.name || "—"}</p>
-                          <p className="text-xs text-slate-400">
-                            {guest.phone || guest.email || ""} · {guest.pax || 1} pax
+                        <td className="px-4 py-4 min-w-[200px]">
+                          <p className="text-sm font-semibold text-slate-800 whitespace-nowrap">{guest.name || "—"}</p>
+                          <p className="text-xs text-slate-500 whitespace-nowrap mt-0.5">
+                            {guest.phone || guest.email || "—"} · {guest.pax || 1} pax
                           </p>
                         </td>
-                        <td className="px-5 py-4 text-sm text-slate-600 whitespace-nowrap">
+                        <td className="px-4 py-4 text-sm text-slate-600 whitespace-nowrap">
                           {op.travelDates?.start ? formatDate(op.travelDates.start) : "—"}
                         </td>
-                        <td className="px-5 py-4 whitespace-nowrap">
+                        <td className="px-4 py-4 whitespace-nowrap">
                           <p className="text-sm font-semibold text-slate-800">{formatCurrency(billed)}</p>
                           <p className={`text-xs font-medium ${profit >= 0 ? "text-emerald-600" : "text-red-600"}`}>
                             Profit: {formatCurrency(profit)}
                           </p>
                         </td>
-                        <td className="px-5 py-4">
+                        <td className="px-4 py-4 whitespace-nowrap">
                           <span
                             className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize whitespace-nowrap ${
                               STATUS_BADGE[op.status] || "bg-slate-100 text-slate-600"
@@ -408,10 +408,10 @@ export default function MicroBookingsListPage() {
                             {op.status.replace("-", " ")}
                           </span>
                         </td>
-                        <td className="px-5 py-4 text-xs text-slate-500 whitespace-nowrap">
+                        <td className="px-4 py-4 text-xs text-slate-500 whitespace-nowrap">
                           {formatDate(op.createdAt)}
                         </td>
-                        <td className="px-5 py-4">
+                        <td className="px-4 py-4 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <a
                               href={getClientLink(op)}
