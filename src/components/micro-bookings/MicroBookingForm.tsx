@@ -8,6 +8,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Eye,
+  EyeOff,
   ImagePlus,
   Loader2,
   Plus,
@@ -19,6 +21,11 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
+import ListInput from "@/components/ui/ListInput";
+import DayActivitiesInput, { DayActivityItem } from "@/components/ui/DayActivitiesInput";
+import ImageUpload, { MultiImageUpload } from "@/components/ui/ImageUpload";
+import TimePicker from "@/components/ui/TimePicker";
+import TemplateControls from "@/components/ui/TemplateControls";
 import {
   AirlineBrandMeta,
   AirlineLogoBadge,
@@ -27,7 +34,6 @@ import {
   loadCustomAirlines,
   saveCustomAirline,
 } from "@/components/micro-bookings/airlineLogos";
-import { ServiceIcon } from "@/components/micro-bookings/MicroVoucherModal";
 import {
   HSN_SAC_DEFAULTS,
   MicroServiceType,
@@ -35,73 +41,28 @@ import {
   SERVICE_CONFIG,
 } from "@/components/micro-bookings/mockData";
 
-/**
- * Customer / Quote-facing specs only — matches how Packages & Custom Itineraries separate
- * package/quote creation from Post-Sales Ops execution (vendors, costs, confirmations, payments, GST invoice).
- */
-const QUOTE_SERVICE_FIELDS: Record<
-  MicroServiceType,
-  { key: string; label: string; placeholder: string; required?: boolean; options?: string[] }[]
-> = {
-  flight: [
-    { key: "airline", label: "Airline Name", placeholder: "e.g. VietJet Air / IndiGo", required: true },
-    { key: "flightNumber", label: "Flight Number", placeholder: "e.g. VJ 511 / VZ 983", required: true },
-    { key: "aircraft", label: "Aircraft (Optional)", placeholder: "e.g. Airbus A321" },
-    { key: "from", label: "Departure Airport & Terminal", placeholder: "e.g. Mumbai (CSIA T2)", required: true },
-    { key: "to", label: "Arrival Airport & Terminal", placeholder: "e.g. Hanoi (Noibai T2)", required: true },
-    { key: "schedule", label: "Timing (Dep → Arr)", placeholder: "e.g. 04:15 → 10:00", required: true },
-    { key: "stops", label: "Stops", placeholder: "Non Stop", options: ["Non Stop", "1 Stop", "2 Stops"] },
-    { key: "duration", label: "Total Duration", placeholder: "e.g. 4h 15m / 8h 35m" },
-    { key: "layover", label: "Layover / Stop Details (Optional)", placeholder: "e.g. 3h 00m Layover in Bangkok" },
-    { key: "cabinBaggage", label: "Cabin Baggage", placeholder: "e.g. 7 Kgs / Adult" },
-    { key: "checkinBaggage", label: "Check-In Baggage", placeholder: "e.g. 30 Kgs / Adult" },
-    { key: "cabinClass", label: "Cabin Class", placeholder: "e.g. Economy / Eco" },
-    { key: "fareRule", label: "Fare Rule", placeholder: "e.g. Non-Refundable / Dynamic Fare" },
-  ],
-  hotel: [
-    { key: "hotelName", label: "Hotel / Resort Name", placeholder: "e.g. JW Marriott Marquis", required: true },
-    { key: "city", label: "City / Destination", placeholder: "e.g. Business Bay, Dubai", required: true },
-    { key: "checkIn", label: "Check-In Date & Time", placeholder: "e.g. 27 Dec 2026 (03:00 PM)", required: true },
-    { key: "checkOut", label: "Check-Out Date & Time", placeholder: "e.g. 30 Dec 2026 (12:00 PM)", required: true },
-    { key: "roomCategories", label: "Room Categories & Count", placeholder: "e.g. 1x Deluxe Family King + Extra Bed", required: true },
-    { key: "mealPlan", label: "Meal Plan", placeholder: "e.g. CP (Daily Breakfast)" },
-    { key: "nights", label: "Total Nights", placeholder: "e.g. 3 Nights" },
-  ],
-  activity: [
-    { key: "activityName", label: "Activity / Sightseeing Title", placeholder: "e.g. Burj Khalifa At The Top", required: true },
-    { key: "venue", label: "Venue / Pickup Point", placeholder: "e.g. Dubai Mall Lower Ground", required: true },
-    { key: "date", label: "Activity Date", placeholder: "e.g. 28 Dec 2026", required: true },
-    { key: "timeSlot", label: "Time Slot", placeholder: "e.g. 05:30 PM – 07:00 PM", required: true },
-    { key: "inclusions", label: "Inclusions", placeholder: "e.g. Fast-track entry, Level 124 & 125, Wi-Fi" },
-  ],
-  train: [
-    { key: "trainNameNo", label: "Train Name & Number", placeholder: "e.g. 20643 Vande Bharat Exp", required: true },
-    { key: "from", label: "Boarding Station", placeholder: "e.g. Chennai Central (MAS)", required: true },
-    { key: "to", label: "Destination Station", placeholder: "e.g. Coimbatore Jn (CBE)", required: true },
-    { key: "schedule", label: "Departure → Arrival Schedule", placeholder: "e.g. 14 Dec · 02:15 PM → 08:15 PM", required: true },
-    { key: "travelClass", label: "Class", placeholder: "e.g. Executive Chair (EC)", required: true },
-  ],
-  cab: [
-    {
-      key: "transportMode",
-      label: "Transport Mode",
-      placeholder: "Select mode...",
-      required: true,
-      options: [
-        "Private Car / SUV",
-        "AC Bus / Volvo Coach",
-        "Ferry / Speed Boat",
-        "Shared Vehicle (SIC)",
-        "Tempo Traveller / Minibus",
-      ],
-    },
-    { key: "vehicleType", label: "Vehicle / Vessel / Coach Type", placeholder: "e.g. Innova Crysta / Makruzz Ferry / Volvo B11R", required: true },
-    { key: "sharingType", label: "Allocation Type", placeholder: "e.g. Private / Shared SIC / Reserved Seats" },
-    { key: "pickup", label: "Pickup / Boarding Point", placeholder: "e.g. Haddo Jetty / Dubai Airport T3", required: true },
-    { key: "drop", label: "Drop-off / Arrival Point", placeholder: "e.g. Havelock Jetty / Hotel Lobby", required: true },
-    { key: "dateTime", label: "Schedule (Date & Time)", placeholder: "e.g. 21 Dec 2026 · 08:00 AM → 09:30 AM", required: true },
-  ],
-};
+interface HotelOptionItem {
+  optionId: string;
+  isDefault?: boolean;
+  name: string;
+  rating?: string;
+  roomType?: string;
+  priceDifference: number;
+  remark?: string;
+}
+
+interface RoomCategoryItem {
+  roomType: string;
+  rooms: number;
+}
+
+interface TransferLegItem {
+  from: string;
+  to: string;
+  stops: string[];
+  transferType: string;
+  vehicleType: string;
+}
 
 interface DraftServiceRow {
   uid: string;
@@ -111,7 +72,7 @@ interface DraftServiceRow {
   sellingPrice: string;
   logoUrl: string;
   optionGroup: string;
-  details: Record<string, string>;
+  details: Record<string, any>;
 }
 
 function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
@@ -122,19 +83,80 @@ function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
     train: "5600",
     cab: "4500",
   };
+  const today = new Date().toISOString().split("T")[0];
+  const initialDetails: Record<MicroServiceType, Record<string, any>> = {
+    flight: {
+      airline: "",
+      flightNumber: "",
+      from: "",
+      to: "",
+      departure: "",
+      arrival: "",
+      stops: "Non Stop",
+      duration: "",
+      layover: "",
+      cabinBaggage: "7 Kgs",
+      checkinBaggage: "15 Kgs",
+      cabinClass: "Economy",
+      fareRule: "",
+      points: [] as string[],
+    },
+    train: {
+      trainNameNo: "",
+      from: "",
+      to: "",
+      departure: "",
+      arrival: "",
+      travelClass: "Executive Chair (EC)",
+      points: [] as string[],
+    },
+    hotel: {
+      hotelName: "",
+      city: "",
+      rating: "4-Star",
+      nights: "3",
+      checkIn: today,
+      checkOut: today,
+      mealPlan: "CP (Breakfast)",
+      roomCategories: [{ roomType: "Deluxe Room", rooms: 1 }] as RoomCategoryItem[],
+      remark: "",
+      showRemarkToCustomer: true,
+      hasOptions: false,
+      options: [] as HotelOptionItem[],
+      images: [] as string[],
+    },
+    activity: {
+      activityName: "",
+      venue: "",
+      timeSlot: "",
+      activityItems: [] as DayActivityItem[],
+      inclusionsList: [] as string[],
+      images: [] as string[],
+    },
+    cab: {
+      title: "",
+      transportMode: "Private Transfer",
+      vehicleType: "Innova Crysta",
+      pickup: "",
+      drop: "",
+      legs: [{ from: "", to: "", stops: [], transferType: "Private Transfer", vehicleType: "SUV" }] as TransferLegItem[],
+      detailPoints: [] as string[],
+      images: [] as string[],
+    },
+  };
   return {
     uid: `ROW-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     serviceType: type,
-    serviceDate: new Date().toISOString().split("T")[0],
+    serviceDate: today,
     sellingPrice: defaultSell[type],
     logoUrl: "",
     optionGroup: "Primary Itinerary",
-    details: {},
+    details: initialDetails[type],
   };
 }
 
-type MicroFormTab = "client" | "basic" | "services";
-type ServiceSubTab = "all" | MicroServiceType;
+type MicroFormTab = "client" | "basic" | "media" | "services" | "content";
+type ServiceSubTab = "flights" | "stay" | "activity" | "transfers";
 
 export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const router = useRouter();
@@ -143,8 +165,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const [loadingInitial, setLoadingInitial] = useState(isEdit);
   const [operationCode, setOperationCode] = useState("");
   const [activeTab, setActiveTab] = useState<MicroFormTab>("client");
-  const [serviceSubTab, setServiceSubTab] = useState<ServiceSubTab>("all");
+  const [serviceSubTab, setServiceSubTab] = useState<ServiceSubTab>("flights");
   const [bookingMode, setBookingMode] = useState<"booking" | "quote">("quote");
+
   const [customAirlines, setCustomAirlines] = useState<AirlineBrandMeta[]>(() => loadCustomAirlines());
   const [logoCreatorIdx, setLogoCreatorIdx] = useState<number | null>(null);
   const [newAirlineName, setNewAirlineName] = useState("");
@@ -152,18 +175,28 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const [newAirlineColor, setNewAirlineColor] = useState("#D91B23");
   const [newAirlineLogoUrl, setNewAirlineLogoUrl] = useState("");
 
+  // Client & Basic
   const [bookingTitle, setBookingTitle] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [salespersonId, setSalespersonId] = useState("");
   const [salesStaff, setSalesStaff] = useState<{ _id: string; firstName: string; lastName: string }[]>([]);
   const [notes, setNotes] = useState("");
+
+  // Media & Package Content Tabs
+  const [heroImage, setHeroImage] = useState("");
+  const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [highlights, setHighlights] = useState<string[]>([]);
+  const [inclusions, setInclusions] = useState<string[]>([]);
+  const [exclusions, setExclusions] = useState<string[]>([]);
+  const [policies, setPolicies] = useState<string[]>([]);
+
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [saveSuccess, setSaveSuccess] = useState("");
 
   const [travellers, setTravellers] = useState<MicroTraveller[]>([
-    { id: "T-1", name: "", type: "adult", age: 32, idNumber: "" },
+    { id: "T-1", name: "", type: "adult", age: 32 },
   ]);
 
   const [services, setServices] = useState<DraftServiceRow[]>([makeEmptyService("flight")]);
@@ -177,7 +210,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     }).catch(() => {});
   }, []);
 
-  // Edit mode loader
+  // Load existing data in Edit Mode
   useEffect(() => {
     if (!operationId) return;
     setLoadingInitial(true);
@@ -198,6 +231,13 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       if (op.salesperson?._id) setSalespersonId(op.salesperson._id);
       setNotes(op.notes || meta.notes || "");
 
+      setHeroImage(meta.heroImage || "");
+      setGalleryImages(Array.isArray(meta.galleryImages) ? meta.galleryImages : []);
+      setHighlights(Array.isArray(meta.highlights) ? meta.highlights : []);
+      setInclusions(Array.isArray(meta.inclusions) ? meta.inclusions : []);
+      setExclusions(Array.isArray(meta.exclusions) ? meta.exclusions : []);
+      setPolicies(Array.isArray(meta.policies) ? meta.policies : []);
+
       if (Array.isArray(meta.travellers) && meta.travellers.length > 0) {
         setTravellers(
           meta.travellers.map((t: any, idx: number) => ({
@@ -205,7 +245,6 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             name: t.name || "",
             type: t.type === "child" || t.type === "infant" ? t.type : "adult",
             age: t.age,
-            idNumber: t.idNumber || t.passportNumber || "",
             phone: t.phone,
           }))
         );
@@ -217,39 +256,62 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       (d.transports || []).forEach((tr: any) => {
         const sType: MicroServiceType = tr.type === "train" ? "train" : tr.type === "flight" ? "flight" : "cab";
         const leg = tr.legs?.[0] || {};
-        loadedRows.push({
-          uid: tr._id,
-          existingId: tr._id,
-          serviceType: sType,
-          serviceDate: (tr.serviceDate || leg.date || op.travelDates?.start || "").toString().split("T")[0] || "",
-          sellingPrice: String(tr.sellingPrice ?? 0),
-          logoUrl: tr.logoUrl || "",
-          optionGroup: tr.optionGroup || "Primary Itinerary",
-          details: {
-            ...(tr.details || {}),
-            ...(sType === "flight"
-              ? {
-                  airline: tr.details?.airline || tr.airline || leg.airline || "",
-                  flightNumber: tr.details?.flightNumber || tr.flightNumber || leg.flightNumber || "",
-                  from: tr.details?.from || leg.from || "",
-                  to: tr.details?.to || leg.to || "",
-                }
-              : sType === "train"
-              ? {
-                  trainNameNo: tr.details?.trainNameNo || tr.airline || tr.title || "",
-                  from: tr.details?.from || leg.from || "",
-                  to: tr.details?.to || leg.to || "",
-                }
-              : {
-                  pickup: tr.details?.pickup || leg.from || "",
-                  drop: tr.details?.drop || leg.to || "",
-                  vehicleType: tr.details?.vehicleType || leg.vehicleType || "",
-                }),
-          },
-        });
+        const det = tr.details || {};
+        if (sType === "cab") {
+          const legs: TransferLegItem[] = Array.isArray(det.legs) && det.legs.length > 0
+            ? det.legs
+            : [{
+                from: det.pickup || leg.from || "",
+                to: det.drop || leg.to || "",
+                stops: [],
+                transferType: det.transportMode || "Private Transfer",
+                vehicleType: det.vehicleType || leg.vehicleType || "",
+              }];
+          loadedRows.push({
+            uid: tr._id,
+            existingId: tr._id,
+            serviceType: "cab",
+            serviceDate: (tr.serviceDate || leg.date || op.travelDates?.start || "").toString().split("T")[0] || "",
+            sellingPrice: String(tr.sellingPrice ?? 0),
+            logoUrl: tr.logoUrl || "",
+            optionGroup: tr.optionGroup || "Primary Itinerary",
+            details: {
+              ...det,
+              title: det.title || tr.title || "",
+              transportMode: det.transportMode || "Private Transfer",
+              vehicleType: det.vehicleType || leg.vehicleType || "",
+              legs,
+              detailPoints: Array.isArray(det.detailPoints) ? det.detailPoints : [],
+              images: Array.isArray(det.images) ? det.images : [],
+            },
+          });
+        } else {
+          const [dep, arr] = String(det.schedule || "").split("→").map((x) => x.trim());
+          loadedRows.push({
+            uid: tr._id,
+            existingId: tr._id,
+            serviceType: sType,
+            serviceDate: (tr.serviceDate || leg.date || op.travelDates?.start || "").toString().split("T")[0] || "",
+            sellingPrice: String(tr.sellingPrice ?? 0),
+            logoUrl: tr.logoUrl || "",
+            optionGroup: tr.optionGroup || "Primary Itinerary",
+            details: {
+              ...det,
+              airline: det.airline || tr.airline || leg.airline || "",
+              trainNameNo: det.trainNameNo || tr.airline || tr.title || "",
+              flightNumber: det.flightNumber || tr.flightNumber || leg.flightNumber || "",
+              from: det.from || leg.from || "",
+              to: det.to || leg.to || "",
+              departure: det.departure || dep || leg.departureTime || "",
+              arrival: det.arrival || arr || leg.arrivalTime || "",
+              points: Array.isArray(det.points) ? det.points : [],
+            },
+          });
+        }
       });
 
       (d.accommodations || []).forEach((acc: any) => {
+        const det = acc.details || {};
         loadedRows.push({
           uid: acc._id,
           existingId: acc._id,
@@ -259,16 +321,25 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           logoUrl: "",
           optionGroup: acc.optionGroup || "Primary Itinerary",
           details: {
-            ...(acc.details || {}),
-            hotelName: acc.details?.hotelName || acc.name || "",
-            city: acc.details?.city || acc.area || "",
-            roomCategories: acc.details?.roomCategories || acc.roomCategory || "",
-            mealPlan: acc.details?.mealPlan || acc.mealPlan || "",
+            ...det,
+            hotelName: det.hotelName || acc.name || "",
+            city: det.city || acc.area || "",
+            rating: det.rating || "4-Star",
+            nights: det.nights || String(acc.nights || 1),
+            checkIn: det.checkIn || (acc.checkIn ? String(acc.checkIn).split("T")[0] : ""),
+            checkOut: det.checkOut || (acc.checkOut ? String(acc.checkOut).split("T")[0] : ""),
+            mealPlan: det.mealPlan || acc.mealPlan || "CP",
+            roomCategories: Array.isArray(det.roomCategories) && det.roomCategories.length > 0
+              ? det.roomCategories
+              : [{ roomType: acc.roomCategory || det.roomCategory || "Deluxe Room", rooms: acc.rooms || 1 }],
+            options: Array.isArray(det.options) ? det.options : [],
+            images: Array.isArray(det.images) ? det.images : [],
           },
         });
       });
 
       (d.activities || []).forEach((act: any) => {
+        const det = act.details || {};
         loadedRows.push({
           uid: act._id,
           existingId: act._id,
@@ -278,20 +349,29 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           logoUrl: "",
           optionGroup: act.optionGroup || "Primary Itinerary",
           details: {
-            ...(act.details || {}),
-            activityName: act.details?.activityName || act.title || "",
-            inclusions: act.details?.inclusions || act.description || "",
+            ...det,
+            activityName: det.activityName || act.title || "",
+            timeSlot: det.timeSlot || act.duration || "",
+            activityItems: Array.isArray(det.activityItems) ? det.activityItems : [],
+            inclusionsList: Array.isArray(det.inclusionsList)
+              ? det.inclusionsList
+              : (act.description ? [act.description] : []),
+            images: Array.isArray(det.images) ? det.images : [],
           },
         });
       });
 
-      if (loadedRows.length > 0) setServices(loadedRows);
+      if (loadedRows.length > 0) {
+        setServices(loadedRows);
+        const first = loadedRows[0].serviceType;
+        setServiceSubTab(first === "hotel" ? "stay" : first === "activity" ? "activity" : first === "cab" ? "transfers" : "flights");
+      }
     }).catch((err: any) => {
       setSubmitError(err?.message || "Failed to load micro booking details.");
     }).finally(() => setLoadingInitial(false));
   }, [operationId]);
 
-  // Enquiry prefill (Create mode only)
+  // Enquiry prefill in Create mode
   useEffect(() => {
     if (isEdit || typeof window === "undefined") return;
     const eqId = new URLSearchParams(window.location.search).get("enquiryId");
@@ -309,7 +389,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       setNotes(match.message || "");
       const adults = Math.max(1, Number(match.adultCount || match.travellerCount || 1));
       const children = Math.max(0, Number(match.childCount || 0));
-      const nextTravs: MicroTraveller[] = [
+      setTravellers([
         { id: "T-1", name: fullName, type: "adult", age: 32, phone: match.phone },
         ...Array.from({ length: Math.max(0, adults - 1) }, (_, idx) => ({
           id: `T-A-${idx + 2}`,
@@ -323,26 +403,21 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           type: "child" as const,
           age: 9,
         })),
-      ];
-      setTravellers(nextTravs);
+      ]);
       const svcRaw = (Array.isArray(match.microServices) && match.microServices[0]) || "flight";
       const validSvc: MicroServiceType = (["flight", "hotel", "activity", "train", "cab"].includes(svcRaw) ? svcRaw : "flight") as MicroServiceType;
       const seed = makeEmptyService(validSvc);
-      if (match.travelDate) {
-        seed.serviceDate = String(match.travelDate).split("T")[0] || seed.serviceDate;
-      }
+      if (match.travelDate) seed.serviceDate = String(match.travelDate).split("T")[0] || seed.serviceDate;
       if (match.budget && Number(match.budget) > 0) seed.sellingPrice = String(match.budget);
       setServices([seed]);
+      setServiceSubTab(validSvc === "hotel" ? "stay" : validSvc === "activity" ? "activity" : validSvc === "cab" ? "transfers" : "flights");
     }).catch(() => {});
   }, [isEdit]);
 
   const totalSelling = services.reduce((s, r) => s + (Number(r.sellingPrice) || 0), 0);
 
   function addTraveller() {
-    setTravellers((prev) => [
-      ...prev,
-      { id: `T-${Date.now()}`, name: "", type: "adult", age: 28, idNumber: "" },
-    ]);
+    setTravellers((prev) => [...prev, { id: `T-${Date.now()}`, name: "", type: "adult", age: 28 }]);
   }
 
   function updateTraveller(idx: number, patch: Partial<MicroTraveller>) {
@@ -357,16 +432,14 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   function addService(type: MicroServiceType) {
     setServices((prev) => [...prev, makeEmptyService(type)]);
     setActiveTab("services");
-    if (serviceSubTab !== "all" && serviceSubTab !== type) {
-      setServiceSubTab(type);
-    }
+    setServiceSubTab(type === "hotel" ? "stay" : type === "activity" ? "activity" : type === "cab" ? "transfers" : "flights");
   }
 
   function updateService(idx: number, patch: Partial<DraftServiceRow>) {
     setServices((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
   }
 
-  function updateServiceDetail(idx: number, key: string, val: string) {
+  function updateServiceDetail(idx: number, key: string, val: any) {
     setServices((prev) =>
       prev.map((s, i) => (i === idx ? { ...s, details: { ...s.details, [key]: val } } : s))
     );
@@ -377,18 +450,21 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     setServices((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  function buildServiceTitle(type: MicroServiceType, resolvedDetails: Record<string, string>): string {
+  function buildServiceTitle(type: MicroServiceType, d: Record<string, any>): string {
     if (type === "flight") {
-      return `${resolvedDetails.airline} ${resolvedDetails.flightNumber} · ${resolvedDetails.from} → ${resolvedDetails.to}`;
+      return `${d.airline || "Flight"} ${d.flightNumber || ""} · ${d.from || "Origin"} → ${d.to || "Dest"}`.trim();
     }
     if (type === "hotel") {
-      return `${resolvedDetails.hotelName}, ${resolvedDetails.city}`;
+      return `${d.hotelName || "Hotel"}${d.city ? `, ${d.city}` : ""}`;
     }
-    if (type === "activity") return resolvedDetails.activityName;
+    if (type === "activity") {
+      return d.activityName || d.activityItems?.[0]?.title || "Activity / Sightseeing";
+    }
     if (type === "train") {
-      return `${resolvedDetails.trainNameNo} · ${resolvedDetails.from} → ${resolvedDetails.to}`;
+      return `${d.trainNameNo || "Train"} · ${d.from || "Origin"} → ${d.to || "Dest"}`.trim();
     }
-    return `${resolvedDetails.transportMode ? resolvedDetails.transportMode + " · " : ""}${resolvedDetails.pickup} → ${resolvedDetails.drop}`;
+    const leg = d.legs?.[0];
+    return d.title || (leg?.from && leg?.to ? `${d.transportMode || "Transfer"}: ${leg.from} → ${leg.to}` : `${d.transportMode || "Transfer"}`);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -400,22 +476,13 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     const leadNameVal = travellers[0]?.name?.trim() || "";
     if (!leadNameVal) {
       setActiveTab("client");
-      setSubmitError("Please enter the Lead Guest Name in Client & Guests.");
+      setSubmitError("Please enter the Client / Lead Name in Client Info.");
       return;
     }
     if (!guestPhone.trim()) {
       setActiveTab("client");
-      setSubmitError("Please enter the Lead WhatsApp / Phone number in Client & Guests.");
+      setSubmitError("Please enter the Lead WhatsApp / Phone number in Client Info.");
       return;
-    }
-    for (let i = 0; i < services.length; i++) {
-      const row = services[i];
-      if (!row.serviceDate) {
-        setActiveTab("services");
-        setServiceSubTab("all");
-        setSubmitError(`Service #${i + 1} (${SERVICE_CONFIG[row.serviceType].shortLabel}) needs a Travel / Service Date.`);
-        return;
-      }
     }
 
     setSubmitting(true);
@@ -426,41 +493,51 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         name: t.name.trim() || (idx === 0 ? "Lead Guest" : `Guest ${idx + 1}`),
         type: t.type,
         age: t.age,
-        idNumber: t.idNumber?.trim() || undefined,
         phone: idx === 0 ? guestPhone.trim() : t.phone,
       }));
 
       const builtServices = services.map((row) => {
-        const resolvedDetails: Record<string, string> = {};
-        QUOTE_SERVICE_FIELDS[row.serviceType].forEach((f) => {
-          const raw = (row.details[f.key] || "").trim();
-          if (raw) {
-            resolvedDetails[f.key] = raw;
-          } else if (f.options) {
-            resolvedDetails[f.key] = f.options[0];
-          } else if (f.required) {
-            resolvedDetails[f.key] = f.placeholder.replace(/^e\.g\.\s*/i, "");
+        const d = { ...(row.details || {}) };
+        if (row.serviceType === "flight" || row.serviceType === "train") {
+          const sched = [d.departure, d.arrival].filter(Boolean).join(" → ");
+          if (sched) d.schedule = sched;
+          if (row.serviceType === "flight") {
+            const bag = [
+              d.cabinBaggage ? `${d.cabinBaggage} Cabin` : "",
+              d.checkinBaggage ? `${d.checkinBaggage} Check-in` : "",
+            ]
+              .filter(Boolean)
+              .join(" + ");
+            if (bag) d.baggage = bag;
           }
-        });
-        if (row.serviceType === "flight") {
-          const bag = [
-            resolvedDetails.cabinBaggage ? `${resolvedDetails.cabinBaggage} Cabin` : "",
-            resolvedDetails.checkinBaggage ? `${resolvedDetails.checkinBaggage} Check-in` : "",
-          ]
-            .filter(Boolean)
-            .join(" + ");
-          if (bag) resolvedDetails.baggage = bag;
         }
+        if (row.serviceType === "hotel") {
+          const cats: RoomCategoryItem[] = Array.isArray(d.roomCategories) ? d.roomCategories : [];
+          d.roomCategory = cats.map((c) => `${c.rooms}x ${c.roomType}`).join(", ") || "Deluxe Room";
+          d.rooms = cats.reduce((s, c) => s + (Number(c.rooms) || 0), 0) || 1;
+          d.roomCategories = cats;
+        }
+        if (row.serviceType === "activity") {
+          const listStr = (Array.isArray(d.inclusionsList) ? d.inclusionsList : []).join(" · ");
+          if (listStr) d.inclusions = listStr;
+        }
+        if (row.serviceType === "cab") {
+          const leg = (Array.isArray(d.legs) && d.legs[0]) || {};
+          if (leg.from) d.pickup = leg.from;
+          if (leg.to) d.drop = leg.to;
+          if (leg.vehicleType) d.vehicleType = leg.vehicleType;
+          if (leg.transferType) d.transportMode = leg.transferType;
+        }
+
         const def = HSN_SAC_DEFAULTS[row.serviceType];
         return {
           existingId: row.existingId,
           serviceType: row.serviceType,
-          title: buildServiceTitle(row.serviceType, resolvedDetails),
+          title: buildServiceTitle(row.serviceType, d),
           serviceDate: row.serviceDate,
           sellingPrice: Number(row.sellingPrice) || 0,
           logoUrl: row.logoUrl.trim() || undefined,
           optionGroup: row.optionGroup || "Primary Itinerary",
-          // Default HSN only for new items; existing Ops values preserved on PUT
           ...(row.existingId
             ? {}
             : {
@@ -470,7 +547,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                 gstRate: def.defaultGstRate,
                 taxMode: def.taxMode,
               }),
-          details: resolvedDetails,
+          details: d,
         };
       });
 
@@ -483,25 +560,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           : builtServices[0].title);
 
       const lead = cleanTravellers[0];
-
-      if (isEdit && operationId) {
-        await api.put(`/operations/micro/${operationId}`, {
-          bookingMode,
-          bookingTitle: resolvedTitle,
-          guestName: lead.name,
-          guestPhone: guestPhone.trim() || "+91 98000 00000",
-          guestEmail: guestEmail.trim(),
-          travellers: cleanTravellers,
-          services: builtServices,
-          salespersonId: salespersonId || undefined,
-          notes: notes.trim() || undefined,
-        });
-        setSaveSuccess("Changes saved! Quote & Customer Link updated (existing Ops data preserved).");
-        setSubmitting(false);
-        return;
-      }
-
-      const res = await api.post("/operations/micro", {
+      const payload = {
         bookingMode,
         bookingTitle: resolvedTitle,
         guestName: lead.name,
@@ -510,8 +569,25 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         travellers: cleanTravellers,
         services: builtServices,
         salespersonId: salespersonId || undefined,
-        initialPaid: 0,
         notes: notes.trim() || undefined,
+        heroImage: heroImage || "",
+        galleryImages,
+        highlights,
+        inclusions,
+        exclusions,
+        policies,
+      };
+
+      if (isEdit && operationId) {
+        await api.put(`/operations/micro/${operationId}`, payload);
+        setSaveSuccess("Changes saved! Quote, Media, Policies & Client Link updated.");
+        setSubmitting(false);
+        return;
+      }
+
+      const res = await api.post("/operations/micro", {
+        ...payload,
+        initialPaid: 0,
         sourceEnquiryId: sourceEnquiryId || undefined,
       });
 
@@ -521,28 +597,30 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       }
       router.push("/micro-bookings");
     } catch (err: any) {
-      setSubmitError(err?.message || "Failed to save micro quote/booking. Please check inputs and try again.");
+      setSubmitError(err?.message || "Failed to save micro quote/booking.");
       setSubmitting(false);
     }
   }
 
   const formTabs: { id: MicroFormTab; label: string }[] = [
-    { id: "client", label: `Client Info (${travellers.length})` },
-    { id: "basic", label: "Basic Info & Price" },
-    { id: "services", label: `Service Details (${services.length})` },
+    { id: "client", label: "Client Info" },
+    { id: "basic", label: "Basic Info" },
+    { id: "media", label: "Media" },
+    { id: "services", label: "Service Details" },
+    { id: "content", label: "Inclusions & Policies" },
   ];
-
-  const tabOrder: MicroFormTab[] = ["client", "basic", "services"];
+  const tabOrder: MicroFormTab[] = ["client", "basic", "media", "services", "content"];
   const currentTabIdx = tabOrder.indexOf(activeTab);
 
-  const filteredServicesWithIndex = services
-    .map((row, idx) => ({ row, idx }))
-    .filter(({ row }) => serviceSubTab === "all" || row.serviceType === serviceSubTab);
+  const flightsList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "flight" || row.serviceType === "train");
+  const stayList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "hotel");
+  const activityList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "activity");
+  const transferList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "cab");
 
   if (loadingInitial) {
     return (
       <div className="max-w-4xl mx-auto p-12 text-center text-sm text-slate-400">
-        Loading micro booking details...
+        Loading micro booking...
       </div>
     );
   }
@@ -552,7 +630,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       {sourceEnquiryId && (
         <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-2.5 text-xs text-indigo-900 flex items-center justify-between gap-2">
           <span>
-            Creating Micro Proposal from Enquiry <strong className="font-mono">{sourceEnquiryCode || sourceEnquiryId}</strong> — guest roster &amp; dates pre-filled.
+            Converting Sales Enquiry <strong className="font-mono">{sourceEnquiryCode || sourceEnquiryId}</strong> — guest &amp; dates pre-filled.
           </span>
           <Link href={`/enquiries/${sourceEnquiryId}`} className="font-bold text-indigo-700 hover:underline">
             Back to Enquiry
@@ -563,10 +641,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       {/* Package / Custom Itinerary Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
-          <Link
-            href="/micro-bookings"
-            className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"
-          >
+          <Link href="/micro-bookings" className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600">
             <ArrowLeft size={20} />
           </Link>
           <div>
@@ -574,9 +649,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
               {isEdit ? `Edit Micro ${operationCode || ""}` : "New Micro Booking"}
             </h1>
             <p className="text-sm text-slate-500">
-              {isEdit
-                ? "Edit customer-facing quote/services (vendors, costs, PNRs, payments & GST are managed in Ops)"
-                : "Build a customer quote or booking — vendor costs, PNRs, payments & GST are managed post-sales in Ops"}
+              Interactive package-style builder — vendors, costs, confirmations &amp; payments are handled post-sales in Ops
             </p>
           </div>
         </div>
@@ -595,9 +668,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
               type="button"
               onClick={() => setBookingMode("quote")}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                bookingMode === "quote"
-                  ? "bg-indigo-600 text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                bookingMode === "quote" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Quotation Proposal
@@ -606,9 +677,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
               type="button"
               onClick={() => setBookingMode("booking")}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                bookingMode === "booking"
-                  ? "bg-cyan-600 text-white shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                bookingMode === "booking" ? "bg-cyan-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
               }`}
             >
               Confirmed Booking
@@ -617,7 +686,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         </div>
       </div>
 
-      {/* Top Tabs (exact Package / Custom Itinerary style) */}
+      {/* Top Tabs (matches Custom Itineraries) */}
       <div className="flex gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto">
         {formTabs.map((tab) => (
           <button
@@ -625,9 +694,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             type="button"
             onClick={() => setActiveTab(tab.id)}
             className={`flex-1 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === tab.id
-                ? "bg-white text-slate-900 shadow-sm font-semibold"
-                : "text-slate-500 hover:text-slate-700"
+              activeTab === tab.id ? "bg-white text-slate-900 shadow-sm font-semibold" : "text-slate-500 hover:text-slate-700"
             }`}
           >
             {tab.label}
@@ -649,14 +716,8 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-xs font-semibold text-emerald-800 flex flex-wrap items-center justify-between gap-2">
             <span>✓ {saveSuccess}</span>
             <div className="flex items-center gap-3">
-              <Link href="/micro-bookings" className="underline font-bold">
-                Back to Micro Bookings
-              </Link>
-              {operationId && (
-                <Link href={`/operations/${operationId}`} className="underline font-bold">
-                  Open Ops Options →
-                </Link>
-              )}
+              <Link href="/micro-bookings" className="underline font-bold">Back to Micro Bookings</Link>
+              {operationId && <Link href={`/operations/${operationId}`} className="underline font-bold">Open Ops →</Link>}
             </div>
           </div>
         )}
@@ -666,7 +727,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           <div className="space-y-5">
             <div className="p-4 bg-cyan-50 border border-cyan-200 rounded-xl">
               <p className="text-xs font-semibold text-cyan-800">
-                Private proposal — visible to the client via your secure shareable quote &amp; payment link.
+                Enter client details and guests for the shareable proposal link.
               </p>
             </div>
 
@@ -697,15 +758,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
 
             <div className="pt-2 border-t border-slate-100 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
-                    <Users size={15} className="text-cyan-600" />
-                    Travellers ({travellers.length} {travellers.length === 1 ? "Guest" : "Guests"})
-                  </p>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Add Adult, Child, or Infant guests
-                  </p>
-                </div>
+                <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                  <Users size={15} className="text-cyan-600" />
+                  Travellers ({travellers.length} {travellers.length === 1 ? "Guest" : "Guests"})
+                </p>
                 <button
                   type="button"
                   onClick={addTraveller}
@@ -721,7 +777,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                     key={t.id}
                     className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center p-3 rounded-xl bg-slate-50 border border-slate-200/80"
                   >
-                    <div className="sm:col-span-4">
+                    <div className="sm:col-span-6">
                       <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
                         {idx === 0 ? "Client / Lead Name *" : `Guest #${idx + 1} Name`}
                       </label>
@@ -733,7 +789,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                         className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                       />
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-3">
                       <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Type</label>
                       <select
                         value={t.type}
@@ -751,22 +807,8 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                         type="number"
                         min="0"
                         value={t.age ?? ""}
-                        onChange={(e) =>
-                          updateTraveller(idx, { age: e.target.value ? Number(e.target.value) : undefined })
-                        }
+                        onChange={(e) => updateTraveller(idx, { age: e.target.value ? Number(e.target.value) : undefined })}
                         placeholder="Age"
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                      />
-                    </div>
-                    <div className="sm:col-span-3">
-                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                        Passport / ID (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={t.idNumber || ""}
-                        onChange={(e) => updateTraveller(idx, { idNumber: e.target.value })}
-                        placeholder="Optional ID"
                         className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                       />
                     </div>
@@ -776,7 +818,6 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           type="button"
                           onClick={() => removeTraveller(idx)}
                           className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                          title="Remove Guest"
                         >
                           <Trash2 size={15} />
                         </button>
@@ -789,18 +830,18 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           </div>
         )}
 
-        {/* ── TAB 2: BASIC INFO & PRICE ── */}
+        {/* ── TAB 2: BASIC INFO ── */}
         {activeTab === "basic" && (
           <div className="space-y-5">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                Micro Quote / Booking Title <span className="text-xs font-normal text-slate-400">(optional — auto-generated from services if blank)</span>
+                Micro Title <span className="text-xs font-normal text-slate-400">(optional — auto-generated from services if blank)</span>
               </label>
               <input
                 type="text"
                 value={bookingTitle}
                 onChange={(e) => setBookingTitle(e.target.value)}
-                placeholder="e.g. Dubai Return Flights + 3N Hotel + Sightseeing"
+                placeholder="e.g. Dubai Return Flights + 3N Hotel + Desert Safari"
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
               />
             </div>
@@ -822,7 +863,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Quoted Customer Total</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Total Customer Price</label>
                 <div className="px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-slate-50 font-bold text-slate-800 flex items-center justify-between">
                   <span>{formatCurrency(totalSelling)}</span>
                   <span className="text-xs font-medium text-slate-500">
@@ -833,415 +874,783 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Notes / Inclusions Summary</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Description / Overview Notes</label>
               <textarea
-                rows={3}
+                rows={4}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Customer-visible travel notes, fare validity, baggage rules, or special requests..."
+                placeholder="Write a brief overview for the customer (validity, baggage, check-in highlights)..."
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 resize-none"
               />
-            </div>
-
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-              <span>
-                Vendors, vendor costs, PNRs, confirmation numbers, payment collection &amp; GST tax invoices are handled post-sales in <strong>Ops</strong>.
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveTab("services")}
-                className="px-3 py-1.5 rounded-lg bg-cyan-50 text-cyan-700 border border-cyan-200 font-semibold hover:bg-cyan-100 cursor-pointer"
-              >
-                Add / Edit Services →
-              </button>
             </div>
           </div>
         )}
 
-        {/* ── TAB 3: SERVICE DETAILS (PURE PACKAGE/QUOTE FIELDS) ── */}
+        {/* ── TAB 3: MEDIA (Package-style Hero & Gallery Uploader) ── */}
+        {activeTab === "media" && (
+          <div className="space-y-6">
+            <ImageUpload
+              value={heroImage}
+              onChange={setHeroImage}
+              folder="micro-bookings"
+              label="Cover / Hero Image (shown on customer quote page)"
+            />
+            <MultiImageUpload
+              images={galleryImages}
+              onChange={setGalleryImages}
+              folder="micro-bookings/gallery"
+              label="Proposal Gallery Images (hotels, destinations, experiences)"
+            />
+          </div>
+        )}
+
+        {/* ── TAB 4: SERVICE DETAILS (Interactive Package Sub-Tabs!) ── */}
         {activeTab === "services" && (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            {/* Sub-tab Strip (exact Custom Itinerary style) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
               <div className="flex gap-2 flex-wrap">
                 {([
-                  { id: "all", label: `All (${services.length})` },
-                  { id: "flight", label: `Flights (${services.filter((s) => s.serviceType === "flight").length})` },
-                  { id: "hotel", label: `Stay (${services.filter((s) => s.serviceType === "hotel").length})` },
-                  { id: "train", label: `Trains (${services.filter((s) => s.serviceType === "train").length})` },
-                  { id: "activity", label: `Activities (${services.filter((s) => s.serviceType === "activity").length})` },
-                  { id: "cab", label: `Transfers (${services.filter((s) => s.serviceType === "cab").length})` },
+                  { id: "flights", label: `Flights & Trains (${flightsList.length})` },
+                  { id: "stay", label: `Stay (${stayList.length})` },
+                  { id: "activity", label: `Activities (${activityList.length})` },
+                  { id: "transfers", label: `Transfers (${transferList.length})` },
                 ] as { id: ServiceSubTab; label: string }[]).map((sub) => (
                   <button
                     key={sub.id}
                     type="button"
                     onClick={() => setServiceSubTab(sub.id)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                      serviceSubTab === sub.id
-                        ? "bg-cyan-600 text-white"
-                        : "bg-slate-100 text-slate-600 hover:text-slate-800"
+                      serviceSubTab === sub.id ? "bg-cyan-600 text-white" : "bg-slate-100 text-slate-500 hover:text-slate-700"
                     }`}
                   >
                     {sub.label}
                   </button>
                 ))}
               </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {(["flight", "hotel", "activity", "train", "cab"] as MicroServiceType[]).map((type) => {
-                  const cfg = SERVICE_CONFIG[type];
-                  return (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => addService(type)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold hover:opacity-90 cursor-pointer ${cfg.badgeClass}`}
-                    >
-                      <Plus size={12} />
-                      <ServiceIcon type={type} size={12} />
-                      <span>Add {cfg.shortLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-full">
+                Total: {formatCurrency(totalSelling)}
+              </span>
             </div>
 
-            {filteredServicesWithIndex.length === 0 ? (
-              <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 text-center space-y-3">
-                <p className="text-sm text-slate-500">
-                  No {serviceSubTab !== "all" ? SERVICE_CONFIG[serviceSubTab].label : "services"} added in this tab yet.
-                </p>
-                {serviceSubTab !== "all" && (
-                  <button
-                    type="button"
-                    onClick={() => addService(serviceSubTab)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold hover:bg-cyan-700 cursor-pointer"
-                  >
-                    <Plus size={14} /> Add {SERVICE_CONFIG[serviceSubTab].shortLabel}
-                  </button>
-                )}
-              </div>
-            ) : (
+            {/* ── SUB-TAB 1: FLIGHTS / TRAINS (Interactive toggle + TimePicker + Logo + Points) ── */}
+            {serviceSubTab === "flights" && (
               <div className="space-y-4">
-                {filteredServicesWithIndex.map(({ row, idx }) => {
-                  const cfg = SERVICE_CONFIG[row.serviceType];
-                  const rowSell = Number(row.sellingPrice) || 0;
-
-                  return (
-                    <div
-                      key={row.uid}
-                      className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 space-y-4"
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-700">Flights &amp; Trains</p>
+                    <p className="text-xs text-slate-400">Add flight/train segments or alternative quote options</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => addService("flight")}
+                      className="flex items-center gap-1 px-3 py-1.5 bg-cyan-50 text-cyan-700 rounded-lg text-xs font-semibold hover:bg-cyan-100 cursor-pointer"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/70">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="w-6 h-6 rounded-full bg-cyan-600 text-white text-xs font-bold flex items-center justify-center">
-                            {idx + 1}
-                          </span>
-                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${cfg.iconBgClass}`}>
-                            <ServiceIcon type={row.serviceType} size={14} />
+                      <Plus size={14} /> Add Flight
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => addService("train")}
+                      className="flex items-center gap-1 px-3 py-1.5 bg-orange-50 text-orange-700 rounded-lg text-xs font-semibold hover:bg-orange-100 cursor-pointer"
+                    >
+                      <Plus size={14} /> Add Train
+                    </button>
+                  </div>
+                </div>
+
+                {flightsList.length === 0 ? (
+                  <p className="text-sm text-slate-400 text-center py-6 border-2 border-dashed border-slate-200 rounded-xl">
+                    No flights or trains added yet.
+                  </p>
+                ) : (
+                  flightsList.map(({ row, idx }, fIdx) => {
+                    const isTrain = row.serviceType === "train";
+                    const d = row.details;
+                    return (
+                      <div
+                        key={row.uid}
+                        className={`border rounded-xl p-4 space-y-3 ${isTrain ? "border-orange-200 bg-orange-50/25" : "border-slate-200"}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`text-sm font-bold ${isTrain ? "text-orange-600" : "text-cyan-700"}`}>
+                              {isTrain ? "🚆 Train" : "✈ Flight"} {fIdx + 1}
+                            </span>
+                            <select
+                              value={row.optionGroup}
+                              onChange={(e) => updateService(idx, { optionGroup: e.target.value })}
+                              className="px-2.5 py-1 border border-indigo-200 rounded-lg text-xs font-semibold text-indigo-800 bg-indigo-50/70"
+                            >
+                              <option value="Primary Itinerary">Primary Itinerary</option>
+                              <option value="Option 1 (Recommended)">Option 1 (Recommended)</option>
+                              <option value="Option 2 (Alternative)">Option 2 (Alternative)</option>
+                              <option value="Option 3 (Alternative)">Option 3 (Alternative)</option>
+                            </select>
                           </div>
-                          <select
-                            value={row.serviceType}
-                            onChange={(e) =>
-                              updateService(idx, {
-                                serviceType: e.target.value as MicroServiceType,
-                                details: {},
-                              })
-                            }
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 bg-white outline-none focus:ring-2 focus:ring-cyan-500"
-                          >
-                            {(["flight", "hotel", "activity", "train", "cab"] as MicroServiceType[]).map((t) => (
-                              <option key={t} value={t}>
-                                {SERVICE_CONFIG[t].label}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={row.optionGroup}
-                            onChange={(e) => updateService(idx, { optionGroup: e.target.value })}
-                            className="px-2.5 py-1.5 border border-indigo-200 rounded-lg text-xs font-semibold text-indigo-800 bg-indigo-50/70 outline-none"
-                            title="Group segments into Quote Options / Alternatives"
-                          >
-                            <option value="Primary Itinerary">Primary Itinerary</option>
-                            <option value="Option 1 (Recommended)">Option 1 (Recommended)</option>
-                            <option value="Option 2 (Alternative)">Option 2 (Alternative)</option>
-                            <option value="Option 3 (Alternative)">Option 3 (Alternative)</option>
-                          </select>
-                          <span className="text-[11px] font-semibold text-slate-600">
-                            ₹{travellers.length > 0 ? Math.round(rowSell / travellers.length).toLocaleString("en-IN") : rowSell}/pax
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <div className="flex items-center bg-slate-100 rounded-lg p-0.5 text-xs font-semibold">
+                              <button
+                                type="button"
+                                onClick={() => updateService(idx, { serviceType: "flight" })}
+                                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${!isTrain ? "bg-white text-cyan-700 shadow-sm" : "text-slate-500"}`}
+                              >
+                                ✈ Flight
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateService(idx, { serviceType: "train" })}
+                                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${isTrain ? "bg-white text-orange-600 shadow-sm" : "text-slate-500"}`}
+                              >
+                                🚆 Train
+                              </button>
+                            </div>
+                            {services.length > 1 && (
+                              <button type="button" onClick={() => removeService(idx)} className="p-1 text-red-400 hover:text-red-600 cursor-pointer">
+                                <Trash2 size={14} />
+                              </button>
+                            )}
+                          </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          {row.serviceType === "flight" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const optNext =
-                                  row.optionGroup === "Primary Itinerary" || row.optionGroup === "Option 1 (Recommended)"
-                                    ? "Option 2 (Alternative)"
-                                    : "Option 3 (Alternative)";
-                                setServices((prev) => [
-                                  ...prev,
-                                  {
-                                    ...makeEmptyService("flight"),
-                                    serviceDate: row.serviceDate,
-                                    optionGroup: optNext,
-                                    details: {
-                                      ...row.details,
-                                      airline: "",
-                                      flightNumber: "",
-                                    },
-                                  },
-                                ]);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100 cursor-pointer"
-                            >
-                              <Plus size={12} /> Flight Option
-                            </button>
-                          )}
-                          {services.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => removeService(idx)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                            >
-                              <Trash2 size={13} /> Remove
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Date & Customer Quoted Price */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">Travel / Service Date *</label>
-                          <input
-                            type="date"
-                            value={row.serviceDate}
-                            onChange={(e) => updateService(idx, { serviceDate: e.target.value })}
-                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">Customer Quoted Price (₹) *</label>
-                          <input
-                            type="number"
-                            min="0"
-                            value={row.sellingPrice}
-                            onChange={(e) => updateService(idx, { sellingPrice: e.target.value })}
-                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Airline Presets & Logo Picker (Flights) */}
-                      {row.serviceType === "flight" && (
-                        <div className="rounded-xl border border-cyan-100 bg-cyan-50/40 p-3 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <AirlineLogoBadge
-                              airline={row.details.airline}
-                              flightNumber={row.details.flightNumber}
-                              logoUrl={row.logoUrl}
-                              size="lg"
-                              showName
-                            />
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-[11px] text-slate-500">
-                                Pick airline or add custom carrier/logo
-                              </span>
+                        {!isTrain && (
+                          <div className="rounded-xl border border-cyan-100 bg-cyan-50/40 p-3 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <AirlineLogoBadge airline={d.airline} flightNumber={d.flightNumber} logoUrl={row.logoUrl} size="md" showName />
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (logoCreatorIdx === idx) {
-                                    setLogoCreatorIdx(null);
-                                  } else {
+                                  if (logoCreatorIdx === idx) setLogoCreatorIdx(null);
+                                  else {
                                     setLogoCreatorIdx(idx);
-                                    setNewAirlineName(row.details.airline || "");
+                                    setNewAirlineName(d.airline || "");
                                     setNewAirlineCode("");
                                     setNewAirlineLogoUrl(row.logoUrl || "");
                                   }
                                 }}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-cyan-300 text-cyan-800 text-[11px] font-bold hover:bg-cyan-50 cursor-pointer"
                               >
-                                <ImagePlus size={13} /> {logoCreatorIdx === idx ? "Close Logo Form" : "+ Add New Airline / Logo"}
+                                <ImagePlus size={12} /> {logoCreatorIdx === idx ? "Close Logo Form" : "+ Custom Airline / Logo"}
                               </button>
                             </div>
-                          </div>
-
-                          {logoCreatorIdx === idx && (
-                            <div className="rounded-xl bg-white border border-cyan-200 p-3 space-y-2.5 text-xs">
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold text-slate-800">Add Custom Airline &amp; Logo</span>
-                                <button type="button" onClick={() => setLogoCreatorIdx(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                                  <X size={14} />
-                                </button>
-                              </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                                <input
-                                  type="text"
-                                  value={newAirlineName}
-                                  onChange={(e) => setNewAirlineName(e.target.value)}
-                                  placeholder="Airline Name (e.g. VietJet Air)"
-                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
-                                />
-                                <input
-                                  type="text"
-                                  maxLength={3}
-                                  value={newAirlineCode}
-                                  onChange={(e) => setNewAirlineCode(e.target.value.toUpperCase())}
-                                  placeholder="Code (e.g. VJ)"
-                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono uppercase"
-                                />
-                                <input
-                                  type="url"
-                                  value={newAirlineLogoUrl}
-                                  onChange={(e) => setNewAirlineLogoUrl(e.target.value)}
-                                  placeholder="Logo Image URL (https://...)"
-                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs sm:col-span-2"
-                                />
-                              </div>
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">
-                                    <Upload size={12} /> Upload Logo File
-                                    <input
-                                      type="file"
-                                      accept="image/*"
-                                      className="hidden"
-                                      onChange={(e) => {
-                                        const file = e.target.files?.[0];
-                                        if (!file) return;
-                                        const reader = new FileReader();
-                                        reader.onload = () => {
-                                          if (typeof reader.result === "string") {
-                                            setNewAirlineLogoUrl(reader.result);
-                                          }
-                                        };
-                                        reader.readAsDataURL(file);
-                                      }}
-                                    />
-                                  </label>
-                                  <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
-                                    Badge Color:
-                                    <input
-                                      type="color"
-                                      value={newAirlineColor}
-                                      onChange={(e) => setNewAirlineColor(e.target.value)}
-                                      className="w-6 h-6 rounded border border-slate-200 cursor-pointer"
-                                    />
-                                  </label>
+                            {logoCreatorIdx === idx && (
+                              <div className="rounded-xl bg-white border border-cyan-200 p-3 space-y-2 text-xs">
+                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                                  <input type="text" value={newAirlineName} onChange={(e) => setNewAirlineName(e.target.value)} placeholder="Airline Name" className="px-2.5 py-1.5 border border-slate-200 rounded-lg" />
+                                  <input type="text" maxLength={3} value={newAirlineCode} onChange={(e) => setNewAirlineCode(e.target.value.toUpperCase())} placeholder="Code (VJ)" className="px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono uppercase" />
+                                  <input type="url" value={newAirlineLogoUrl} onChange={(e) => setNewAirlineLogoUrl(e.target.value)} placeholder="Logo URL" className="px-2.5 py-1.5 border border-slate-200 rounded-lg sm:col-span-2" />
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const cleanName = newAirlineName.trim();
-                                    if (!cleanName) return;
-                                    const cleanCode = (newAirlineCode.trim() || cleanName.slice(0, 2)).toUpperCase();
-                                    const updated = saveCustomAirline({
-                                      name: cleanName,
-                                      code: cleanCode,
-                                      primaryColor: newAirlineColor,
-                                      accentColor: "#F5A623",
-                                      localImage: newAirlineLogoUrl.trim() || undefined,
-                                      aliases: [cleanName.toLowerCase(), cleanCode.toLowerCase()],
-                                    });
-                                    setCustomAirlines(updated);
-                                    updateServiceDetail(idx, "airline", cleanName);
-                                    updateService(idx, { logoUrl: newAirlineLogoUrl.trim() });
-                                    if (!row.details.flightNumber) {
-                                      updateServiceDetail(idx, "flightNumber", `${cleanCode} `);
-                                    }
-                                    setLogoCreatorIdx(null);
-                                  }}
-                                  className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold hover:bg-cyan-700 cursor-pointer"
-                                >
-                                  Save &amp; Apply Airline
-                                </button>
+                                <div className="flex items-center justify-between gap-2">
+                                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">
+                                    <Upload size={12} /> Upload Logo
+                                    <input type="file" accept="image/*" className="hidden" onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      if (!file) return;
+                                      const r = new FileReader();
+                                      r.onload = () => typeof r.result === "string" && setNewAirlineLogoUrl(r.result);
+                                      r.readAsDataURL(file);
+                                    }} />
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const cleanName = newAirlineName.trim();
+                                      if (!cleanName) return;
+                                      const cleanCode = (newAirlineCode.trim() || cleanName.slice(0, 2)).toUpperCase();
+                                      setCustomAirlines(saveCustomAirline({ name: cleanName, code: cleanCode, primaryColor: newAirlineColor, accentColor: "#F5A623", localImage: newAirlineLogoUrl.trim() || undefined, aliases: [cleanName.toLowerCase(), cleanCode.toLowerCase()] }));
+                                      updateServiceDetail(idx, "airline", cleanName);
+                                      updateService(idx, { logoUrl: newAirlineLogoUrl.trim() });
+                                      setLogoCreatorIdx(null);
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold cursor-pointer"
+                                  >
+                                    Save &amp; Apply
+                                  </button>
+                                </div>
                               </div>
-                            </div>
-                          )}
-
-                          <div className="flex flex-wrap gap-1.5">
-                            {[...customAirlines, ...POPULAR_AIRLINE_PRESETS].map((preset) => {
-                              const isSelected =
-                                (row.details.airline || "").toLowerCase() === preset.name.toLowerCase();
-                              return (
+                            )}
+                            <div className="flex flex-wrap gap-1.5">
+                              {[...customAirlines, ...POPULAR_AIRLINE_PRESETS].map((preset) => (
                                 <button
                                   key={`${preset.code}-${preset.name}`}
                                   type="button"
                                   onClick={() => {
                                     updateServiceDetail(idx, "airline", preset.name);
-                                    if (preset.localImage && preset.localImage.startsWith("data:")) {
-                                      updateService(idx, { logoUrl: preset.localImage });
-                                    } else {
-                                      updateService(idx, { logoUrl: "" });
-                                    }
-                                    if (!row.details.flightNumber) {
-                                      updateServiceDetail(idx, "flightNumber", `${preset.code} `);
-                                    }
+                                    updateService(idx, { logoUrl: preset.localImage?.startsWith("data:") ? preset.localImage : "" });
+                                    if (!d.flightNumber) updateServiceDetail(idx, "flightNumber", `${preset.code} `);
                                   }}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                                    isSelected
-                                      ? "bg-white border-cyan-500 text-cyan-800 shadow-2xs ring-1 ring-cyan-400"
-                                      : "bg-white border-slate-200 text-slate-700 hover:border-cyan-300"
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                                    (d.airline || "").toLowerCase() === preset.name.toLowerCase()
+                                      ? "bg-white border-cyan-500 text-cyan-800 ring-1 ring-cyan-400"
+                                      : "bg-white border-slate-200 text-slate-700"
                                   }`}
                                 >
                                   <AirlineLogoBadge airline={preset.name} logoUrl={preset.localImage} size="sm" />
                                   <span>{preset.name}</span>
                                 </button>
-                              );
-                            })}
+                              ))}
+                            </div>
+                            <datalist id="micro-airline-datalist">
+                              {getAllAirlines().map((item) => <option key={`${item.code}-${item.name}`} value={item.name} />)}
+                            </datalist>
                           </div>
-                          <datalist id="micro-airline-datalist">
-                            {getAllAirlines().map((item) => (
-                              <option key={`${item.code}-${item.name}`} value={item.name} />
-                            ))}
-                          </datalist>
-                        </div>
-                      )}
+                        )}
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-200/70">
-                        {QUOTE_SERVICE_FIELDS[row.serviceType].map((field) => (
-                          <div key={field.key}>
-                            <label className="block text-xs font-medium text-slate-600 mb-1">
-                              {field.label} {field.required ? "*" : ""}
-                            </label>
-                            {field.options ? (
-                              <select
-                                value={row.details[field.key] || field.options[0]}
-                                onChange={(e) => updateServiceDetail(idx, field.key, e.target.value)}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                              >
-                                {field.options.map((opt) => (
-                                  <option key={opt} value={opt}>
-                                    {opt}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <input
-                                type="text"
-                                list={row.serviceType === "flight" && field.key === "airline" ? "micro-airline-datalist" : undefined}
-                                value={row.details[field.key] || ""}
-                                onChange={(e) => updateServiceDetail(idx, field.key, e.target.value)}
-                                placeholder={field.placeholder}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                              />
-                            )}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Date</label>
+                            <input type="date" value={row.serviceDate} onChange={(e) => updateService(idx, { serviceDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                           </div>
-                        ))}
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">{isTrain ? "Train Name & No." : "Airline"}</label>
+                            <input
+                              type="text"
+                              list={!isTrain ? "micro-airline-datalist" : undefined}
+                              value={isTrain ? (d.trainNameNo || "") : (d.airline || "")}
+                              onChange={(e) => updateServiceDetail(idx, isTrain ? "trainNameNo" : "airline", e.target.value)}
+                              placeholder={isTrain ? "20643 Vande Bharat" : "IndiGo"}
+                              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">{isTrain ? "Class" : "Flight No."}</label>
+                            <input
+                              type="text"
+                              value={isTrain ? (d.travelClass || "") : (d.flightNumber || "")}
+                              onChange={(e) => updateServiceDetail(idx, isTrain ? "travelClass" : "flightNumber", e.target.value)}
+                              placeholder={isTrain ? "Executive Chair (EC)" : "6E 2142"}
+                              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">From</label>
+                            <input type="text" value={d.from || ""} onChange={(e) => updateServiceDetail(idx, "from", e.target.value)} placeholder={isTrain ? "New Delhi (NDLS)" : "Mumbai (BOM T2)"} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">To</label>
+                            <input type="text" value={d.to || ""} onChange={(e) => updateServiceDetail(idx, "to", e.target.value)} placeholder={isTrain ? "Goa (MAO)" : "Dubai (DXB T1)"} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Departure</label>
+                            <TimePicker value={d.departure || ""} onChange={(v) => updateServiceDetail(idx, "departure", v)} placeholder="06:30 AM" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Arrival</label>
+                            <TimePicker value={d.arrival || ""} onChange={(v) => updateServiceDetail(idx, "arrival", v)} placeholder="09:15 AM" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          </div>
+                        </div>
+
+                        {!isTrain && (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div>
+                              <label className="text-xs font-medium text-slate-500 mb-1 block">Stops</label>
+                              <select value={d.stops || "Non Stop"} onChange={(e) => updateServiceDetail(idx, "stops", e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                                <option value="Non Stop">Non Stop</option>
+                                <option value="1 Stop">1 Stop</option>
+                                <option value="2 Stops">2 Stops</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="text-xs font-medium text-slate-500 mb-1 block">Duration / Layover</label>
+                              <input type="text" value={d.layover || d.duration || ""} onChange={(e) => updateServiceDetail(idx, "layover", e.target.value)} placeholder="e.g. 4h 15m · Direct" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                            </div>
+                            <div>
+                              <label className="text-xs font-medium text-slate-500 mb-1 block">Cabin Baggage</label>
+                              <input type="text" value={d.cabinBaggage || ""} onChange={(e) => updateServiceDetail(idx, "cabinBaggage", e.target.value)} placeholder="7 Kgs" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                            </div>
+                            <div>
+                              <label className="text-xs font-medium text-slate-500 mb-1 block">Check-in Baggage</label>
+                              <input type="text" value={d.checkinBaggage || ""} onChange={(e) => updateServiceDetail(idx, "checkinBaggage", e.target.value)} placeholder="15 / 30 Kgs" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                            </div>
+                          </div>
+                        )}
+
+                        <ListInput
+                          label="Flight / Fare Notes (bullet points shown to customer)"
+                          items={Array.isArray(d.points) ? d.points : []}
+                          onChange={(pts) => updateServiceDetail(idx, "points", pts)}
+                          placeholder="e.g. Complimentary meal included | Free seat selection"
+                        />
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
             )}
 
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-slate-600">
-                Total Customer Quote across {services.length} service(s):
-              </span>
-              <span className="font-bold text-slate-900 text-sm">{formatCurrency(totalSelling)}</span>
+            {/* ── SUB-TAB 2: STAY / HOTELS (Exact Package Stay UI + Options + Room Categories + Images!) ── */}
+            {serviceSubTab === "stay" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-slate-700">Hotels / Stays</p>
+                  <button type="button" onClick={() => addService("hotel")} className="flex items-center gap-1 px-3 py-1.5 bg-cyan-50 text-cyan-700 rounded-lg text-xs font-semibold hover:bg-cyan-100 cursor-pointer">
+                    <Plus size={14} /> Add Stay
+                  </button>
+                </div>
+
+                {stayList.length === 0 ? (
+                  <p className="text-sm text-slate-400 text-center py-6 border-2 border-dashed border-slate-200 rounded-xl">
+                    No hotels added yet. Click &quot;Add Stay&quot; to add one.
+                  </p>
+                ) : (
+                  stayList.map(({ row, idx }, sIdx) => {
+                    const d = row.details;
+                    const roomCategories: RoomCategoryItem[] = Array.isArray(d.roomCategories) && d.roomCategories.length > 0
+                      ? d.roomCategories
+                      : [{ roomType: d.roomCategories || "Deluxe Room", rooms: 1 }];
+                    const stayOptions: HotelOptionItem[] = Array.isArray(d.options) ? d.options : [];
+                    return (
+                      <div key={row.uid} className="border border-slate-200 rounded-xl p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-cyan-700">Stay {sIdx + 1}</span>
+                          {services.length > 1 && (
+                            <button type="button" onClick={() => removeService(idx)} className="p-1 text-red-400 hover:text-red-600 cursor-pointer">
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+
+                        <input type="text" value={d.hotelName || ""} onChange={(e) => updateServiceDetail(idx, "hotelName", e.target.value)} placeholder="Hotel/Resort name (e.g. JW Marriott Marquis)" className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                        <input type="text" value={d.city || ""} onChange={(e) => updateServiceDetail(idx, "city", e.target.value)} placeholder="Location / City / Address (e.g. Business Bay, Dubai)" className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          <input type="text" value={d.rating || ""} onChange={(e) => updateServiceDetail(idx, "rating", e.target.value)} placeholder="Rating (5-Star)" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          <input type="number" min="1" value={d.nights || ""} onChange={(e) => updateServiceDetail(idx, "nights", e.target.value)} placeholder="Nights" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          <input type="text" value={d.mealPlan || ""} onChange={(e) => updateServiceDetail(idx, "mealPlan", e.target.value)} placeholder="Meal Plan (CP)" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} placeholder="Price ₹" className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+                        </div>
+
+                        {/* Interactive Room Categories */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Room Categories</span>
+                            <button
+                              type="button"
+                              onClick={() => updateServiceDetail(idx, "roomCategories", [...roomCategories, { roomType: "", rooms: 1 }])}
+                              className="text-[11px] font-semibold text-cyan-600 hover:text-cyan-800 bg-cyan-50 px-2 py-1 rounded-md border border-cyan-100 flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus size={11} /> Add Room Type
+                            </button>
+                          </div>
+                          {roomCategories.map((cat, ci) => (
+                            <div key={ci} className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={cat.roomType}
+                                onChange={(e) => updateServiceDetail(idx, "roomCategories", roomCategories.map((c, i) => i === ci ? { ...c, roomType: e.target.value } : c))}
+                                placeholder="Room type (e.g. Deluxe Room)"
+                                className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                              />
+                              <input
+                                type="number"
+                                min={1}
+                                value={cat.rooms || 1}
+                                onChange={(e) => updateServiceDetail(idx, "roomCategories", roomCategories.map((c, i) => i === ci ? { ...c, rooms: Math.max(1, Number(e.target.value) || 1) } : c))}
+                                className="w-16 px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                              />
+                              <span className="text-xs text-slate-400">rm</span>
+                              {roomCategories.length > 1 && (
+                                <button type="button" onClick={() => updateServiceDetail(idx, "roomCategories", roomCategories.filter((_, i) => i !== ci))} className="p-1 text-red-400 hover:text-red-600 cursor-pointer">
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Check-in</label>
+                            <input
+                              type="date"
+                              value={d.checkIn || row.serviceDate}
+                              onChange={(e) => {
+                                updateServiceDetail(idx, "checkIn", e.target.value);
+                                updateService(idx, { serviceDate: e.target.value });
+                              }}
+                              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Check-out</label>
+                            <input
+                              type="date"
+                              value={d.checkOut || row.serviceDate}
+                              onChange={(e) => updateServiceDetail(idx, "checkOut", e.target.value)}
+                              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Stay Remark & Show to Customer Toggle */}
+                        <div className="space-y-2 pt-1 border-t border-slate-100">
+                          <textarea
+                            rows={2}
+                            value={d.remark || ""}
+                            onChange={(e) => updateServiceDetail(idx, "remark", e.target.value)}
+                            placeholder="Stay remark / notes (e.g. Complimentary breakfast, honeymoon decor...)"
+                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm resize-none"
+                          />
+                          <div className="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg border border-slate-200/80">
+                            <label className="flex items-center gap-2 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={!!d.showRemarkToCustomer}
+                                onChange={(e) => updateServiceDetail(idx, "showRemarkToCustomer", e.target.checked)}
+                                className="w-4 h-4 rounded text-cyan-600 cursor-pointer"
+                              />
+                              <span className="text-xs font-semibold text-slate-700">Show remark to customer</span>
+                            </label>
+                            <span className={`text-[11px] flex items-center gap-1 ${d.showRemarkToCustomer ? "text-emerald-600 font-semibold" : "text-slate-400"}`}>
+                              {d.showRemarkToCustomer ? <><Eye size={12} /> Visible on client quote</> : <><EyeOff size={12} /> Internal note</>}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Hotel Options (Dynamic Pricing like Packages!) */}
+                        <div className="pt-2 border-t border-slate-100">
+                          <div className="flex items-center justify-between mb-2">
+                            <label className="flex items-center gap-2 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={!!d.hasOptions}
+                                onChange={() => {
+                                  const next = !d.hasOptions;
+                                  updateServiceDetail(idx, "hasOptions", next);
+                                  if (next && stayOptions.length === 0) {
+                                    updateServiceDetail(idx, "options", [{ optionId: `opt-${Date.now()}`, isDefault: true, name: d.hotelName || "", rating: d.rating || "4-Star", roomType: roomCategories[0]?.roomType || "Deluxe Room", priceDifference: 0, remark: "" }]);
+                                  }
+                                }}
+                                className="w-4 h-4 rounded text-cyan-600 cursor-pointer"
+                              />
+                              <span className="text-xs font-bold text-slate-800">Enable Hotel Options for Client Selection</span>
+                              <span className="text-[10px] bg-cyan-100 text-cyan-800 font-semibold px-2 py-0.5 rounded-full">Dynamic Pricing</span>
+                            </label>
+                            {d.hasOptions && (
+                              <button
+                                type="button"
+                                onClick={() => updateServiceDetail(idx, "options", [...stayOptions, { optionId: `opt-${Date.now()}`, isDefault: false, name: "", rating: "", roomType: "", priceDifference: 0, remark: "" }])}
+                                className="flex items-center gap-1 text-xs text-cyan-700 font-semibold bg-cyan-50 px-2.5 py-1 rounded-md cursor-pointer"
+                              >
+                                <Plus size={12} /> Add Hotel Option
+                              </button>
+                            )}
+                          </div>
+
+                          {d.hasOptions && (
+                            <div className="space-y-2.5 bg-slate-50/80 p-3 rounded-xl border border-slate-200">
+                              {stayOptions.map((opt, oIdx) => (
+                                <div key={opt.optionId || oIdx} className="bg-white p-3 rounded-lg border border-slate-200 space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <label className="flex items-center gap-1.5 cursor-pointer text-xs font-semibold">
+                                      <input
+                                        type="radio"
+                                        name={`stay_def_${row.uid}`}
+                                        checked={!!opt.isDefault}
+                                        onChange={() => updateServiceDetail(idx, "options", stayOptions.map((o, i) => ({ ...o, isDefault: i === oIdx, priceDifference: i === oIdx ? 0 : o.priceDifference })))}
+                                        className="w-3.5 h-3.5 text-cyan-600"
+                                      />
+                                      <span className={opt.isDefault ? "text-emerald-700 font-bold" : "text-slate-500"}>
+                                        {opt.isDefault ? "Base Hotel (Included ₹0)" : "Set as Base Hotel"}
+                                      </span>
+                                    </label>
+                                    {stayOptions.length > 1 && (
+                                      <button type="button" onClick={() => updateServiceDetail(idx, "options", stayOptions.filter((_, i) => i !== oIdx))} className="text-slate-400 hover:text-red-500 cursor-pointer">
+                                        <Trash2 size={13} />
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                                    <input type="text" value={opt.name} onChange={(e) => updateServiceDetail(idx, "options", stayOptions.map((o, i) => i === oIdx ? { ...o, name: e.target.value } : o))} placeholder="Hotel name" className="px-2.5 py-1.5 border border-slate-200 rounded text-xs" />
+                                    <input type="text" value={opt.roomType || ""} onChange={(e) => updateServiceDetail(idx, "options", stayOptions.map((o, i) => i === oIdx ? { ...o, roomType: e.target.value } : o))} placeholder="Room category" className="px-2.5 py-1.5 border border-slate-200 rounded text-xs" />
+                                    <div className="flex items-center gap-2">
+                                      <input type="text" value={opt.rating || ""} onChange={(e) => updateServiceDetail(idx, "options", stayOptions.map((o, i) => i === oIdx ? { ...o, rating: e.target.value } : o))} placeholder="5-Star" className="w-1/2 px-2.5 py-1.5 border border-slate-200 rounded text-xs" />
+                                      <input type="number" disabled={opt.isDefault} value={opt.isDefault ? 0 : (opt.priceDifference ?? 0)} onChange={(e) => updateServiceDetail(idx, "options", stayOptions.map((o, i) => i === oIdx ? { ...o, priceDifference: Number(e.target.value) || 0 } : o))} placeholder="+₹ Delta" className="w-1/2 px-2 py-1.5 border border-slate-200 rounded text-xs disabled:bg-slate-100" />
+                                    </div>
+                                  </div>
+                                  <input type="text" value={opt.remark || ""} onChange={(e) => updateServiceDetail(idx, "options", stayOptions.map((o, i) => i === oIdx ? { ...o, remark: e.target.value } : o))} placeholder="Amenities / remark" className="w-full px-2.5 py-1.5 border border-slate-200 rounded text-xs" />
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <MultiImageUpload
+                          images={Array.isArray(d.images) ? d.images : []}
+                          onChange={(imgs) => updateServiceDetail(idx, "images", imgs)}
+                          folder="micro-bookings/stays"
+                          label="Hotel / Room Images"
+                        />
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* ── SUB-TAB 3: ACTIVITIES (DayActivitiesInput with Photos + Points + Images!) ── */}
+            {serviceSubTab === "activity" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-700">Activities &amp; Sightseeing</p>
+                    <p className="text-xs text-slate-400">Add experiences with photos, highlight points &amp; time slots</p>
+                  </div>
+                  <button type="button" onClick={() => addService("activity")} className="flex items-center gap-1 px-3 py-1.5 bg-cyan-50 text-cyan-700 rounded-lg text-xs font-semibold hover:bg-cyan-100 cursor-pointer">
+                    <Plus size={14} /> Add Activity Group
+                  </button>
+                </div>
+
+                {activityList.length === 0 ? (
+                  <p className="text-sm text-slate-400 text-center py-6 border-2 border-dashed border-slate-200 rounded-xl">
+                    No activities added yet. Click &quot;Add Activity Group&quot; to add one.
+                  </p>
+                ) : (
+                  activityList.map(({ row, idx }, aIdx) => {
+                    const d = row.details;
+                    return (
+                      <div key={row.uid} className="border border-slate-200 rounded-xl p-4 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-cyan-700">Activity / Experience #{aIdx + 1}</span>
+                          {services.length > 1 && (
+                            <button type="button" onClick={() => removeService(idx)} className="p-1 text-red-400 hover:text-red-600 cursor-pointer">
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                          <div className="sm:col-span-2">
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Title / Experience Name</label>
+                            <input type="text" value={d.activityName || ""} onChange={(e) => updateServiceDetail(idx, "activityName", e.target.value)} placeholder="e.g. Burj Khalifa At The Top + Desert Safari" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Activity Date</label>
+                            <input type="date" value={row.serviceDate} onChange={(e) => updateService(idx, { serviceDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Venue / Pickup Point</label>
+                            <input type="text" value={d.venue || ""} onChange={(e) => updateServiceDetail(idx, "venue", e.target.value)} placeholder="e.g. Dubai Mall / Hotel Lobby Pickup" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Time Slot / Duration</label>
+                            <input type="text" value={d.timeSlot || ""} onChange={(e) => updateServiceDetail(idx, "timeSlot", e.target.value)} placeholder="e.g. 05:30 PM – 09:00 PM" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          </div>
+                        </div>
+
+                        {/* Interactive Activity List with Photos (exact Package Itinerary UI!) */}
+                        <div>
+                          <label className="text-xs font-medium text-slate-500 mb-1 block">Activities &amp; Photos (Drag to reorder · Double-click to edit · Attach Photo)</label>
+                          <DayActivitiesInput
+                            activities={Array.isArray(d.activityItems) ? d.activityItems : []}
+                            onChange={(items) => updateServiceDetail(idx, "activityItems", items)}
+                            placeholder="Add activity or sightseeing point (e.g. Dune Bashing + BBQ Dinner)"
+                          />
+                        </div>
+
+                        {/* Interactive Points / Inclusions */}
+                        <ListInput
+                          label="Key Points / Inclusions"
+                          items={Array.isArray(d.inclusionsList) ? d.inclusionsList : []}
+                          onChange={(pts) => updateServiceDetail(idx, "inclusionsList", pts)}
+                          placeholder="e.g. Fast-track entry | Private AC 4x4 | Buffet dinner"
+                        />
+
+                        <MultiImageUpload
+                          images={Array.isArray(d.images) ? d.images : []}
+                          onChange={(imgs) => updateServiceDetail(idx, "images", imgs)}
+                          folder="micro-bookings/activities"
+                          label="Additional Gallery Photos"
+                        />
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* ── SUB-TAB 4: TRANSFERS (Exact Package Transfers UI: Route Legs + Stops + ListInput + Images!) ── */}
+            {serviceSubTab === "transfers" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-700">Transfers, Cabs, Bus &amp; Ferries</p>
+                    <p className="text-xs text-slate-400">Interactive route legs, stop chips, details &amp; vehicle photos</p>
+                  </div>
+                  <button type="button" onClick={() => addService("cab")} className="flex items-center gap-1 px-3 py-1.5 bg-cyan-50 text-cyan-700 rounded-lg text-xs font-semibold hover:bg-cyan-100 cursor-pointer">
+                    <Plus size={14} /> Add Transfer
+                  </button>
+                </div>
+
+                {transferList.length === 0 ? (
+                  <p className="text-sm text-slate-400 text-center py-6 border-2 border-dashed border-slate-200 rounded-xl">
+                    No transfers added yet. Click &quot;Add Transfer&quot; to add one.
+                  </p>
+                ) : (
+                  transferList.map(({ row, idx }, tIdx) => {
+                    const d = row.details;
+                    const legs: TransferLegItem[] = Array.isArray(d.legs) && d.legs.length > 0
+                      ? d.legs
+                      : [{ from: d.pickup || "", to: d.drop || "", stops: [], transferType: d.transportMode || "Private Transfer", vehicleType: d.vehicleType || "" }];
+                    return (
+                      <div key={row.uid} className="border border-slate-200 rounded-xl p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-cyan-700">Transfer {tIdx + 1}</span>
+                          {services.length > 1 && (
+                            <button type="button" onClick={() => removeService(idx)} className="p-1 text-red-400 hover:text-red-600 cursor-pointer">
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                          <div className="sm:col-span-2">
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Transfer Title</label>
+                            <input type="text" value={d.title || ""} onChange={(e) => updateServiceDetail(idx, "title", e.target.value)} placeholder="e.g. Airport to Resort + Havelock Makruzz Ferry" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Date</label>
+                            <input type="date" value={row.serviceDate} onChange={(e) => updateService(idx, { serviceDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+                          </div>
+                        </div>
+
+                        {/* Interactive Route Legs + Stop Pills */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-semibold text-slate-600">Route Legs</label>
+                            <button
+                              type="button"
+                              onClick={() => updateServiceDetail(idx, "legs", [...legs, { from: "", to: "", stops: [], transferType: "Private Transfer", vehicleType: "SUV" }])}
+                              className="flex items-center gap-1 px-2 py-1 bg-slate-100 text-slate-600 rounded text-[11px] font-semibold hover:bg-slate-200 cursor-pointer"
+                            >
+                              <Plus size={11} /> Add Leg
+                            </button>
+                          </div>
+                          {legs.map((leg, li) => (
+                            <div key={li} className="border border-slate-100 rounded-lg p-2.5 space-y-2 bg-slate-50/40">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-bold text-slate-400 w-4">{li + 1}.</span>
+                                <input type="text" value={leg.from} onChange={(e) => updateServiceDetail(idx, "legs", legs.map((l, i) => i === li ? { ...l, from: e.target.value } : l))} placeholder="From" className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                                <span className="text-slate-300 text-xs">→</span>
+                                <input type="text" value={leg.to} onChange={(e) => updateServiceDetail(idx, "legs", legs.map((l, i) => i === li ? { ...l, to: e.target.value } : l))} placeholder="To" className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                                {legs.length > 1 && (
+                                  <button type="button" onClick={() => updateServiceDetail(idx, "legs", legs.filter((_, i) => i !== li))} className="p-1 text-red-400 hover:text-red-600 cursor-pointer">
+                                    <Trash2 size={12} />
+                                  </button>
+                                )}
+                              </div>
+                              <div className="pl-6 flex gap-2">
+                                <select
+                                  value={leg.transferType}
+                                  onChange={(e) => updateServiceDetail(idx, "legs", legs.map((l, i) => i === li ? { ...l, transferType: e.target.value } : l))}
+                                  className="px-2 py-1.5 border border-slate-200 rounded text-[11px] bg-white"
+                                >
+                                  <option value="Private Transfer">Private Cab</option>
+                                  <option value="Shared Transfer">Shared SIC</option>
+                                  <option value="AC Bus / Volvo">AC Bus / Volvo</option>
+                                  <option value="Ferry / Cruise">Ferry / Speed Boat</option>
+                                  <option value="Self Drive">Self Drive</option>
+                                </select>
+                                <input
+                                  list="micro-vehicle-types"
+                                  type="text"
+                                  value={leg.vehicleType}
+                                  onChange={(e) => updateServiceDetail(idx, "legs", legs.map((l, i) => i === li ? { ...l, vehicleType: e.target.value } : l))}
+                                  placeholder="Vehicle / Vessel (e.g. Innova Crysta / Makruzz Ferry)"
+                                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded text-[11px] bg-white"
+                                />
+                                <datalist id="micro-vehicle-types">
+                                  <option value="Sedan" />
+                                  <option value="SUV" />
+                                  <option value="Innova Crysta" />
+                                  <option value="Tempo Traveller" />
+                                  <option value="Volvo AC Bus" />
+                                  <option value="Makruzz / Nautika Ferry" />
+                                </datalist>
+                              </div>
+                              <div className="pl-6 flex items-center gap-2 flex-wrap">
+                                {(leg.stops || []).map((stop, si) => (
+                                  <span key={si} className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px] text-slate-600">
+                                    {stop}
+                                    <button type="button" onClick={() => updateServiceDetail(idx, "legs", legs.map((l, i) => i === li ? { ...l, stops: l.stops.filter((_, idx2) => idx2 !== si) } : l))} className="text-slate-400 hover:text-red-500">×</button>
+                                  </span>
+                                ))}
+                                <input
+                                  type="text"
+                                  placeholder="+ stop (Enter)"
+                                  className="w-28 px-2 py-1 border border-dashed border-slate-200 rounded text-[11px] bg-white"
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      const val = (e.target as HTMLInputElement).value.trim();
+                                      if (!val) return;
+                                      updateServiceDetail(idx, "legs", legs.map((l, i) => i === li ? { ...l, stops: [...(l.stops || []), val] } : l));
+                                      (e.target as HTMLInputElement).value = "";
+                                    }
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <ListInput
+                          label="Transfer Details / Bullet Points"
+                          items={Array.isArray(d.detailPoints) ? d.detailPoints : []}
+                          onChange={(pts) => updateServiceDetail(idx, "detailPoints", pts)}
+                          placeholder="e.g. Meet & greet at arrival gate | Fuel, tolls & parking included"
+                        />
+                        <MultiImageUpload
+                          images={Array.isArray(d.images) ? d.images : []}
+                          onChange={(imgs) => updateServiceDetail(idx, "images", imgs)}
+                          folder="micro-bookings/transfers"
+                          label="Vehicle / Ferry Photos"
+                        />
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── TAB 5: INCLUSIONS & POLICIES (Exact Package TemplateControls + ListInput!) ── */}
+        {activeTab === "content" && (
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <TemplateControls label="Highlights" category="highlights" items={highlights} onChange={setHighlights} />
+              <ListInput label="Key Highlights" items={highlights} onChange={setHighlights} placeholder="e.g. Non-stop Emirates flight | 5-Star Creek View room" />
+            </div>
+            <div className="space-y-2">
+              <TemplateControls label="Inclusions" category="inclusions" items={inclusions} onChange={setInclusions} />
+              <ListInput label="Inclusions" items={inclusions} onChange={setInclusions} placeholder="e.g. Daily buffet breakfast | Airport return transfers" />
+            </div>
+            <div className="space-y-2">
+              <TemplateControls label="Exclusions" category="exclusions" items={exclusions} onChange={setExclusions} />
+              <ListInput label="Exclusions" items={exclusions} onChange={setExclusions} placeholder="e.g. City tourism dirham | Personal expenses" />
+            </div>
+            <div className="space-y-2">
+              <TemplateControls label="Cancellation & Payment Policy" category="cancellationPolicy" items={policies} onChange={setPolicies} />
+              <ListInput label="Fare & Cancellation Terms" items={policies} onChange={setPolicies} placeholder="e.g. Non-refundable airfare after ticketing" />
             </div>
           </div>
         )}
