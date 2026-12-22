@@ -25,7 +25,6 @@ import {
   Info,
   Image,
   CheckCircle,
-  Ticket,
   PlusCircle,
   Layers,
 } from "lucide-react";
@@ -56,18 +55,9 @@ const navSections: { title: string; sectionBadge?: string; items: NavItem[] }[] 
       { label: "Enquiries", href: "/enquiries", icon: <MessageSquare size={20} />, permission: "enquiries.view" },
       { label: "Pipeline", href: "/enquiries/pipeline", icon: <KanbanSquare size={20} />, permission: "enquiries.view" },
       { label: "Custom Itineraries", href: "/itineraries", icon: <MapPin size={20} />, permission: "packages.view" },
+      { label: "Create Micro", href: "/micro-bookings/new", icon: <PlusCircle size={20} />, permission: "enquiries.view" },
       { label: "Post-Sales Ops", href: "/operations", icon: <TrendingUp size={20} />, permission: "bookings.view" },
       { label: "Finance Approvals", href: "/finance-approvals", icon: <BadgeDollarSign size={20} />, permission: "finance.approve" },
-    ],
-  },
-  {
-    title: "Micro Bookings",
-    sectionBadge: "TESTING",
-    items: [
-      { label: "Micro Enquiries", href: "/micro-bookings/enquiries", icon: <MessageSquare size={20} />, badge: "TEST" },
-      { label: "Micro Bookings", href: "/micro-bookings", icon: <Ticket size={20} />, badge: "TEST" },
-      { label: "Create Micro", href: "/micro-bookings/new", icon: <PlusCircle size={20} />, badge: "TEST" },
-      { label: "Micro Ops & P&L", href: "/micro-bookings/ops", icon: <Layers size={20} />, badge: "TEST" },
     ],
   },
   {

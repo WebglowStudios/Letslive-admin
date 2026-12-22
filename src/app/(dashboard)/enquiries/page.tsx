@@ -125,6 +125,14 @@ const ALL_STATUSES = [
 const ALL_CHANNELS = ["all", "website", "whatsapp", "phone", "walk-in", "instagram", "facebook", "google", "referral"];
 
 // ─── Manual Lead Modal ────────────────────────────────────────────────────────
+const MICRO_SERVICE_CHIPS = [
+  { id: "flight", label: "✈️ Flight" },
+  { id: "hotel", label: "🏨 Hotel" },
+  { id: "train", label: "🚂 Train" },
+  { id: "activity", label: "🎯 Activity" },
+  { id: "cab", label: "🚗 Cab / Ferry / Bus" },
+];
+
 function AddLeadModal({ onClose, onSave, staffList }: { onClose: () => void; onSave: () => void; staffList: { _id: string; firstName: string; lastName: string }[] }) {
   const [form, setForm] = useState({
     firstName: "", lastName: "", email: "", phone: "",
@@ -133,6 +141,8 @@ function AddLeadModal({ onClose, onSave, staffList }: { onClose: () => void; onS
     adultCount: "1", childCount: "0", infantCount: "0",
     budget: "",
     assignedTo: "",
+    enquiryCategory: "package" as "package" | "micro",
+    microServices: ["flight"] as string[],
   });
   const [packagesList, setPackagesList] = useState<{ _id: string; name: string; destinationName?: string }[]>([]);
   const [saving, setSaving] = useState(false);
@@ -167,6 +177,14 @@ function AddLeadModal({ onClose, onSave, staffList }: { onClose: () => void; onS
     }));
   }
 
+  function toggleMicroService(svc: string) {
+    setForm((prev) => {
+      const exists = prev.microServices.includes(svc);
+      const next = exists ? prev.microServices.filter((s) => s !== svc) : [...prev.microServices, svc];
+      return { ...prev, microServices: next };
+    });
+  }
+
   async function handleSave() {
     if (!form.firstName || !form.email || !form.phone) {
       setError("First name, email and phone are required.");
@@ -182,6 +200,8 @@ function AddLeadModal({ onClose, onSave, staffList }: { onClose: () => void; onS
     try {
       await api.post("/enquiries/manual", {
         ...form,
+        enquiryCategory: form.enquiryCategory,
+        microServices: form.enquiryCategory === "micro" ? form.microServices : [],
         package: form.packageId || undefined,
         destination: form.destination.trim() || undefined,
         adultCount: adults,
@@ -212,6 +232,57 @@ function AddLeadModal({ onClose, onSave, staffList }: { onClose: () => void; onS
         </div>
         <div className="p-6 space-y-4">
           {error && <p className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
+          {/* Lead Category Toggle: Tour Package vs Micro Booking */}
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-700">Lead Type</span>
+              <div className="flex gap-1 bg-white p-0.5 rounded-lg border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, enquiryCategory: "package" }))}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                    form.enquiryCategory === "package"
+                      ? "bg-cyan-600 text-white"
+                      : "text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  📦 Tour Package
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, enquiryCategory: "micro" }))}
+                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                    form.enquiryCategory === "micro"
+                      ? "bg-indigo-600 text-white"
+                      : "text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  ⚡ Micro Booking
+                </button>
+              </div>
+            </div>
+            {form.enquiryCategory === "micro" && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {MICRO_SERVICE_CHIPS.map((chip) => {
+                  const active = form.microServices.includes(chip.id);
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => toggleMicroService(chip.id)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                        active
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300"
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">First Name *</label>
@@ -376,6 +447,11 @@ function EnquiriesContent() {
   const [destinationFilter, setDestinationFilter] = useState<string>(() => searchParams.get("destination") || saved?.destinationFilter || "");
   const [destinationsList, setDestinationsList] = useState<{ _id: string; name: string }[]>([]);
   const [paxFilter, setPaxFilter] = useState<string>(() => searchParams.get("pax") || saved?.paxFilter || "");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | "package" | "micro">(() => {
+    const cat = searchParams.get("category") || saved?.categoryFilter;
+    return cat === "package" || cat === "micro" ? cat : "all";
+  });
+  const [microServiceFilter, setMicroServiceFilter] = useState<string>(() => searchParams.get("microService") || saved?.microServiceFilter || "all");
   const [activeTab, setActiveTab] = useState<"all" | "unassigned" | "follow-ups">(() => {
     const tab = searchParams.get("tab") || saved?.activeTab;
     if (tab === "follow-ups") return "follow-ups";
@@ -443,6 +519,8 @@ function EnquiriesContent() {
     setDnpFilter("all");
     setDestinationFilter("");
     setPaxFilter("");
+    setCategoryFilter("all");
+    setMicroServiceFilter("all");
     setDateFrom("");
     setDateTo("");
     setSearch("");
@@ -464,6 +542,8 @@ function EnquiriesContent() {
     (dnpFilter !== "all" ? 1 : 0) +
     (destinationFilter ? 1 : 0) +
     (paxFilter ? 1 : 0) +
+    (categoryFilter !== "all" ? 1 : 0) +
+    (microServiceFilter !== "all" ? 1 : 0) +
     (dateFrom || dateTo ? 1 : 0) +
     (search ? 1 : 0);
 
@@ -481,6 +561,8 @@ function EnquiriesContent() {
     if (dnpFilter && dnpFilter !== "all") params.set("dnp", dnpFilter);
     if (destinationFilter) params.set("destination", destinationFilter);
     if (paxFilter) params.set("pax", paxFilter);
+    if (categoryFilter !== "all") params.set("category", categoryFilter);
+    if (categoryFilter === "micro" && microServiceFilter !== "all") params.set("microService", microServiceFilter);
     if (dateFrom) params.set("from", dateFrom);
     if (dateTo) params.set("to", dateTo);
     if (search.trim()) params.set("search", search.trim());
@@ -501,6 +583,8 @@ function EnquiriesContent() {
           dnpFilter,
           destinationFilter,
           paxFilter,
+          categoryFilter,
+          microServiceFilter,
           dateFrom,
           dateTo,
           search,
@@ -521,6 +605,8 @@ function EnquiriesContent() {
     dnpFilter,
     destinationFilter,
     paxFilter,
+    categoryFilter,
+    microServiceFilter,
     dateFrom,
     dateTo,
     search,
@@ -611,6 +697,8 @@ function EnquiriesContent() {
         if (dateTo) params.set("to", dateTo);
         if (destinationFilter) params.set("destination", destinationFilter);
         if (paxFilter) params.set("travellerCount", paxFilter);
+        if (categoryFilter !== "all") params.set("category", categoryFilter);
+        if (categoryFilter === "micro" && microServiceFilter !== "all") params.set("microService", microServiceFilter);
 
         const res = await api.get(`${endpoint}?${params}`);
         const isUnassigned = activeTab === "unassigned" || assignedFilter === "unassigned";
@@ -656,6 +744,8 @@ function EnquiriesContent() {
     dateTo,
     destinationFilter,
     paxFilter,
+    categoryFilter,
+    microServiceFilter,
     activeTab,
   ]);
 
@@ -766,6 +856,13 @@ function EnquiriesContent() {
             >
               <KanbanSquare size={13} /> Pipeline View
             </Link>
+            <Link
+              href="/micro-bookings/new"
+              className="flex items-center gap-1.5 px-3 py-1.5 border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 rounded-lg text-xs font-semibold shadow-xs transition-colors"
+              title="Create Standalone Flight / Hotel / Activity / Cab Micro Quote or Booking"
+            >
+              ⚡ Create Micro
+            </Link>
             <button
               onClick={() => setShowAddLead(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-600 text-white rounded-lg text-xs font-semibold hover:bg-cyan-700 shadow-xs transition-colors"
@@ -857,6 +954,67 @@ function EnquiriesContent() {
                 })}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Search + Filters */}
+        {activeTab !== "follow-ups" && (
+          <div className="flex flex-wrap items-center gap-2 pb-1">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1">Segment:</span>
+            {[
+              { id: "all" as const, label: "All Leads" },
+              { id: "package" as const, label: "📦 Tour Packages" },
+              { id: "micro" as const, label: "⚡ Micro Bookings" },
+            ].map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setCategoryFilter(cat.id);
+                  if (cat.id !== "micro") setMicroServiceFilter("all");
+                  setCurrentPage(1);
+                }}
+                className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                  categoryFilter === cat.id
+                    ? cat.id === "micro"
+                      ? "bg-indigo-600 text-white border-indigo-600 shadow-2xs"
+                      : "bg-cyan-600 text-white border-cyan-600 shadow-2xs"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+
+            {categoryFilter === "micro" && (
+              <>
+                <span className="text-slate-300 mx-1">|</span>
+                {[
+                  { id: "all", label: "All Services" },
+                  { id: "flight", label: "✈️ Flight" },
+                  { id: "hotel", label: "🏨 Hotel" },
+                  { id: "train", label: "🚂 Train" },
+                  { id: "activity", label: "🎯 Activity" },
+                  { id: "cab", label: "🚗 Cab / Ferry / Bus" },
+                ].map((svc) => (
+                  <button
+                    key={svc.id}
+                    type="button"
+                    onClick={() => {
+                      setMicroServiceFilter(svc.id);
+                      setCurrentPage(1);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                      microServiceFilter === svc.id
+                        ? "bg-indigo-100 text-indigo-800 border-indigo-300"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    {svc.label}
+                  </button>
+                ))}
+              </>
+            )}
           </div>
         )}
 
@@ -1762,6 +1920,11 @@ function EnquiriesContent() {
                         )}
                         {e.channel && (
                           <span className="text-[10px] text-slate-400">{CHANNEL_ICONS[e.channel] || "📋"} {e.channel}</span>
+                        )}
+                        {e.enquiryCategory === "micro" && (
+                          <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded uppercase tracking-wide">
+                            ⚡ MICRO{e.microServices && e.microServices.length > 0 ? ` · ${e.microServices.join(", ")}` : ""}
+                          </span>
                         )}
                         <span className="text-[10px] font-medium text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded">
                           LetsLive Tours

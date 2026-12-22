@@ -3179,6 +3179,63 @@ export default function EnquiryDetailPage() {
                   );
                 })()}
 
+                  {/* Micro Quotes & Bookings Section */}
+                  <div className="pt-3 border-t border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <span>⚡ Micro Quotes &amp; Bookings</span>
+                        {enquiry.enquiryCategory === "micro" && (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold">
+                            MICRO
+                          </span>
+                        )}
+                      </p>
+                      <Link
+                        href={`/micro-bookings/new?enquiryId=${enquiry._id}`}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-md transition-colors"
+                      >
+                        <Plus size={11} /> Create Micro
+                      </Link>
+                    </div>
+                    {enquiry.linkedMicroOperations && enquiry.linkedMicroOperations.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {enquiry.linkedMicroOperations.map((mop) => (
+                          <Link
+                            key={mop._id}
+                            href={`/operations/${mop._id}`}
+                            className="flex flex-col gap-1 p-2.5 bg-indigo-50/40 hover:bg-indigo-50 border border-indigo-200/80 rounded-xl transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] font-bold text-indigo-800">
+                                {mop.operationId}
+                              </span>
+                              {mop.sellingPrice ? (
+                                <span className="text-[11px] font-bold text-emerald-700 bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                                  ₹{mop.sellingPrice.toLocaleString("en-IN")}
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="text-xs font-medium text-slate-700 line-clamp-1">
+                              {mop.microMeta?.title || mop.destination}
+                            </p>
+                            <div className="flex items-center justify-between text-[10px] text-slate-500">
+                              <span className="capitalize">
+                                {(mop.microServiceTypes || []).join(" + ") || "Micro Service"}
+                              </span>
+                              <span className="capitalize font-semibold text-indigo-700">
+                                {(mop.status || "planning").replace("-", " ")} →
+                              </span>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-400">
+                        No micro quotes linked yet. Create a standalone flight, hotel, train, activity, or cab proposal.
+                      </p>
+                    )}
+                  </div>
+
                   {/* Trip details — read mode */}
                   <div className="pt-3 border-t border-slate-100 space-y-2">
                     {enquiry.travelDate && (

@@ -12,6 +12,10 @@ import { buildTaxInvoiceFromOperation, mergeTaxInvoiceData } from "@/lib/taxInvo
 interface OperationItem {
   _id: string;
   operationId: string;
+  operationCategory?: "package" | "micro";
+  microServiceTypes?: string[];
+  publicToken?: string;
+  microMeta?: { bookingMode?: string; title?: string };
   customers?: { name: string; email: string; pax: number }[];
   customer?: { name: string; email: string; pax: number };
   booking?: any;
@@ -86,6 +90,15 @@ function getDepartureUrgency(op: OperationItem): { label: string; tone: string; 
 export default function OperationsPage() {
   const [operations, setOperations] = useState<OperationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [categoryFilter, setCategoryFilter] = useState<"all" | "package" | "micro">(() => {
+    if (typeof window === "undefined") return "all";
+    const c = new URLSearchParams(window.location.search).get("category");
+    return c === "package" || c === "micro" ? c : "all";
+  });
+  const [serviceTypeFilter, setServiceTypeFilter] = useState<string>(() => {
+    if (typeof window === "undefined") return "all";
+    return new URLSearchParams(window.location.search).get("serviceType") || "all";
+  });
   const [statusFilter, setStatusFilter] = useState("all");
   const [hasPendingPayment, setHasPendingPayment] = useState(false);
   const [pendingIncentivesOnly, setPendingIncentivesOnly] = useState(false);
@@ -117,6 +130,8 @@ export default function OperationsPage() {
     setLoading(true);
     try {
       const params = new URLSearchParams({ limit: "100", page: String(page), sortBy });
+      if (categoryFilter !== "all") params.set("category", categoryFilter);
+      if (categoryFilter === "micro" && serviceTypeFilter !== "all") params.set("serviceType", serviceTypeFilter);
       if (statusFilter !== "all" && !pendingIncentivesOnly) params.set("status", statusFilter);
       if (hasPendingPayment) params.set("hasPendingPayment", "true");
       if (pendingIncentivesOnly) params.set("incentiveStatus", "pending");
@@ -138,7 +153,7 @@ export default function OperationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, hasPendingPayment, pendingIncentivesOnly, assignedFilter, salespersonFilter, upcomingWindow, sortBy, startFrom, startTo, page]);
+  }, [categoryFilter, serviceTypeFilter, statusFilter, hasPendingPayment, pendingIncentivesOnly, assignedFilter, salespersonFilter, upcomingWindow, sortBy, startFrom, startTo, page]);
 
   function selectUpcomingWindow(next: "all" | "7" | "15" | "30" | "upcoming") {
     const resolved = upcomingWindow === next && next !== "all" ? "all" : next;
@@ -309,7 +324,10 @@ export default function OperationsPage() {
             <h1 className="text-lg font-bold text-slate-800">Operations</h1>
             <p className="text-xs text-slate-400">Post-sales trip management — flights, hotels, vendors, payments</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Link href="/micro-bookings/new" className="flex items-center gap-1.5 px-3 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 shadow-xs">
+              ⚡ + Create Micro
+            </Link>
             <Link href="/operations/vendors" className="flex items-center gap-2 px-3 py-2 bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-200">
               Vendors
             </Link>
@@ -397,6 +415,66 @@ export default function OperationsPage() {
             </div>
           </div>
         )}
+
+        {/* Segment & Vertical Filter Strip */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1">Category:</span>
+          {[
+            { id: "all" as const, label: "All Operations" },
+            { id: "package" as const, label: "📦 Tour Packages" },
+            { id: "micro" as const, label: "⚡ Micro Bookings" },
+          ].map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => {
+                setCategoryFilter(cat.id);
+                if (cat.id !== "micro") setServiceTypeFilter("all");
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                categoryFilter === cat.id
+                  ? cat.id === "micro"
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-2xs"
+                    : "bg-cyan-600 text-white border-cyan-600 shadow-2xs"
+                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+
+          {categoryFilter === "micro" && (
+            <>
+              <span className="text-slate-300 mx-1">|</span>
+              {[
+                { id: "all", label: "All Micro" },
+                { id: "flight", label: "✈️ Flight" },
+                { id: "hotel", label: "🏨 Hotel" },
+                { id: "train", label: "🚂 Train" },
+                { id: "activity", label: "🎯 Activity" },
+                { id: "cab", label: "🚗 Transport / Cab" },
+                { id: "combo", label: "✨ Combo" },
+              ].map((svc) => (
+                <button
+                  key={svc.id}
+                  type="button"
+                  onClick={() => {
+                    setServiceTypeFilter(svc.id);
+                    setPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                    serviceTypeFilter === svc.id
+                      ? "bg-indigo-100 text-indigo-800 border-indigo-300"
+                      : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  {svc.label}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
 
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-3">
@@ -577,7 +655,14 @@ export default function OperationsPage() {
                     return (
                     <tr key={op._id} className={`hover:bg-slate-50 ${urgency?.isUrgent ? "bg-amber-50/30" : ""}`}>
                       <td className="px-5 py-4">
-                        <p className="text-sm font-bold text-cyan-700">{op.operationId}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="text-sm font-bold text-cyan-700">{op.operationId}</p>
+                          {op.operationCategory === "micro" && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase">
+                              ⚡ MICRO{op.microServiceTypes && op.microServiceTypes.length > 0 ? ` · ${op.microServiceTypes.join("+")}` : ""}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[10px] text-slate-400">{formatDate(op.createdAt)}</p>
                       </td>
                       <td className="px-5 py-4">

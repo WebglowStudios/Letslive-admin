@@ -207,6 +207,20 @@ export interface Enquiry {
   tags: string[];
   channel?: string;
   brand?: "letslivetours";
+  enquiryCategory?: "package" | "micro";
+  microServices?: string[];
+  linkedMicroOperations?: Array<{
+    _id: string;
+    operationId: string;
+    destination: string;
+    travelDates?: { start?: string; end?: string };
+    sellingPrice?: number;
+    status?: string;
+    microServiceTypes?: string[];
+    microMeta?: { bookingMode?: string; title?: string; [key: string]: any };
+    publicToken?: string;
+    createdAt?: string;
+  }>;
   callLog: CallLogEntry[];
   lastContactedAt?: string;
   createdAt: string;

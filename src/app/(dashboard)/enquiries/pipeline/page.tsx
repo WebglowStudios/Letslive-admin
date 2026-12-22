@@ -100,6 +100,11 @@ function KanbanCard({
 
       {/* Badges row */}
       <div className="flex items-center gap-1.5 flex-wrap">
+        {enquiry.enquiryCategory === "micro" && (
+          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+            ⚡ MICRO{enquiry.microServices && enquiry.microServices.length > 0 ? ` · ${enquiry.microServices[0]}` : ""}
+          </span>
+        )}
         {/* DNP badge */}
         {enquiry.status === "dnp" && (
           <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 ${
@@ -247,6 +252,10 @@ function PipelineContent() {
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [assignedFilter, setAssignedFilter] = useState(() => searchParams.get("assignedTo") || "all");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | "package" | "micro">(() => {
+    const c = searchParams.get("category");
+    return c === "package" || c === "micro" ? c : "all";
+  });
   const [leadAgeFilter, setLeadAgeFilter] = useState("all");
   const [staffList, setStaffList] = useState<{ _id: string; firstName: string; lastName: string; email?: string; activeLeadsCount?: number }[]>([]);
   const [staffMatrix, setStaffMatrix] = useState<StaffMatrixItem[]>([]);
@@ -303,6 +312,9 @@ function PipelineContent() {
       if (leadAgeFilter && leadAgeFilter !== "all") {
         params.set("leadAge", leadAgeFilter);
       }
+      if (categoryFilter !== "all") {
+        params.set("category", categoryFilter);
+      }
       const res = await api.get(`/enquiries?${params}`);
       // Exclude "closed" and "resolved" from active pipeline
       const data = (res?.data || []).filter((e: Enquiry) =>
@@ -314,7 +326,7 @@ function PipelineContent() {
     } finally {
       setLoading(false);
     }
-  }, [search, assignedFilter, leadAgeFilter]);
+  }, [search, assignedFilter, leadAgeFilter, categoryFilter]);
 
   useEffect(() => {
     fetchEnquiries();
@@ -463,6 +475,30 @@ function PipelineContent() {
                 )}
               </div>
             )}
+
+            {/* Category Filter (All / Packages / Micro) */}
+            <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200/70">
+              {[
+                { id: "all" as const, label: "All" },
+                { id: "package" as const, label: "📦 Packages" },
+                { id: "micro" as const, label: "⚡ Micro" },
+              ].map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat.id)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
+                    categoryFilter === cat.id
+                      ? cat.id === "micro"
+                        ? "bg-indigo-600 text-white shadow-2xs"
+                        : "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
 
             {/* Lead Age Filter */}
             <div className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 border transition-colors ${

@@ -4,13 +4,17 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
-import { ArrowLeft, Truck, Home, Compass, CreditCard, FileText, TrendingUp, Plus, Trash2, Check, Save, Download, Copy, Link as LinkIcon, Bell, Wand2, X, User, Edit2, RefreshCw, List, Building2, BedDouble, Star, ExternalLink, ArrowRightLeft, Receipt } from "lucide-react";
+import { ArrowLeft, Truck, Home, Compass, CreditCard, FileText, TrendingUp, Plus, Trash2, Check, Save, Download, Copy, Link as LinkIcon, Bell, Wand2, X, User, Edit2, RefreshCw, List, Building2, BedDouble, Star, ExternalLink, ArrowRightLeft, Receipt, Sparkles, Globe, Printer } from "lucide-react";
 import Link from "next/link";
 import { useRole } from "@/hooks/usePermission";
 import { generateInvoicePdf } from "@/lib/generateInvoicePdf";
 import TimePicker from "@/components/ui/TimePicker";
 import { AdminTaxInvoicePanel } from "@/components/invoices/AdminTaxInvoicePanel";
 import { buildTaxInvoiceFromOperation } from "@/lib/taxInvoice";
+import { MicroQuotationCard } from "@/components/micro-bookings/MicroQuotationCard";
+import { MicroVoucherPreviewCard, ServiceIcon } from "@/components/micro-bookings/MicroVoucherModal";
+import { SERVICE_CONFIG } from "@/components/micro-bookings/mockData";
+import { operationToMicroRecord } from "@/lib/microMapper";
 
 interface Transport {
   _id: string;
@@ -80,9 +84,9 @@ interface Activity {
   transfers?: ActivityTransfer[];
 }
 interface CPayment { _id: string; milestone: string; category?: 'all' | 'flight' | 'hotel' | 'land' | 'visa' | 'insurance' | 'misc'; amount: number; paidAmount: number; dueDate: string; paidDate: string; status: string; financeStatus: string; paymentLinkEnabled: boolean; paymentLink: string; paymentMode: string; transactionId: string; remarks?: string; _isManual?: boolean; booking?: any; }
-interface OpData { _id: string; operationId: string; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; flightManualOverride?: boolean; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; paymentHistory?: { amount: number; method: string; transactionId?: string; date: string; status: string }[]; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
+interface OpData { _id: string; operationId: string; operationCategory?: "package" | "micro"; microServiceTypes?: string[]; publicToken?: string; microMeta?: { bookingMode?: string; title?: string; sourceEnquiryId?: string; travellers?: any[]; notes?: string; placeOfSupply?: string; customerGstin?: string; billingAddress?: string }; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; flightManualOverride?: boolean; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; paymentHistory?: { amount: number; method: string; transactionId?: string; date: string; status: string }[]; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
 
-export const getWebsiteBaseUrl = (_brand?: string, _bookingId?: string, _operationId?: string) => {
+const getWebsiteBaseUrl = (_brand?: string, _bookingId?: string, _operationId?: string) => {
   const envUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   if (envUrl && !envUrl.includes("localhost")) {
     return envUrl.replace(/\/$/, "");
@@ -515,7 +519,14 @@ export default function OperationDetailPage() {
   const params = useParams();
   const router = useRouter();
   const id = params.id as string;
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState(() => {
+    if (typeof window === "undefined") return "overview";
+    const t = new URLSearchParams(window.location.search).get("tab");
+    return t || "overview";
+  });
+  const [microVoucherServiceId, setMicroVoucherServiceId] = useState<string | undefined>(undefined);
+  const [downloadingMicroPdf, setDownloadingMicroPdf] = useState(false);
+  const [copiedMicroLink, setCopiedMicroLink] = useState(false);
   const [loading, setLoading] = useState(true);
   const [op, setOp] = useState<OpData | null>(null);
   const [editingOpDates, setEditingOpDates] = useState(false);
@@ -1290,6 +1301,13 @@ export default function OperationDetailPage() {
       if (totalDirtyCount > 0) {
         const savedOk = await saveAllDirty(undefined, { silent: true });
         if (!savedOk) return;
+      }
+
+      if (op?.operationCategory === "micro") {
+        const { generateMicroVoucherPdf } = await import("@/lib/generateMicroVoucherPdf");
+        const rec = operationToMicroRecord({ op, transports, accommodations, activities, customerPayments });
+        await generateMicroVoucherPdf(rec, microVoucherServiceId);
+        return;
       }
 
       const { generateVoucherPdf } = await import("@/lib/generateVoucherPdf");
@@ -2153,6 +2171,14 @@ export default function OperationDetailPage() {
     }
   };
 
+  const isMicroOp = op.operationCategory === "micro";
+  const microRecord = isMicroOp
+    ? operationToMicroRecord({ op, transports, accommodations, activities, customerPayments })
+    : null;
+  const microClientUrl = isMicroOp
+    ? `${getWebsiteBaseUrl()}/micro-booking/${op._id}${op.publicToken ? `?token=${op.publicToken}` : ""}`
+    : "";
+
   const tabs = [
     { id: "overview", label: "Overview", icon: <FileText size={14} />, dirtyCount: 0 },
     { id: "transport", label: `Flights / Trains / Bus / Ferry (${transports.length})`, icon: <Truck size={14} />, dirtyCount: dirtyTransportIds.size },
@@ -2160,6 +2186,10 @@ export default function OperationDetailPage() {
     { id: "activities", label: `Itinerary Days (${activities.length})`, icon: <Compass size={14} />, dirtyCount: dirtyActivityIds.size },
     { id: "payments", label: `Payments (${customerPayments.length})`, icon: <CreditCard size={14} />, dirtyCount: dirtyPaymentIds.size },
     { id: "pnl", label: "P&L", icon: <TrendingUp size={14} />, dirtyCount: 0 },
+    ...(isMicroOp ? [
+      { id: "quote", label: "Micro Quote", icon: <Sparkles size={14} />, dirtyCount: 0 },
+      { id: "voucher", label: "Micro Voucher", icon: <Download size={14} />, dirtyCount: 0 },
+    ] : []),
     { id: "invoice", label: "Tax Invoice", icon: <Receipt size={14} />, dirtyCount: 0 },
   ];
 
@@ -2184,10 +2214,46 @@ export default function OperationDetailPage() {
             <ArrowLeft size={20} />
           </button>
           <div className="flex-1">
-            <div className="flex items-center gap-3"><h1 className="text-lg font-bold text-slate-800">{op.operationId}</h1><span className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${op.status === "completed" ? "bg-emerald-100 text-emerald-700" : op.status === "planning" ? "bg-blue-100 text-blue-700" : op.status === "vendor-confirmed" ? "bg-teal-100 text-teal-700" : op.status === "booked" ? "bg-cyan-100 text-cyan-700" : op.status === "cancelled" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>{op.status.replace("-", " ")}</span></div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-lg font-bold text-slate-800">{op.operationId}</h1>
+              {isMicroOp && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 uppercase">
+                  ⚡ MICRO{op.microServiceTypes?.length ? ` · ${op.microServiceTypes.join(" + ")}` : ""}
+                </span>
+              )}
+              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${op.status === "completed" ? "bg-emerald-100 text-emerald-700" : op.status === "planning" ? "bg-blue-100 text-blue-700" : op.status === "vendor-confirmed" ? "bg-teal-100 text-teal-700" : op.status === "booked" ? "bg-cyan-100 text-cyan-700" : op.status === "cancelled" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>{op.status.replace("-", " ")}</span>
+            </div>
             <p className="text-xs text-slate-400">{displayCustomerName} | {op.destination} | {displayPax} pax</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {isMicroOp && microClientUrl && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof navigator !== "undefined" && navigator.clipboard) {
+                      navigator.clipboard.writeText(microClientUrl).catch(() => {});
+                    }
+                    setCopiedMicroLink(true);
+                    setTimeout(() => setCopiedMicroLink(false), 1800);
+                  }}
+                  className="flex items-center gap-1.5 text-xs border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-3 py-2 rounded-lg font-semibold transition-colors"
+                  title="Copy customer quote & pay web link"
+                >
+                  {copiedMicroLink ? <Check size={14} /> : <Globe size={14} />}
+                  {copiedMicroLink ? "Client Link Copied!" : "Copy Client Link"}
+                </button>
+                <a
+                  href={microClientUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1 text-xs border border-slate-200 text-slate-600 hover:bg-slate-50 px-2.5 py-2 rounded-lg font-medium transition-colors"
+                  title="Open customer web view in new tab"
+                >
+                  <ExternalLink size={13} />
+                </a>
+              </>
+            )}
             <button
               type="button"
               onClick={() => setTab("invoice")}
@@ -6370,6 +6436,114 @@ export default function OperationDetailPage() {
               </div>
             </div>);
         })()}
+
+        {/* MICRO QUOTATION TAB */}
+        {tab === "quote" && isMicroOp && microRecord && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl p-4">
+              <div>
+                <p className="text-xs font-bold text-slate-800">Client Quotation Proposal View</p>
+                <p className="text-[11px] text-slate-400">
+                  Multi-leg timing, layover, baggage, per-person fare &amp; option breakdown
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={downloadingMicroPdf}
+                  onClick={async () => {
+                    setDownloadingMicroPdf(true);
+                    try {
+                      const { generateMicroQuotationPdf } = await import("@/lib/generateMicroQuotationPdf");
+                      await generateMicroQuotationPdf(microRecord);
+                    } finally {
+                      setDownloadingMicroPdf(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+                >
+                  <Download size={14} /> {downloadingMicroPdf ? "Generating Quote..." : "Download Quotation PDF"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  <Printer size={14} /> Print
+                </button>
+              </div>
+            </div>
+            <MicroQuotationCard booking={microRecord} />
+          </div>
+        )}
+
+        {/* MICRO VOUCHER TAB */}
+        {tab === "voucher" && isMicroOp && microRecord && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl p-4">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {microRecord.services.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setMicroVoucherServiceId(undefined)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                        !microVoucherServiceId
+                          ? "bg-cyan-600 text-white"
+                          : "bg-white border border-slate-200 text-slate-600"
+                      }`}
+                    >
+                      Consolidated Combo ({microRecord.services.length})
+                    </button>
+                    {microRecord.services.map((srv) => (
+                      <button
+                        key={srv.id}
+                        type="button"
+                        onClick={() => setMicroVoucherServiceId(srv.id)}
+                        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                          microVoucherServiceId === srv.id
+                            ? "bg-cyan-600 text-white"
+                            : "bg-white border border-slate-200 text-slate-600"
+                        }`}
+                      >
+                        <ServiceIcon type={srv.serviceType} size={12} />
+                        <span>
+                          {SERVICE_CONFIG[srv.serviceType].shortLabel}: {srv.referenceCode}
+                        </span>
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={downloadingMicroPdf}
+                  onClick={async () => {
+                    setDownloadingMicroPdf(true);
+                    try {
+                      const { generateMicroVoucherPdf } = await import("@/lib/generateMicroVoucherPdf");
+                      await generateMicroVoucherPdf(microRecord, microVoucherServiceId);
+                    } finally {
+                      setDownloadingMicroPdf(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold hover:bg-cyan-700 disabled:opacity-60 cursor-pointer"
+                >
+                  <Download size={14} /> {downloadingMicroPdf ? "Generating PDF..." : "Download Voucher PDF"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  <Printer size={14} /> Print
+                </button>
+              </div>
+            </div>
+            <MicroVoucherPreviewCard booking={microRecord} serviceId={microVoucherServiceId} />
+          </div>
+        )}
 
         {/* TAX INVOICE */}
         {tab === "invoice" && (

@@ -3,9 +3,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ImagePlus, IndianRupee, Plus, Sparkles, Trash2, Upload, Users, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ImagePlus, IndianRupee, Loader2, Plus, Save, Sparkles, Trash2, Upload, Users, X } from "lucide-react";
+import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
-import { MicroTestingBanner } from "@/components/micro-bookings/MicroTestingBanner";
 import {
   AirlineBrandMeta,
   AirlineLogoBadge,
@@ -18,15 +18,9 @@ import { ServiceIcon } from "@/components/micro-bookings/MicroVoucherModal";
 import {
   HSN_SAC_DEFAULTS,
   INDIAN_STATES,
-  MicroBookingRecord,
-  MicroServiceItem,
   MicroServiceType,
   MicroTraveller,
   SERVICE_CONFIG,
-  loadPreviewMicroBookings,
-  loadPreviewMicroEnquiries,
-  savePreviewMicroBookings,
-  savePreviewMicroEnquiries,
 } from "@/components/micro-bookings/mockData";
 
 const DYNAMIC_FIELDS: Record<
@@ -146,9 +140,14 @@ function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
   };
 }
 
+type MicroFormTab = "client" | "basic" | "services" | "billing";
+type ServiceSubTab = "all" | MicroServiceType;
+
 export default function NewMicroBookingPage() {
   const router = useRouter();
 
+  const [activeTab, setActiveTab] = useState<MicroFormTab>("client");
+  const [serviceSubTab, setServiceSubTab] = useState<ServiceSubTab>("all");
   const [bookingMode, setBookingMode] = useState<"booking" | "quote">("quote");
   const [customAirlines, setCustomAirlines] = useState<AirlineBrandMeta[]>(() => loadCustomAirlines());
   const [logoCreatorIdx, setLogoCreatorIdx] = useState<number | null>(null);
@@ -160,14 +159,20 @@ export default function NewMicroBookingPage() {
   const [bookingTitle, setBookingTitle] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
-  const [salesperson, setSalesperson] = useState("Shubham Verma");
-  const [opsAssignee, setOpsAssignee] = useState("Aditi Rao");
+  const [salespersonId, setSalespersonId] = useState("");
+  const [opsAssigneeId, setOpsAssigneeId] = useState("");
+  const [salesStaff, setSalesStaff] = useState<{ _id: string; firstName: string; lastName: string }[]>([]);
+  const [opsStaff, setOpsStaff] = useState<{ _id: string; firstName: string; lastName: string }[]>([]);
+  const [vendorNames, setVendorNames] = useState<string[]>([]);
   const [initialPaid, setInitialPaid] = useState("");
   const [paymentMode, setPaymentMode] = useState("Razorpay Link");
+  const [transactionId, setTransactionId] = useState("");
   const [notes, setNotes] = useState("");
   const [placeOfSupply, setPlaceOfSupply] = useState("Maharashtra (27)");
   const [customerGstin, setCustomerGstin] = useState("");
   const [billingAddress, setBillingAddress] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   const [travellers, setTravellers] = useState<MicroTraveller[]>([
     { id: "T-1", name: "", type: "adult", age: 32, idNumber: "" },
@@ -175,39 +180,68 @@ export default function NewMicroBookingPage() {
 
   const [services, setServices] = useState<DraftServiceRow[]>([makeEmptyService("flight")]);
   const [sourceEnquiryId, setSourceEnquiryId] = useState<string | null>(null);
+  const [sourceEnquiryCode, setSourceEnquiryCode] = useState<string>("");
+
+  useEffect(() => {
+    api.get("/users/staff?department=sales").then((res) => {
+      const list = res?.data || res || [];
+      if (Array.isArray(list)) setSalesStaff(list);
+    }).catch(() => {});
+    api.get("/users/staff?department=ops").then((res) => {
+      const list = res?.data || res || [];
+      if (Array.isArray(list)) setOpsStaff(list);
+    }).catch(() => {});
+    api.get("/vendors").then((res) => {
+      const list = res?.data || res || [];
+      if (Array.isArray(list)) {
+        const names = Array.from(new Set(list.map((v: any) => String(v.name || "").trim()).filter(Boolean)));
+        setVendorNames(names);
+      }
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const eqId = new URLSearchParams(window.location.search).get("enquiryId");
     if (!eqId) return;
-    const match = loadPreviewMicroEnquiries().find((e) => e.id === eqId);
-    if (!match) return;
-    setSourceEnquiryId(match.id);
-    setBookingTitle(match.requirementTitle);
-    setGuestPhone(match.phone || "");
-    setGuestEmail(match.email || "");
-    setSalesperson(match.assignedTo || "Shubham Verma");
-    setNotes(match.notes || "");
-    const nextTravs: MicroTraveller[] = [
-      { id: "T-1", name: match.customerName, type: "adult", age: 32, phone: match.phone },
-      ...Array.from({ length: Math.max(0, (match.adults || 1) - 1) }, (_, idx) => ({
-        id: `T-A-${idx + 2}`,
-        name: "",
-        type: "adult" as const,
-        age: 30,
-      })),
-      ...Array.from({ length: Math.max(0, match.children || 0) }, (_, idx) => ({
-        id: `T-C-${idx + 1}`,
-        name: "",
-        type: "child" as const,
-        age: 9,
-      })),
-    ];
-    setTravellers(nextTravs);
-    const seed = makeEmptyService(match.serviceType);
-    seed.serviceDate = match.travelDate || seed.serviceDate;
-    if (match.budget && match.budget > 0) seed.sellingPrice = String(match.budget);
-    setServices([seed]);
+    api.get(`/enquiries/${eqId}`).then((res) => {
+      const match = res?.data || res;
+      if (!match?._id) return;
+      setSourceEnquiryId(match._id);
+      setSourceEnquiryCode(match.enquiryId || match._id);
+      const fullName = `${match.firstName || ""} ${match.lastName || ""}`.trim() || "Guest";
+      setBookingTitle(match.packageName || match.destination || "");
+      setGuestPhone(match.phone || "");
+      setGuestEmail(match.email || "");
+      if (match.assignedTo?._id) setSalespersonId(match.assignedTo._id);
+      setNotes(match.message || "");
+      const adults = Math.max(1, Number(match.adultCount || match.travellerCount || 1));
+      const children = Math.max(0, Number(match.childCount || 0));
+      const nextTravs: MicroTraveller[] = [
+        { id: "T-1", name: fullName, type: "adult", age: 32, phone: match.phone },
+        ...Array.from({ length: Math.max(0, adults - 1) }, (_, idx) => ({
+          id: `T-A-${idx + 2}`,
+          name: "",
+          type: "adult" as const,
+          age: 30,
+        })),
+        ...Array.from({ length: children }, (_, idx) => ({
+          id: `T-C-${idx + 1}`,
+          name: "",
+          type: "child" as const,
+          age: 9,
+        })),
+      ];
+      setTravellers(nextTravs);
+      const svcRaw = (Array.isArray(match.microServices) && match.microServices[0]) || "flight";
+      const validSvc: MicroServiceType = (["flight", "hotel", "activity", "train", "cab"].includes(svcRaw) ? svcRaw : "flight") as MicroServiceType;
+      const seed = makeEmptyService(validSvc);
+      if (match.travelDate) {
+        seed.serviceDate = String(match.travelDate).split("T")[0] || seed.serviceDate;
+      }
+      if (match.budget && Number(match.budget) > 0) seed.sellingPrice = String(match.budget);
+      setServices([seed]);
+    }).catch(() => {});
   }, []);
 
   const totalSelling = services.reduce((s, r) => s + (Number(r.sellingPrice) || 0), 0);
@@ -233,6 +267,10 @@ export default function NewMicroBookingPage() {
 
   function addService(type: MicroServiceType) {
     setServices((prev) => [...prev, makeEmptyService(type)]);
+    setActiveTab("services");
+    if (serviceSubTab !== "all" && serviceSubTab !== type) {
+      setServiceSubTab(type);
+    }
   }
 
   function updateService(idx: number, patch: Partial<DraftServiceRow>) {
@@ -264,201 +302,180 @@ export default function NewMicroBookingPage() {
     return `${resolvedDetails.transportMode ? resolvedDetails.transportMode + " · " : ""}${resolvedDetails.pickup} → ${resolvedDetails.drop}`;
   }
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const existing = loadPreviewMicroBookings();
-    const seq = 107 + existing.length;
-    const id = `MB-2026-0${seq}`;
+    if (submitting) return;
+    setSubmitError("");
 
-    const cleanTravellers: MicroTraveller[] = travellers.map((t, idx) => ({
-      id: t.id,
-      name: t.name.trim() || (idx === 0 ? "Lead Guest" : `Guest ${idx + 1}`),
-      type: t.type,
-      age: t.age,
-      idNumber: t.idNumber?.trim() || undefined,
-      phone: idx === 0 ? guestPhone.trim() : t.phone,
-    }));
-
-    const builtServices: MicroServiceItem[] = services.map((row, idx) => {
-      const resolvedDetails: Record<string, string> = {};
-      DYNAMIC_FIELDS[row.serviceType].forEach((f) => {
-        const raw = (row.details[f.key] || "").trim();
-        if (raw) {
-          resolvedDetails[f.key] = raw;
-        } else if (f.options) {
-          resolvedDetails[f.key] = f.options[0];
-        } else if (f.required) {
-          resolvedDetails[f.key] = f.placeholder.replace(/^e\.g\.\s*/i, "");
-        } else if (f.key === "pnr") {
-          resolvedDetails[f.key] = bookingMode === "quote" ? "TBA upon booking" : "";
-        }
-      });
-      if (row.serviceType === "flight") {
-        const bag = [resolvedDetails.cabinBaggage ? `${resolvedDetails.cabinBaggage} Cabin` : "", resolvedDetails.checkinBaggage ? `${resolvedDetails.checkinBaggage} Check-in` : ""].filter(Boolean).join(" + ");
-        if (bag) resolvedDetails.baggage = bag;
+    const leadNameVal = travellers[0]?.name?.trim() || "";
+    if (!leadNameVal) {
+      setActiveTab("client");
+      setSubmitError("Please enter the Lead Guest Name in the Client & Guests tab.");
+      return;
+    }
+    if (!guestPhone.trim()) {
+      setActiveTab("client");
+      setSubmitError("Please enter the Lead WhatsApp / Phone number in the Client & Guests tab.");
+      return;
+    }
+    for (let i = 0; i < services.length; i++) {
+      const row = services[i];
+      if (!row.serviceDate) {
+        setActiveTab("services");
+        setServiceSubTab("all");
+        setSubmitError(`Service #${i + 1} (${SERVICE_CONFIG[row.serviceType].shortLabel}) is missing a Service Date.`);
+        return;
       }
-      const referenceCode =
-        (resolvedDetails.pnr && resolvedDetails.pnr !== "TBA upon booking" ? resolvedDetails.pnr : "") ||
-        resolvedDetails.confirmationNo ||
-        resolvedDetails.ticketCode ||
-        resolvedDetails.vehicleNumber ||
-        `${bookingMode === "quote" ? "QUOTE" : id}-L${idx + 1}`;
-      return {
-        id: `SRV-${seq}-${idx + 1}`,
-        serviceType: row.serviceType,
-        title: buildServiceTitle(row.serviceType, resolvedDetails),
-        serviceDate: row.serviceDate,
-        vendorName: row.vendorName.trim() || "Direct Vendor",
-        sellingPrice: Number(row.sellingPrice) || 0,
-        vendorCost: Number(row.vendorCost) || 0,
-        vendorPaid: 0,
-        referenceCode,
-        hsnSac: row.hsnSac.trim() || HSN_SAC_DEFAULTS[row.serviceType].code,
-        qty: Math.max(1, Number(row.qty) || (row.serviceType === "cab" ? 1 : cleanTravellers.length)),
-        qtyUnit: row.qtyUnit.trim() || HSN_SAC_DEFAULTS[row.serviceType].unit,
-        gstRate: Number(row.gstRate) || 0,
-        taxMode: (Number(row.gstRate) || 0) <= 0 ? "none" : row.taxMode,
-        logoUrl: row.logoUrl.trim() || undefined,
-        optionGroup: row.optionGroup || "Primary Itinerary",
-        details: resolvedDetails,
-      };
-    });
+      if (!row.vendorName.trim()) {
+        setActiveTab("services");
+        setServiceSubTab("all");
+        setSubmitError(`Service #${i + 1} (${SERVICE_CONFIG[row.serviceType].shortLabel}) is missing a Vendor / Supplier name.`);
+        return;
+      }
+    }
 
-    const isCombo = builtServices.length > 1;
-    const uniqueTypes = Array.from(new Set(builtServices.map((s) => SERVICE_CONFIG[s.serviceType].shortLabel)));
-    const resolvedTitle =
-      bookingTitle.trim() ||
-      (isCombo
-        ? `${uniqueTypes.join(" + ")} (${cleanTravellers.length} Guests)`
-        : builtServices[0].title);
+    setSubmitting(true);
 
-    const paidInput = bookingMode === "quote"
-      ? (initialPaid.trim() === "" ? 0 : Number(initialPaid) || 0)
-      : (initialPaid.trim() === "" ? totalSelling : Number(initialPaid) || 0);
-    const paidNum = Math.min(totalSelling, Math.max(0, paidInput));
-    const isManual = paymentMode !== "Razorpay Link";
-    const lead = cleanTravellers[0];
-    const uniqueVendors = Array.from(new Set(builtServices.map((s) => s.vendorName)));
+    try {
+      const cleanTravellers: MicroTraveller[] = travellers.map((t, idx) => ({
+        id: t.id,
+        name: t.name.trim() || (idx === 0 ? "Lead Guest" : `Guest ${idx + 1}`),
+        type: t.type,
+        age: t.age,
+        idNumber: t.idNumber?.trim() || undefined,
+        phone: idx === 0 ? guestPhone.trim() : t.phone,
+      }));
 
-    const newRecord: MicroBookingRecord = {
-      id,
-      shortCode: `m/mb0${seq}`,
-      serviceType: builtServices[0].serviceType,
-      title: resolvedTitle,
-      guestName: lead.name,
-      guestPhone: guestPhone.trim() || "+91 98000 00000",
-      guestEmail: guestEmail.trim(),
-      pax: cleanTravellers.length,
-      travellers: cleanTravellers,
-      serviceDate: builtServices[0].serviceDate,
-      status: bookingMode === "quote" ? "quote" : (paidNum > 0 && isManual ? "in-progress" : "voucher-issued"),
-      salesperson,
-      opsAssignee,
-      vendorName: uniqueVendors.length > 1 ? `Multiple Vendors (${uniqueVendors.length})` : uniqueVendors[0],
-      sellingPrice: totalSelling,
-      vendorCost: totalVendorCost,
-      vendorPaid: 0,
-      paymentLink: `https://rzp.io/l/mb-0${seq}-preview`,
-      createdAt: new Date().toISOString(),
-      details: builtServices[0].details,
-      services: builtServices,
-      customerPayments:
-        paidNum > 0
-          ? [
-            {
-              id: `CP-${seq}-1`,
-              milestone: paidNum >= totalSelling ? "Full Payment" : "Advance Deposit",
-              amount: totalSelling,
-              paidAmount: paidNum,
-              mode: paymentMode,
-              transactionId: isManual ? `UTR-${seq}8921` : `pay_preview_${seq}`,
-              financeStatus: isManual ? "pending_approval" : "approved",
-              date: new Date().toISOString().split("T")[0],
-            },
-          ]
-          : [
-            {
-              id: `CP-${seq}-1`,
-              milestone: "Full Service Invoice",
-              amount: totalSelling,
-              paidAmount: 0,
-              mode: "Razorpay Link",
-              transactionId: "",
-              financeStatus: "none",
-              date: builtServices[0].serviceDate,
-            },
-          ],
-      invoiceNumber: `INV-${2589 + existing.length}`,
-      invoiceDate: new Date().toISOString().split("T")[0],
-      placeOfSupply,
-      customerGstin: customerGstin.trim().toUpperCase() || undefined,
-      billingAddress: billingAddress.trim() || undefined,
-      notes: notes.trim() || undefined,
-    };
-
-    savePreviewMicroBookings([newRecord, ...existing]);
-    if (sourceEnquiryId) {
-      const nowIso = new Date().toISOString();
-      const updatedEnqs = loadPreviewMicroEnquiries().map((enq) => {
-        if (enq.id !== sourceEnquiryId) return enq;
-        const prevIds = enq.linkedBookingIds || (enq.linkedBookingId ? [enq.linkedBookingId] : []);
-        const nextIds = prevIds.includes(id) ? prevIds : [id, ...prevIds];
-        const nextTimeline = [
-          {
-            id: `tl-${Date.now()}`,
-            type: (bookingMode === "quote" ? "quote_linked" : "converted") as "quote_linked" | "converted",
-            title:
-              bookingMode === "quote"
-                ? `Micro Quotation ${id} created & linked`
-                : `Converted to Micro Booking ${id}`,
-            description: `${bookingTitle || "Micro Service"} · ₹${totalSelling.toLocaleString("en-IN")}`,
-            date: nowIso,
-            by: salesperson || "Sales Desk",
-          },
-          ...(enq.timelineEvents || []),
-        ];
+      const builtServices = services.map((row, idx) => {
+        const resolvedDetails: Record<string, string> = {};
+        DYNAMIC_FIELDS[row.serviceType].forEach((f) => {
+          const raw = (row.details[f.key] || "").trim();
+          if (raw) {
+            resolvedDetails[f.key] = raw;
+          } else if (f.options) {
+            resolvedDetails[f.key] = f.options[0];
+          } else if (f.required) {
+            resolvedDetails[f.key] = f.placeholder.replace(/^e\.g\.\s*/i, "");
+          } else if (f.key === "pnr") {
+            resolvedDetails[f.key] = bookingMode === "quote" ? "TBA upon booking" : "";
+          }
+        });
+        if (row.serviceType === "flight") {
+          const bag = [resolvedDetails.cabinBaggage ? `${resolvedDetails.cabinBaggage} Cabin` : "", resolvedDetails.checkinBaggage ? `${resolvedDetails.checkinBaggage} Check-in` : ""].filter(Boolean).join(" + ");
+          if (bag) resolvedDetails.baggage = bag;
+        }
+        const referenceCode =
+          (resolvedDetails.pnr && resolvedDetails.pnr !== "TBA upon booking" ? resolvedDetails.pnr : "") ||
+          resolvedDetails.confirmationNo ||
+          resolvedDetails.ticketCode ||
+          resolvedDetails.vehicleNumber ||
+          `${bookingMode === "quote" ? "QUOTE" : "MB"}-L${idx + 1}`;
         return {
-          ...enq,
-          status: (bookingMode === "quote" ? "whatsapp-sent" : "converted") as any,
-          linkedBookingId: id,
-          linkedBookingIds: nextIds,
-          timelineEvents: nextTimeline,
+          serviceType: row.serviceType,
+          title: buildServiceTitle(row.serviceType, resolvedDetails),
+          serviceDate: row.serviceDate,
+          vendorName: row.vendorName.trim() || "Direct Vendor",
+          sellingPrice: Number(row.sellingPrice) || 0,
+          vendorCost: Number(row.vendorCost) || 0,
+          referenceCode,
+          hsnSac: row.hsnSac.trim() || HSN_SAC_DEFAULTS[row.serviceType].code,
+          qty: Math.max(1, Number(row.qty) || (row.serviceType === "cab" ? 1 : cleanTravellers.length)),
+          qtyUnit: row.qtyUnit.trim() || HSN_SAC_DEFAULTS[row.serviceType].unit,
+          gstRate: Number(row.gstRate) || 0,
+          taxMode: (Number(row.gstRate) || 0) <= 0 ? "none" : row.taxMode,
+          logoUrl: row.logoUrl.trim() || undefined,
+          optionGroup: row.optionGroup || "Primary Itinerary",
+          details: resolvedDetails,
         };
       });
-      savePreviewMicroEnquiries(updatedEnqs);
+
+      const isCombo = builtServices.length > 1;
+      const uniqueTypes = Array.from(new Set(builtServices.map((s) => SERVICE_CONFIG[s.serviceType].shortLabel)));
+      const resolvedTitle =
+        bookingTitle.trim() ||
+        (isCombo
+          ? `${uniqueTypes.join(" + ")} (${cleanTravellers.length} Guests)`
+          : builtServices[0].title);
+
+      const paidInput = bookingMode === "quote"
+        ? (initialPaid.trim() === "" ? 0 : Number(initialPaid) || 0)
+        : (initialPaid.trim() === "" ? totalSelling : Number(initialPaid) || 0);
+      const paidNum = Math.min(totalSelling, Math.max(0, paidInput));
+      const lead = cleanTravellers[0];
+
+      const res = await api.post("/operations/micro", {
+        bookingMode,
+        bookingTitle: resolvedTitle,
+        guestName: lead.name,
+        guestPhone: guestPhone.trim() || "+91 98000 00000",
+        guestEmail: guestEmail.trim(),
+        travellers: cleanTravellers,
+        services: builtServices,
+        salespersonId: salespersonId || undefined,
+        opsAssigneeId: opsAssigneeId || undefined,
+        paymentMode,
+        initialPaid: paidNum,
+        transactionId: transactionId.trim() || undefined,
+        placeOfSupply,
+        customerGstin: customerGstin.trim().toUpperCase() || undefined,
+        billingAddress: billingAddress.trim() || undefined,
+        notes: notes.trim() || undefined,
+        sourceEnquiryId: sourceEnquiryId || undefined,
+      });
+
+      const createdOpId = res?.data?.operation?._id;
+      if (!createdOpId) {
+        throw new Error("Micro operation created but no operation ID returned.");
+      }
+      router.push(bookingMode === "quote" ? `/operations/${createdOpId}?tab=quote` : `/operations/${createdOpId}`);
+    } catch (err: any) {
+      setSubmitError(err?.message || "Failed to create micro quote/booking. Please check inputs and try again.");
+      setSubmitting(false);
     }
-    router.push(bookingMode === "quote" ? `/micro-bookings/ops/${id}?tab=quote` : `/micro-bookings/ops/${id}`);
   }
 
-  return (
-    <div className="space-y-6 max-w-5xl">
-      <MicroTestingBanner />
+  const formTabs: { id: MicroFormTab; label: string }[] = [
+    { id: "client", label: `Client & Guests (${travellers.length})` },
+    { id: "basic", label: "Basic Info & Staff" },
+    { id: "services", label: `Service Details (${services.length})` },
+    { id: "billing", label: "Pricing, Payment & GST" },
+  ];
 
+  const tabOrder: MicroFormTab[] = ["client", "basic", "services", "billing"];
+  const currentTabIdx = tabOrder.indexOf(activeTab);
+
+  const filteredServicesWithIndex = services
+    .map((row, idx) => ({ row, idx }))
+    .filter(({ row }) => serviceSubTab === "all" || row.serviceType === serviceSubTab);
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-6">
       {sourceEnquiryId && (
         <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-2.5 text-xs text-indigo-900 flex items-center justify-between gap-2">
           <span>
-            Converting Sales Enquiry <strong className="font-mono">{sourceEnquiryId}</strong> — guest roster, vertical, and dates pre-filled automatically.
+            Converting Sales Enquiry <strong className="font-mono">{sourceEnquiryCode || sourceEnquiryId}</strong> — guest roster, vertical, and dates pre-filled automatically.
           </span>
-          <Link href="/micro-bookings/enquiries" className="font-bold text-indigo-700 hover:underline">
-            Back to Micro Enquiries
+          <Link href={`/enquiries/${sourceEnquiryId}`} className="font-bold text-indigo-700 hover:underline">
+            Back to Enquiry
           </Link>
         </div>
       )}
 
+      {/* Package/Itinerary-Style Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <Link
-            href="/micro-bookings"
-            className="p-2 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50"
+            href="/operations?category=micro"
+            className="p-2 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"
           >
-            <ArrowLeft size={16} />
+            <ArrowLeft size={20} />
           </Link>
           <div>
-            <h1 className="text-lg font-bold text-slate-800">
-              Create Micro Query / Booking (Single or Mix &amp; Match)
+            <h1 className="text-2xl font-bold text-slate-800">
+              New Micro Query / Booking
             </h1>
-            <p className="text-xs text-slate-400">
-              Build a standalone Quotation Proposal (Query) or Confirmed Micro Booking across Flight options, Layovers, Hotels, Trains, Activities &amp; Cabs
+            <p className="text-sm text-slate-500">
+              Create a standalone Quotation Proposal or Confirmed Booking (Flight, Hotel, Train, Activity, Cab &amp; Combo)
             </p>
           </div>
         </div>
@@ -474,7 +491,7 @@ export default function NewMicroBookingPage() {
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            Quotation / Query Proposal
+            Quotation Proposal
           </button>
           <button
             type="button"
@@ -490,165 +507,269 @@ export default function NewMicroBookingPage() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* 1. Multi-Guest / Traveller Roster */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                <Users size={14} className="text-cyan-600" />
-                1. Guests &amp; Traveller Roster ({travellers.length}{" "}
-                {travellers.length === 1 ? "Guest" : "Guests"})
-              </p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Add one or multiple travellers (Adult, Child, Infant) with ID/Passport details
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={addTraveller}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-50 text-cyan-700 border border-cyan-200 text-xs font-semibold hover:bg-cyan-100 cursor-pointer"
-            >
-              <Plus size={14} /> Add Traveller
+      {/* Package/Itinerary-Style Top Tabs */}
+      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto">
+        {formTabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex-1 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === tab.id
+                ? "bg-white text-slate-900 shadow-sm font-semibold"
+                : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <form onSubmit={handleSubmit} noValidate className="bg-white rounded-xl border border-slate-200 p-6 space-y-6">
+        {submitError && (
+          <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-xs font-semibold text-red-700 flex items-center justify-between gap-2">
+            <span>{submitError}</span>
+            <button type="button" onClick={() => setSubmitError("")} className="text-red-500 hover:text-red-700">
+              <X size={14} />
             </button>
           </div>
+        )}
 
-          <div className="space-y-2.5">
-            {travellers.map((t, idx) => (
-              <div
-                key={t.id}
-                className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center p-3 rounded-xl bg-slate-50 border border-slate-200/80"
-              >
-                <div className="sm:col-span-4">
-                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                    {idx === 0 ? "Lead Guest Name *" : `Guest #${idx + 1} Name *`}
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={t.name}
-                    onChange={(e) => updateTraveller(idx, { name: e.target.value })}
-                    placeholder={idx === 0 ? "e.g. Vikramaditya Kapoor" : "Full Name"}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Type</label>
-                  <select
-                    value={t.type}
-                    onChange={(e) => updateTraveller(idx, { type: e.target.value as any })}
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                  >
-                    <option value="adult">Adult</option>
-                    <option value="child">Child</option>
-                    <option value="infant">Infant</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Age</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={t.age ?? ""}
-                    onChange={(e) =>
-                      updateTraveller(idx, { age: e.target.value ? Number(e.target.value) : undefined })
-                    }
-                    placeholder="Age"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                  />
-                </div>
-                <div className="sm:col-span-3">
-                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                    Passport / Govt. ID
-                  </label>
-                  <input
-                    type="text"
-                    value={t.idNumber || ""}
-                    onChange={(e) => updateTraveller(idx, { idNumber: e.target.value })}
-                    placeholder="Optional ID / Passport"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                  />
-                </div>
-                <div className="sm:col-span-1 flex justify-end pt-4 sm:pt-5">
-                  {travellers.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeTraveller(idx)}
-                      className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                      title="Remove Guest"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+        {/* ── TAB 1: CLIENT & GUESTS ── */}
+        {activeTab === "client" && (
+          <div className="space-y-5">
+            <div className="p-4 bg-cyan-50 border border-cyan-200 rounded-xl">
+              <p className="text-xs font-semibold text-cyan-800">
+                Enter primary guest contact details and add all travellers for e-tickets, hotel vouchers &amp; GST invoices.
+              </p>
+            </div>
 
-          {/* Primary Contact & Ownership */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Lead WhatsApp / Phone *</label>
-              <input
-                required
-                type="text"
-                value={guestPhone}
-                onChange={(e) => setGuestPhone(e.target.value)}
-                placeholder="+91 98114 55290"
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Email (Optional)</label>
-              <input
-                type="email"
-                value={guestEmail}
-                onChange={(e) => setGuestEmail(e.target.value)}
-                placeholder="guest@email.com"
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Salesperson</label>
-              <select
-                value={salesperson}
-                onChange={(e) => setSalesperson(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-              >
-                <option value="Shubham Verma">Shubham Verma</option>
-                <option value="Aditi Rao">Aditi Rao</option>
-                <option value="Bhushan Thakare">Bhushan Thakare</option>
-                <option value="Sushil Kumar">Sushil Kumar</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Ops Assignee</label>
-              <select
-                value={opsAssignee}
-                onChange={(e) => setOpsAssignee(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-              >
-                <option value="Aditi Rao">Aditi Rao</option>
-                <option value="Bhushan Thakare">Bhushan Thakare</option>
-                <option value="Sushil Kumar">Sushil Kumar</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        {/* 2. Composable Mix-and-Match Service Builder */}
-        <div className="space-y-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  2. Services Included ({services.length}{" "}
-                  {services.length === 1 ? "Service" : "Services — Mix & Match Combo"})
-                </p>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Keep 1 item for a standalone booking, or add Flights + Hotel + Activities + Cab together under one booking
-                </p>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Lead WhatsApp / Phone *</label>
+                <input
+                  type="text"
+                  value={guestPhone}
+                  onChange={(e) => setGuestPhone(e.target.value)}
+                  placeholder="+91 98114 55290"
+                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                />
               </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Client Email <span className="text-xs font-normal text-slate-400">(optional)</span>
+                </label>
+                <input
+                  type="email"
+                  value={guestEmail}
+                  onChange={(e) => setGuestEmail(e.target.value)}
+                  placeholder="guest@email.com"
+                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                    <Users size={15} className="text-cyan-600" />
+                    Traveller Roster ({travellers.length} {travellers.length === 1 ? "Guest" : "Guests"})
+                  </p>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Add Adult, Child, or Infant travellers with optional Passport / Govt. ID
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={addTraveller}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-50 text-cyan-700 border border-cyan-200 text-xs font-semibold hover:bg-cyan-100 cursor-pointer"
+                >
+                  <Plus size={14} /> Add Traveller
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                {travellers.map((t, idx) => (
+                  <div
+                    key={t.id}
+                    className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center p-3 rounded-xl bg-slate-50 border border-slate-200/80"
+                  >
+                    <div className="sm:col-span-4">
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                        {idx === 0 ? "Lead Guest Name *" : `Guest #${idx + 1} Name`}
+                      </label>
+                      <input
+                        type="text"
+                        value={t.name}
+                        onChange={(e) => updateTraveller(idx, { name: e.target.value })}
+                        placeholder={idx === 0 ? "e.g. Vikramaditya Kapoor" : "Full Name"}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Type</label>
+                      <select
+                        value={t.type}
+                        onChange={(e) => updateTraveller(idx, { type: e.target.value as any })}
+                        className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                      >
+                        <option value="adult">Adult</option>
+                        <option value="child">Child</option>
+                        <option value="infant">Infant</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Age</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={t.age ?? ""}
+                        onChange={(e) =>
+                          updateTraveller(idx, { age: e.target.value ? Number(e.target.value) : undefined })
+                        }
+                        placeholder="Age"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                        Passport / Govt. ID
+                      </label>
+                      <input
+                        type="text"
+                        value={t.idNumber || ""}
+                        onChange={(e) => updateTraveller(idx, { idNumber: e.target.value })}
+                        placeholder="Optional ID / Passport"
+                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                      />
+                    </div>
+                    <div className="sm:col-span-1 flex justify-end pt-4 sm:pt-5">
+                      {travellers.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeTraveller(idx)}
+                          className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                          title="Remove Guest"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── TAB 2: BASIC INFO & STAFF ── */}
+        {activeTab === "basic" && (
+          <div className="space-y-5">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                Query / Booking Title <span className="text-xs font-normal text-slate-400">(optional — auto-generated from services if blank)</span>
+              </label>
+              <input
+                type="text"
+                value={bookingTitle}
+                onChange={(e) => setBookingTitle(e.target.value)}
+                placeholder="e.g. Dubai Family Combo · Return Flights + 3N Hotel + 2 Activities"
+                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Salesperson</label>
+                <select
+                  value={salespersonId}
+                  onChange={(e) => setSalespersonId(e.target.value)}
+                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                >
+                  <option value="">Select Salesperson (optional)...</option>
+                  {salesStaff.map((s) => (
+                    <option key={s._id} value={s._id}>
+                      {s.firstName} {s.lastName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Ops Assignee</label>
+                <select
+                  value={opsAssigneeId}
+                  onChange={(e) => setOpsAssigneeId(e.target.value)}
+                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                >
+                  <option value="">Select Ops Assignee (optional)...</option>
+                  {opsStaff.map((s) => (
+                    <option key={s._id} value={s._id}>
+                      {s.firstName} {s.lastName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Internal Ops / Client Note</label>
+              <textarea
+                rows={3}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Optional rooming preferences, passport notes, baggage rules, or transfer instructions..."
+                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 resize-none"
+              />
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <span className="font-bold text-slate-700 block">Current Proposal Summary</span>
+                <span className="text-slate-500">
+                  {travellers.length} guest(s) · {services.length} service(s) ({bookingMode === "quote" ? "Quotation Proposal" : "Confirmed Booking"})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("services")}
+                className="px-3 py-1.5 rounded-lg bg-cyan-50 text-cyan-700 border border-cyan-200 font-semibold hover:bg-cyan-100 cursor-pointer"
+              >
+                Configure Services →
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ── TAB 3: SERVICE DETAILS (WITH SUB-TABS LIKE PACKAGES) ── */}
+        {activeTab === "services" && (
+          <div className="space-y-5">
+            {/* Sub-tabs bar + Quick Add pills */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div className="flex gap-2 flex-wrap">
+                {([
+                  { id: "all", label: `All Services (${services.length})` },
+                  { id: "flight", label: `Flights (${services.filter((s) => s.serviceType === "flight").length})` },
+                  { id: "hotel", label: `Stay (${services.filter((s) => s.serviceType === "hotel").length})` },
+                  { id: "train", label: `Trains (${services.filter((s) => s.serviceType === "train").length})` },
+                  { id: "activity", label: `Activities (${services.filter((s) => s.serviceType === "activity").length})` },
+                  { id: "cab", label: `Transfers & Cabs (${services.filter((s) => s.serviceType === "cab").length})` },
+                ] as { id: ServiceSubTab; label: string }[]).map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setServiceSubTab(sub.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      serviceSubTab === sub.id
+                        ? "bg-cyan-600 text-white"
+                        : "bg-slate-100 text-slate-600 hover:text-slate-800"
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
+
               <div className="flex flex-wrap gap-1.5">
                 {(["flight", "hotel", "activity", "train", "cab"] as MicroServiceType[]).map((type) => {
                   const cfg = SERVICE_CONFIG[type];
@@ -657,568 +778,603 @@ export default function NewMicroBookingPage() {
                       key={type}
                       type="button"
                       onClick={() => addService(type)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold hover:opacity-90 cursor-pointer ${cfg.badgeClass}`}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold hover:opacity-90 cursor-pointer ${cfg.badgeClass}`}
                     >
                       <Plus size={12} />
                       <ServiceIcon type={type} size={12} />
-                      <span>{cfg.shortLabel}</span>
+                      <span>Add {cfg.shortLabel}</span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {services.length > 1 && (
-              <div className="pt-2">
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Booking / Combo Display Title (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={bookingTitle}
-                  onChange={(e) => setBookingTitle(e.target.value)}
-                  placeholder="e.g. Dubai Family Combo · Return Flights + 3N Hotel + 2 Activities"
-                  className="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                />
+            {filteredServicesWithIndex.length === 0 ? (
+              <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 text-center space-y-3">
+                <p className="text-sm text-slate-500">
+                  No {serviceSubTab !== "all" ? SERVICE_CONFIG[serviceSubTab].label : "services"} added in this section yet.
+                </p>
+                {serviceSubTab !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => addService(serviceSubTab)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-600 text-white text-xs font-semibold hover:bg-cyan-700 cursor-pointer"
+                  >
+                    <Plus size={14} /> Add {SERVICE_CONFIG[serviceSubTab].shortLabel}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredServicesWithIndex.map(({ row, idx }) => {
+                  const cfg = SERVICE_CONFIG[row.serviceType];
+                  const rowSell = Number(row.sellingPrice) || 0;
+                  const rowCost = Number(row.vendorCost) || 0;
+                  const rowProfit = rowSell - rowCost;
+                  const rowMargin = rowSell > 0 ? Math.round((rowProfit / rowSell) * 100) : 0;
+
+                  return (
+                    <div
+                      key={row.uid}
+                      className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 space-y-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/70">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="w-6 h-6 rounded-full bg-cyan-600 text-white text-xs font-bold flex items-center justify-center">
+                            {idx + 1}
+                          </span>
+                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${cfg.iconBgClass}`}>
+                            <ServiceIcon type={row.serviceType} size={14} />
+                          </div>
+                          <select
+                            value={row.serviceType}
+                            onChange={(e) =>
+                              updateService(idx, {
+                                serviceType: e.target.value as MicroServiceType,
+                                details: {},
+                              })
+                            }
+                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 bg-white outline-none focus:ring-2 focus:ring-cyan-500"
+                          >
+                            {(["flight", "hotel", "activity", "train", "cab"] as MicroServiceType[]).map((t) => (
+                              <option key={t} value={t}>
+                                {SERVICE_CONFIG[t].label}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={row.optionGroup}
+                            onChange={(e) => updateService(idx, { optionGroup: e.target.value })}
+                            className="px-2.5 py-1.5 border border-indigo-200 rounded-lg text-xs font-semibold text-indigo-800 bg-indigo-50/70 outline-none"
+                            title="Group segments into Flight Options / Alternatives"
+                          >
+                            <option value="Primary Itinerary">Primary Itinerary</option>
+                            <option value="Option 1 (Recommended)">Option 1 (Recommended)</option>
+                            <option value="Option 2 (Alternative)">Option 2 (Alternative)</option>
+                            <option value="Option 3 (Alternative)">Option 3 (Alternative)</option>
+                          </select>
+                          <span className="text-[11px] font-semibold text-slate-600">
+                            ₹{travellers.length > 0 ? Math.round(rowSell / travellers.length).toLocaleString("en-IN") : rowSell}/pax
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${rowProfit >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                              }`}
+                          >
+                            Profit: {formatCurrency(rowProfit)} ({rowMargin}%)
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {row.serviceType === "flight" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const optNext =
+                                  row.optionGroup === "Primary Itinerary" || row.optionGroup === "Option 1 (Recommended)"
+                                    ? "Option 2 (Alternative)"
+                                    : "Option 3 (Alternative)";
+                                setServices((prev) => [
+                                  ...prev,
+                                  {
+                                    ...makeEmptyService("flight"),
+                                    serviceDate: row.serviceDate,
+                                    optionGroup: optNext,
+                                    details: {
+                                      ...row.details,
+                                      airline: "",
+                                      flightNumber: "",
+                                    },
+                                  },
+                                ]);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100 cursor-pointer"
+                              title="Add an alternative Flight Option for the client quote"
+                            >
+                              <Plus size={12} /> Flight Option
+                            </button>
+                          )}
+                          {services.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeService(idx)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                            >
+                              <Trash2 size={13} /> Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Vendor, Date, Cost & Selling for this Service */}
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1">Service Date *</label>
+                          <input
+                            type="date"
+                            value={row.serviceDate}
+                            onChange={(e) => updateService(idx, { serviceDate: e.target.value })}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1">Vendor / Supplier *</label>
+                          <input
+                            type="text"
+                            list="micro-vendor-datalist"
+                            value={row.vendorName}
+                            onChange={(e) => updateService(idx, { vendorName: e.target.value })}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                          />
+                          <datalist id="micro-vendor-datalist">
+                            {vendorNames.map((v) => (
+                              <option key={v} value={v} />
+                            ))}
+                          </datalist>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1">Vendor Cost (₹) *</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={row.vendorCost}
+                            onChange={(e) => updateService(idx, { vendorCost: e.target.value })}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1">Selling Price (₹) *</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={row.sellingPrice}
+                            onChange={(e) => updateService(idx, { sellingPrice: e.target.value })}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      {/* GST / HSN / Qty Row */}
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 bg-white rounded-lg p-3 border border-slate-200/70">
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">HSN / SAC</label>
+                          <input
+                            type="text"
+                            value={row.hsnSac}
+                            onChange={(e) => updateService(idx, { hsnSac: e.target.value })}
+                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs font-mono bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Billing Qty</label>
+                          <input
+                            type="number"
+                            min="1"
+                            value={row.qty}
+                            onChange={(e) => updateService(idx, { qty: e.target.value })}
+                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Qty Unit</label>
+                          <input
+                            type="text"
+                            value={row.qtyUnit}
+                            onChange={(e) => updateService(idx, { qtyUnit: e.target.value })}
+                            placeholder="Pax / Vehicle"
+                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">GST Rate</label>
+                          <select
+                            value={row.gstRate}
+                            onChange={(e) => {
+                              const rate = e.target.value;
+                              updateService(idx, {
+                                gstRate: rate,
+                                taxMode: rate === "0" ? "none" : (row.taxMode === "none" ? "inclusive" : row.taxMode),
+                              });
+                            }}
+                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white"
+                          >
+                            <option value="0">0% (Exempt)</option>
+                            <option value="5">5% GST</option>
+                            <option value="12">12% GST</option>
+                            <option value="18">18% GST</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Tax Mode</label>
+                          <select
+                            value={row.taxMode}
+                            disabled={row.gstRate === "0"}
+                            onChange={(e) => updateService(idx, { taxMode: e.target.value as any })}
+                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white disabled:opacity-50"
+                          >
+                            <option value="inclusive">Tax Inclusive</option>
+                            <option value="exclusive">Tax Exclusive</option>
+                            <option value="none">No Tax</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Airline Carrier Selector + Live Logo Preview + Custom Logo Upload for Flights */}
+                      {row.serviceType === "flight" && (
+                        <div className="rounded-xl border border-cyan-100 bg-cyan-50/40 p-3 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <AirlineLogoBadge
+                              airline={row.details.airline}
+                              flightNumber={row.details.flightNumber}
+                              logoUrl={row.logoUrl}
+                              size="lg"
+                              showName
+                            />
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[11px] text-slate-500">
+                                Pick airline or add custom carrier/logo
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (logoCreatorIdx === idx) {
+                                    setLogoCreatorIdx(null);
+                                  } else {
+                                    setLogoCreatorIdx(idx);
+                                    setNewAirlineName(row.details.airline || "");
+                                    setNewAirlineCode("");
+                                    setNewAirlineLogoUrl(row.logoUrl || "");
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-cyan-300 text-cyan-800 text-[11px] font-bold hover:bg-cyan-50 cursor-pointer"
+                              >
+                                <ImagePlus size={13} /> {logoCreatorIdx === idx ? "Close Logo Form" : "+ Add New Airline / Logo"}
+                              </button>
+                            </div>
+                          </div>
+
+                          {logoCreatorIdx === idx && (
+                            <div className="rounded-xl bg-white border border-cyan-200 p-3 space-y-2.5 text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-slate-800">Add Custom Airline &amp; Logo</span>
+                                <button type="button" onClick={() => setLogoCreatorIdx(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                                  <X size={14} />
+                                </button>
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                                <input
+                                  type="text"
+                                  value={newAirlineName}
+                                  onChange={(e) => setNewAirlineName(e.target.value)}
+                                  placeholder="Airline Name (e.g. VietJet Air)"
+                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                                />
+                                <input
+                                  type="text"
+                                  maxLength={3}
+                                  value={newAirlineCode}
+                                  onChange={(e) => setNewAirlineCode(e.target.value.toUpperCase())}
+                                  placeholder="Code (e.g. VJ)"
+                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono uppercase"
+                                />
+                                <input
+                                  type="url"
+                                  value={newAirlineLogoUrl}
+                                  onChange={(e) => setNewAirlineLogoUrl(e.target.value)}
+                                  placeholder="Logo Image URL (https://...)"
+                                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs sm:col-span-2"
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">
+                                    <Upload size={12} /> Upload Logo File
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (!file) return;
+                                        const reader = new FileReader();
+                                        reader.onload = () => {
+                                          if (typeof reader.result === "string") {
+                                            setNewAirlineLogoUrl(reader.result);
+                                          }
+                                        };
+                                        reader.readAsDataURL(file);
+                                      }}
+                                    />
+                                  </label>
+                                  <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+                                    Badge Color:
+                                    <input
+                                      type="color"
+                                      value={newAirlineColor}
+                                      onChange={(e) => setNewAirlineColor(e.target.value)}
+                                      className="w-6 h-6 rounded border border-slate-200 cursor-pointer"
+                                    />
+                                  </label>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const cleanName = newAirlineName.trim();
+                                    if (!cleanName) return;
+                                    const cleanCode = (newAirlineCode.trim() || cleanName.slice(0, 2)).toUpperCase();
+                                    const updated = saveCustomAirline({
+                                      name: cleanName,
+                                      code: cleanCode,
+                                      primaryColor: newAirlineColor,
+                                      accentColor: "#F5A623",
+                                      localImage: newAirlineLogoUrl.trim() || undefined,
+                                      aliases: [cleanName.toLowerCase(), cleanCode.toLowerCase()],
+                                    });
+                                    setCustomAirlines(updated);
+                                    updateServiceDetail(idx, "airline", cleanName);
+                                    updateService(idx, { logoUrl: newAirlineLogoUrl.trim() });
+                                    if (!row.details.flightNumber) {
+                                      updateServiceDetail(idx, "flightNumber", `${cleanCode} `);
+                                    }
+                                    setLogoCreatorIdx(null);
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold hover:bg-cyan-700 cursor-pointer"
+                                >
+                                  Save &amp; Apply Airline
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap gap-1.5">
+                            {[...customAirlines, ...POPULAR_AIRLINE_PRESETS].map((preset) => {
+                              const isSelected =
+                                (row.details.airline || "").toLowerCase() === preset.name.toLowerCase();
+                              return (
+                                <button
+                                  key={`${preset.code}-${preset.name}`}
+                                  type="button"
+                                  onClick={() => {
+                                    updateServiceDetail(idx, "airline", preset.name);
+                                    if (preset.localImage && preset.localImage.startsWith("data:")) {
+                                      updateService(idx, { logoUrl: preset.localImage });
+                                    } else {
+                                      updateService(idx, { logoUrl: "" });
+                                    }
+                                    if (!row.details.flightNumber) {
+                                      updateServiceDetail(idx, "flightNumber", `${preset.code} `);
+                                    }
+                                  }}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${isSelected
+                                    ? "bg-white border-cyan-500 text-cyan-800 shadow-2xs ring-1 ring-cyan-400"
+                                    : "bg-white border-slate-200 text-slate-700 hover:border-cyan-300"
+                                    }`}
+                                >
+                                  <AirlineLogoBadge airline={preset.name} logoUrl={preset.localImage} size="sm" />
+                                  <span>{preset.name}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <datalist id="micro-airline-datalist">
+                            {getAllAirlines().map((item) => (
+                              <option key={`${item.code}-${item.name}`} value={item.name} />
+                            ))}
+                          </datalist>
+                        </div>
+                      )}
+
+                      {/* Type-Specific Specs */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-200/70">
+                        {DYNAMIC_FIELDS[row.serviceType].map((field) => (
+                          <div key={field.key}>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">
+                              {field.label} {field.required ? "*" : ""}
+                            </label>
+                            {field.options ? (
+                              <select
+                                value={row.details[field.key] || field.options[0]}
+                                onChange={(e) => updateServiceDetail(idx, field.key, e.target.value)}
+                                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                              >
+                                {field.options.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                type="text"
+                                list={row.serviceType === "flight" && field.key === "airline" ? "micro-airline-datalist" : undefined}
+                                value={row.details[field.key] || ""}
+                                onChange={(e) => updateServiceDetail(idx, field.key, e.target.value)}
+                                placeholder={field.placeholder}
+                                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                              />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
+        )}
 
-          {services.map((row, idx) => {
-            const cfg = SERVICE_CONFIG[row.serviceType];
-            const rowSell = Number(row.sellingPrice) || 0;
-            const rowCost = Number(row.vendorCost) || 0;
-            const rowProfit = rowSell - rowCost;
-            const rowMargin = rowSell > 0 ? Math.round((rowProfit / rowSell) * 100) : 0;
-
-            return (
-              <div
-                key={row.uid}
-                className="bg-white rounded-xl border border-slate-200 p-5 space-y-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-full bg-cyan-600 text-white text-xs font-bold flex items-center justify-center">
-                      {idx + 1}
-                    </span>
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${cfg.iconBgClass}`}>
-                      <ServiceIcon type={row.serviceType} size={14} />
-                    </div>
-                    <select
-                      value={row.serviceType}
-                      onChange={(e) =>
-                        updateService(idx, {
-                          serviceType: e.target.value as MicroServiceType,
-                          details: {},
-                        })
-                      }
-                      className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 bg-white outline-none focus:ring-2 focus:ring-cyan-500"
-                    >
-                      {(["flight", "hotel", "activity", "train", "cab"] as MicroServiceType[]).map((t) => (
-                        <option key={t} value={t}>
-                          {SERVICE_CONFIG[t].label}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={row.optionGroup}
-                      onChange={(e) => updateService(idx, { optionGroup: e.target.value })}
-                      className="px-2.5 py-1.5 border border-indigo-200 rounded-lg text-xs font-semibold text-indigo-800 bg-indigo-50/70 outline-none"
-                      title="Group segments into Flight Options / Alternatives"
-                    >
-                      <option value="Primary Itinerary">Primary Itinerary</option>
-                      <option value="Option 1 (Recommended)">Option 1 (Recommended)</option>
-                      <option value="Option 2 (Alternative)">Option 2 (Alternative)</option>
-                      <option value="Option 3 (Alternative)">Option 3 (Alternative)</option>
-                    </select>
-                    <span className="text-[11px] font-semibold text-slate-600">
-                      ₹{travellers.length > 0 ? Math.round(rowSell / travellers.length).toLocaleString("en-IN") : rowSell}/pax
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${rowProfit >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
-                        }`}
-                    >
-                      Profit: {formatCurrency(rowProfit)} ({rowMargin}%)
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {row.serviceType === "flight" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const optNext =
-                            row.optionGroup === "Primary Itinerary" || row.optionGroup === "Option 1 (Recommended)"
-                              ? "Option 2 (Alternative)"
-                              : "Option 3 (Alternative)";
-                          setServices((prev) => [
-                            ...prev,
-                            {
-                              ...makeEmptyService("flight"),
-                              serviceDate: row.serviceDate,
-                              optionGroup: optNext,
-                              details: {
-                                ...row.details,
-                                airline: "",
-                                flightNumber: "",
-                              },
-                            },
-                          ]);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100 cursor-pointer"
-                        title="Add an alternative Flight Option for the client quote"
-                      >
-                        <Plus size={12} /> Flight Option
-                      </button>
-                    )}
-                    {services.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeService(idx)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                      >
-                        <Trash2 size={13} /> Remove Service
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Vendor, Date, Cost & Selling for this Service */}
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Service Date *</label>
-                    <input
-                      required
-                      type="date"
-                      value={row.serviceDate}
-                      onChange={(e) => updateService(idx, { serviceDate: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Vendor / Supplier *</label>
-                    <input
-                      required
-                      type="text"
-                      value={row.vendorName}
-                      onChange={(e) => updateService(idx, { vendorName: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Vendor Cost (₹) *</label>
-                    <input
-                      required
-                      type="number"
-                      min="0"
-                      value={row.vendorCost}
-                      onChange={(e) => updateService(idx, { vendorCost: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Selling Price (₹) *</label>
-                    <input
-                      required
-                      type="number"
-                      min="0"
-                      value={row.sellingPrice}
-                      onChange={(e) => updateService(idx, { sellingPrice: e.target.value })}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-                    />
-                  </div>
-                </div>
-
-                {/* GST / HSN / Qty Row for Tax Invoice */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 bg-slate-50 rounded-lg p-3 border border-slate-200/70">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">HSN / SAC</label>
-                    <input
-                      type="text"
-                      value={row.hsnSac}
-                      onChange={(e) => updateService(idx, { hsnSac: e.target.value })}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs font-mono bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Billing Qty</label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={row.qty}
-                      onChange={(e) => updateService(idx, { qty: e.target.value })}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Qty Unit</label>
-                    <input
-                      type="text"
-                      value={row.qtyUnit}
-                      onChange={(e) => updateService(idx, { qtyUnit: e.target.value })}
-                      placeholder="Pax / Vehicle"
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">GST Rate</label>
-                    <select
-                      value={row.gstRate}
-                      onChange={(e) => {
-                        const rate = e.target.value;
-                        updateService(idx, {
-                          gstRate: rate,
-                          taxMode: rate === "0" ? "none" : (row.taxMode === "none" ? "inclusive" : row.taxMode),
-                        });
-                      }}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white"
-                    >
-                      <option value="0">0% (Exempt)</option>
-                      <option value="5">5% GST</option>
-                      <option value="12">12% GST</option>
-                      <option value="18">18% GST</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Tax Mode</label>
-                    <select
-                      value={row.taxMode}
-                      disabled={row.gstRate === "0"}
-                      onChange={(e) => updateService(idx, { taxMode: e.target.value as any })}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white disabled:opacity-50"
-                    >
-                      <option value="inclusive">Tax Inclusive</option>
-                      <option value="exclusive">Tax Exclusive</option>
-                      <option value="none">No Tax</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Airline Carrier Selector + Live Logo Preview + Custom Logo Upload for Flights */}
-                {row.serviceType === "flight" && (
-                  <div className="rounded-xl border border-cyan-100 bg-cyan-50/40 p-3 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <AirlineLogoBadge
-                        airline={row.details.airline}
-                        flightNumber={row.details.flightNumber}
-                        logoUrl={row.logoUrl}
-                        size="lg"
-                        showName
-                      />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] text-slate-500">
-                          Pick airline or add custom carrier/logo
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (logoCreatorIdx === idx) {
-                              setLogoCreatorIdx(null);
-                            } else {
-                              setLogoCreatorIdx(idx);
-                              setNewAirlineName(row.details.airline || "");
-                              setNewAirlineCode("");
-                              setNewAirlineLogoUrl(row.logoUrl || "");
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-cyan-300 text-cyan-800 text-[11px] font-bold hover:bg-cyan-50 cursor-pointer"
-                        >
-                          <ImagePlus size={13} /> {logoCreatorIdx === idx ? "Close Logo Form" : "+ Add New Airline / Logo"}
-                        </button>
-                      </div>
-                    </div>
-
-                    {logoCreatorIdx === idx && (
-                      <div className="rounded-xl bg-white border border-cyan-200 p-3 space-y-2.5 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-800">Add Custom Airline &amp; Logo</span>
-                          <button type="button" onClick={() => setLogoCreatorIdx(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                            <X size={14} />
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                          <input
-                            type="text"
-                            value={newAirlineName}
-                            onChange={(e) => setNewAirlineName(e.target.value)}
-                            placeholder="Airline Name (e.g. VietJet Air)"
-                            className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
-                          />
-                          <input
-                            type="text"
-                            maxLength={3}
-                            value={newAirlineCode}
-                            onChange={(e) => setNewAirlineCode(e.target.value.toUpperCase())}
-                            placeholder="Code (e.g. VJ)"
-                            className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-mono uppercase"
-                          />
-                          <input
-                            type="url"
-                            value={newAirlineLogoUrl}
-                            onChange={(e) => setNewAirlineLogoUrl(e.target.value)}
-                            placeholder="Logo Image URL (https://...)"
-                            className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs sm:col-span-2"
-                          />
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">
-                              <Upload size={12} /> Upload Logo File
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) => {
-                                  const file = e.target.files?.[0];
-                                  if (!file) return;
-                                  const reader = new FileReader();
-                                  reader.onload = () => {
-                                    if (typeof reader.result === "string") {
-                                      setNewAirlineLogoUrl(reader.result);
-                                    }
-                                  };
-                                  reader.readAsDataURL(file);
-                                }}
-                              />
-                            </label>
-                            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
-                              Badge Color:
-                              <input
-                                type="color"
-                                value={newAirlineColor}
-                                onChange={(e) => setNewAirlineColor(e.target.value)}
-                                className="w-6 h-6 rounded border border-slate-200 cursor-pointer"
-                              />
-                            </label>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const cleanName = newAirlineName.trim();
-                              if (!cleanName) return;
-                              const cleanCode = (newAirlineCode.trim() || cleanName.slice(0, 2)).toUpperCase();
-                              const updated = saveCustomAirline({
-                                name: cleanName,
-                                code: cleanCode,
-                                primaryColor: newAirlineColor,
-                                accentColor: "#F5A623",
-                                localImage: newAirlineLogoUrl.trim() || undefined,
-                                aliases: [cleanName.toLowerCase(), cleanCode.toLowerCase()],
-                              });
-                              setCustomAirlines(updated);
-                              updateServiceDetail(idx, "airline", cleanName);
-                              updateService(idx, { logoUrl: newAirlineLogoUrl.trim() });
-                              if (!row.details.flightNumber) {
-                                updateServiceDetail(idx, "flightNumber", `${cleanCode} `);
-                              }
-                              setLogoCreatorIdx(null);
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold hover:bg-cyan-700 cursor-pointer"
-                          >
-                            Save &amp; Apply Airline
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {[...customAirlines, ...POPULAR_AIRLINE_PRESETS].map((preset) => {
-                        const isSelected =
-                          (row.details.airline || "").toLowerCase() === preset.name.toLowerCase();
-                        return (
-                          <button
-                            key={`${preset.code}-${preset.name}`}
-                            type="button"
-                            onClick={() => {
-                              updateServiceDetail(idx, "airline", preset.name);
-                              if (preset.localImage && preset.localImage.startsWith("data:")) {
-                                updateService(idx, { logoUrl: preset.localImage });
-                              } else {
-                                updateService(idx, { logoUrl: "" });
-                              }
-                              if (!row.details.flightNumber) {
-                                updateServiceDetail(idx, "flightNumber", `${preset.code} `);
-                              }
-                            }}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${isSelected
-                              ? "bg-white border-cyan-500 text-cyan-800 shadow-2xs ring-1 ring-cyan-400"
-                              : "bg-white border-slate-200 text-slate-700 hover:border-cyan-300"
-                              }`}
-                          >
-                            <AirlineLogoBadge airline={preset.name} logoUrl={preset.localImage} size="sm" />
-                            <span>{preset.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <datalist id="micro-airline-datalist">
-                      {getAllAirlines().map((item) => (
-                        <option key={`${item.code}-${item.name}`} value={item.name} />
-                      ))}
-                    </datalist>
-                  </div>
-                )}
-
-                {/* Type-Specific Specs */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
-                  {DYNAMIC_FIELDS[row.serviceType].map((field) => (
-                    <div key={field.key}>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">
-                        {field.label} {field.required ? "*" : ""}
-                      </label>
-                      {field.options ? (
-                        <select
-                          required={field.required}
-                          value={row.details[field.key] || field.options[0]}
-                          onChange={(e) => updateServiceDetail(idx, field.key, e.target.value)}
-                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                        >
-                          {field.options.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          required={field.required}
-                          type="text"
-                          list={row.serviceType === "flight" && field.key === "airline" ? "micro-airline-datalist" : undefined}
-                          value={row.details[field.key] || ""}
-                          onChange={(e) => updateServiceDetail(idx, field.key, e.target.value)}
-                          placeholder={field.placeholder}
-                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                        />
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* 3. Consolidated Payment & Margin Totals */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-              <IndianRupee size={14} className="text-cyan-600" />
-              3. Consolidated Billing, Profit &amp; Receipt
-            </p>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-                Total Billed: {formatCurrency(totalSelling)}
-              </span>
-              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-                Total Vendor Cost: {formatCurrency(totalVendorCost)}
-              </span>
-              <span
-                className={`px-3 py-1 rounded-full ${profit >= 0 ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
-                  }`}
-              >
-                Combined Profit: {formatCurrency(profit)} ({marginPct}%)
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                Initial Customer Payment (₹) — blank = full ({formatCurrency(totalSelling)})
-              </label>
-              <input
-                type="number"
-                min="0"
-                value={initialPaid}
-                onChange={(e) => setInitialPaid(e.target.value)}
-                placeholder={String(totalSelling)}
-                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Payment Mode</label>
-              <select
-                value={paymentMode}
-                onChange={(e) => setPaymentMode(e.target.value)}
-                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-              >
-                <option value="Razorpay Link">Razorpay Link</option>
-                <option value="UPI / QR">UPI / QR (Finance Approval)</option>
-                <option value="Bank Transfer (NEFT)">Bank Transfer (NEFT)</option>
-                <option value="Cash">Cash</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Internal Ops Note</label>
-              <input
-                type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Optional rooming / passport / transfer notes..."
-                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-              />
-            </div>
-          </div>
-
-          {/* GST Details Section */}
-          <div className="pt-3 border-t border-slate-100">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">
-              GST &amp; Tax Invoice Details
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Place of Supply</label>
-                <select
-                  value={placeOfSupply}
-                  onChange={(e) => setPlaceOfSupply(e.target.value)}
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+        {/* ── TAB 4: PRICING, PAYMENT & GST ── */}
+        {activeTab === "billing" && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                <IndianRupee size={15} className="text-cyan-600" />
+                Consolidated Billing, Profit &amp; Receipt
+              </p>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+                  Total Billed: {formatCurrency(totalSelling)}
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+                  Vendor Cost: {formatCurrency(totalVendorCost)}
+                </span>
+                <span
+                  className={`px-3 py-1 rounded-full ${profit >= 0 ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
+                    }`}
                 >
-                  {INDIAN_STATES.map((st) => (
-                    <option key={st} value={st}>{st}</option>
-                  ))}
-                </select>
+                  Profit: {formatCurrency(profit)} ({marginPct}%)
+                </span>
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Customer GSTIN (Optional)</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  Initial Customer Payment (₹) — blank = {bookingMode === "quote" ? "₹0 (Pending)" : `Full (${formatCurrency(totalSelling)})`}
+                </label>
                 <input
-                  type="text"
-                  value={customerGstin}
-                  onChange={(e) => setCustomerGstin(e.target.value.toUpperCase())}
-                  placeholder="e.g. 27ABCDE1234F1Z5"
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Billing Address (Optional)</label>
-                <input
-                  type="text"
-                  value={billingAddress}
-                  onChange={(e) => setBillingAddress(e.target.value)}
-                  placeholder="Street, City, State..."
+                  type="number"
+                  min="0"
+                  value={initialPaid}
+                  onChange={(e) => setInitialPaid(e.target.value)}
+                  placeholder={bookingMode === "quote" ? "0" : String(totalSelling)}
                   className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">Payment Mode</label>
+                <select
+                  value={paymentMode}
+                  onChange={(e) => setPaymentMode(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                >
+                  <option value="Razorpay Link">Razorpay Link</option>
+                  <option value="UPI / QR">UPI / QR (Finance Approval)</option>
+                  <option value="Bank Transfer (NEFT)">Bank Transfer (NEFT)</option>
+                  <option value="Cash">Cash</option>
+                </select>
+              </div>
+            </div>
+
+            {paymentMode !== "Razorpay Link" && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  UTR / Reference / Receipt # (sent to Finance Approval)
+                </label>
+                <input
+                  type="text"
+                  value={transactionId}
+                  onChange={(e) => setTransactionId(e.target.value)}
+                  placeholder="e.g. UTR-412890123 or Cash Receipt #"
+                  className="w-full sm:max-w-md px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                />
+              </div>
+            )}
+
+            {/* GST Details Section */}
+            <div className="pt-4 border-t border-slate-100">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                GST &amp; Tax Invoice Details
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Place of Supply</label>
+                  <select
+                    value={placeOfSupply}
+                    onChange={(e) => setPlaceOfSupply(e.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  >
+                    {INDIAN_STATES.map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Customer GSTIN (Optional)</label>
+                  <input
+                    type="text"
+                    value={customerGstin}
+                    onChange={(e) => setCustomerGstin(e.target.value.toUpperCase())}
+                    placeholder="e.g. 27ABCDE1234F1Z5"
+                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Billing Address (Optional)</label>
+                  <input
+                    type="text"
+                    value={billingAddress}
+                    onChange={(e) => setBillingAddress(e.target.value)}
+                    placeholder="Street, City, State..."
+                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  />
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-amber-700 font-medium">
-            Preview only: creates an in-browser record with {travellers.length} guest(s) and {services.length} service(s).
-          </p>
+        {/* Footer Actions — Package/Itinerary style Prev/Next + Primary Save */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
+          <div className="flex items-center gap-2">
+            {currentTabIdx > 0 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab(tabOrder[currentTabIdx - 1])}
+                className="inline-flex items-center gap-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                <ChevronLeft size={14} /> Previous
+              </button>
+            )}
+            {currentTabIdx < tabOrder.length - 1 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab(tabOrder[currentTabIdx + 1])}
+                className="inline-flex items-center gap-1 px-4 py-2.5 rounded-xl border border-cyan-200 bg-cyan-50 text-xs font-semibold text-cyan-700 hover:bg-cyan-100 cursor-pointer"
+              >
+                Next: {formTabs[currentTabIdx + 1].label} <ChevronRight size={14} />
+              </button>
+            )}
+          </div>
+
           <div className="flex items-center gap-3">
             <Link
-              href="/micro-bookings"
-              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              href={sourceEnquiryId ? `/enquiries/${sourceEnquiryId}` : "/operations?category=micro"}
+              className="px-5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors"
             >
               Cancel
             </Link>
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-600 text-white text-sm font-semibold hover:bg-cyan-700 transition-colors cursor-pointer"
+              disabled={submitting}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-cyan-600 text-white text-sm font-semibold hover:bg-cyan-700 transition-colors cursor-pointer disabled:opacity-50"
             >
-              <Sparkles size={15} />
-              Save Preview &amp; Open Micro Ops
+              {submitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              {submitting
+                ? "Creating..."
+                : bookingMode === "quote"
+                ? "Create Quote & Open Ops"
+                : "Create Booking & Open Ops"}
             </button>
           </div>
         </div>
