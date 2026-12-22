@@ -80,7 +80,7 @@ interface Activity {
   transfers?: ActivityTransfer[];
 }
 interface CPayment { _id: string; milestone: string; category?: 'all' | 'flight' | 'hotel' | 'land' | 'visa' | 'insurance' | 'misc'; amount: number; paidAmount: number; dueDate: string; paidDate: string; status: string; financeStatus: string; paymentLinkEnabled: boolean; paymentLink: string; paymentMode: string; transactionId: string; remarks?: string; _isManual?: boolean; booking?: any; }
-interface OpData { _id: string; operationId: string; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; paymentHistory?: { amount: number; method: string; transactionId?: string; date: string; status: string }[]; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
+interface OpData { _id: string; operationId: string; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; flightManualOverride?: boolean; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; paymentHistory?: { amount: number; method: string; transactionId?: string; date: string; status: string }[]; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
 
 export const getWebsiteBaseUrl = (_brand?: string, _bookingId?: string, _operationId?: string) => {
   const envUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
@@ -1752,7 +1752,7 @@ export default function OperationDetailPage() {
   const pkgData = op.booking?.package || op.package || op.bookings?.[0]?.package;
 
   const priceUnit = (op.priceUnit || pkgData?.priceUnit || 'person').toLowerCase();
-  const opSelling = op.sellingPrice || 0;
+  const opSelling = (op as any).effectiveSelling || op.sellingPrice || 0;
 
   let unitMultiplier = 1;
   if (priceUnit === 'couple') {
@@ -1800,16 +1800,24 @@ export default function OperationDetailPage() {
   const miscPaid = customerPayments.filter(isMiscPayment).reduce((s, p) => s + getPaidVal(p), 0);
   const generalPaid = customerPayments.filter(p => !isFlightPayment(p) && !isHotelPayment(p) && !isLandPayment(p) && !isVisaPayment(p) && !isInsurancePayment(p) && !isMiscPayment(p)).reduce((s, p) => s + getPaidVal(p), 0);
 
-  // 1. Flights Billed
+  // 1. Flights / Trains / Bus / Ferry Customer Charge (never let transport vendor entries undercut customer quotes/payments)
   const flightSellingFromItems = transports.reduce((s, t) => s + (t.sellingPrice || 0), 0);
+  const transportVendorCostTotal = transports.reduce((s, t) => s + (t.vendorCost || 0), 0);
+  const pkgTransportUnit =
+    (pkgData?.flightPrice || 0) +
+    ((pkgData as any)?.trainsIncluded ? ((pkgData as any)?.trainPrice || 0) : 0) +
+    ((pkgData as any)?.cruiseIncluded ? ((pkgData as any)?.cruisePrice || 0) : 0);
   const rawFlight = op.customPricing?.flightPrice !== undefined
     ? op.customPricing.flightPrice
-    : (pkgData?.flightPrice || 0);
+    : pkgTransportUnit;
   const pkgFlightPrice = rawFlight * (priceUnit === 'group' ? 1 : unitMultiplier);
   const flightMilestoneAmount = customerPayments.filter(isFlightPayment).reduce((s, p) => s + (p.amount || 0), 0);
-  const flightBilled = flightSellingFromItems > 0
-    ? flightSellingFromItems
-    : (pkgFlightPrice > 0 ? pkgFlightPrice : flightMilestoneAmount);
+  const isFlightManualOverride = Boolean(op.customPricing?.flightManualOverride);
+  const flightBilled = isFlightManualOverride
+    ? pkgFlightPrice
+    : flightMilestoneAmount > 0
+      ? Math.max(pkgFlightPrice, flightMilestoneAmount)
+      : (pkgFlightPrice > 0 ? pkgFlightPrice : flightSellingFromItems);
 
   // 2. Visa Billed
   const rawVisa = op.customPricing?.visaPrice !== undefined
@@ -2985,6 +2993,16 @@ export default function OperationDetailPage() {
                     Customer Paid: <strong className={flightPaid >= flightBilled && flightBilled > 0 ? "text-emerald-700 font-bold" : "text-amber-700 font-bold"}>{formatCurrency(flightPaid)}</strong>
                     {" · "}
                     Pending: <strong className={flightBilled - flightPaid > 0 ? "text-red-700 font-bold" : "text-slate-700 font-medium"}>{formatCurrency(Math.max(0, flightBilled - flightPaid))}</strong>
+                    {" · "}
+                    Vendor Cost: <strong className="text-slate-800">{formatCurrency(transportVendorCostTotal)}</strong>
+                    {flightBilled > 0 && (
+                      <>
+                        {" · "}
+                        {transportTerm} Margin: <strong className={(flightBilled - transportVendorCostTotal) >= 0 ? "text-emerald-700 font-bold" : "text-red-600 font-bold"}>
+                          {(flightBilled - transportVendorCostTotal) >= 0 ? "+" : ""}{formatCurrency(flightBilled - transportVendorCostTotal)}
+                        </strong>
+                      </>
+                    )}
                   </p>
                 </div>
               </div>
@@ -3258,8 +3276,8 @@ export default function OperationDetailPage() {
                       <div>
                         <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Payment</p>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                          <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹)</label><Inp type="number" value={t.vendorCost} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) { const costNum = Number(v) || 0; u[idx] = { ...u[idx], vendorCost: costNum, ...(u[idx].paymentStatus?.toLowerCase() === "paid" ? { paidAmount: costNum } : {}) }; } return u; }); }} placeholder="0" /></div>
-                          <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price (₹)</label><Inp type="number" value={t.sellingPrice} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], sellingPrice: Number(v) }; return u; }); }} placeholder="0" /></div>
+                          <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost (₹) — Paid to Supplier</label><Inp type="number" value={t.vendorCost} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) { const costNum = Number(v) || 0; u[idx] = { ...u[idx], vendorCost: costNum, ...(u[idx].paymentStatus?.toLowerCase() === "paid" ? { paidAmount: costNum } : {}) }; } return u; }); }} placeholder="0" /></div>
+                          <div><label className="text-[9px] text-slate-400 uppercase block mb-1" title="Optional split price per card; overall customer charge uses Quoted Flight / Payment cards">Card Charge Split (₹) — Optional</label><Inp type="number" value={t.sellingPrice} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], sellingPrice: Number(v) }; return u; }); }} placeholder="0" /></div>
                           <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label><Inp type="date" value={t.paymentDueDate?.split("T")[0] || ""} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], paymentDueDate: v }; return u; }); }} /></div>
                           <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) { const nextPaid = v === "paid" ? (Number(u[idx].vendorCost) || 0) : v === "pending" ? 0 : (u[idx].paidAmount || 0); u[idx] = { ...u[idx], paymentStatus: v, paidAmount: nextPaid }; } return u; }); }} options={PAY_OPTS} /></div>
                         </div>
@@ -6088,8 +6106,9 @@ export default function OperationDetailPage() {
           const miscList = op.miscCharges || [];
           const miscTotal = miscList.reduce((s, c) => s + (c.amount || 0), 0);
           const total = tCost + aCost + actCost + visaCost + insuranceCost + miscTotal;
-          const profit = op.sellingPrice - total;
-          const margin = op.sellingPrice > 0 ? Math.round((profit / op.sellingPrice) * 100) : 0;
+          const pnlSelling = (op as any).effectiveSelling || op.sellingPrice || 0;
+          const profit = pnlSelling - total;
+          const margin = pnlSelling > 0 ? Math.round((profit / pnlSelling) * 100) : 0;
           const custRcvd = customerPayments.reduce((s, p) => s + (p.paidAmount || 0), 0);
           const tPaid = transports.reduce((s, t) => s + (t.paymentStatus?.toLowerCase() === "paid" ? (t.vendorCost || 0) : t.paymentStatus?.toLowerCase() === "partial" ? (t.paidAmount || 0) : 0), 0);
           const aPaid = accommodations.reduce((s, a) => s + (a.paymentStatus?.toLowerCase() === "paid" ? (a.vendorCost || 0) : a.paymentStatus?.toLowerCase() === "partial" ? (a.paidAmount || 0) : 0), 0);
@@ -6284,8 +6303,19 @@ export default function OperationDetailPage() {
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="bg-white rounded-xl border border-slate-200 p-6"><h3 className="text-sm font-bold text-slate-800 mb-4">Profit & Loss</h3><div className="space-y-2">
-                  <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Selling Price</span><span className="text-sm font-bold">{formatCurrency(op.sellingPrice)}</span></div>
-                  <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Flights, Trains &amp; Bus ({transports.length})</span><span className="text-sm text-red-600">-{formatCurrency(tCost)}</span></div>
+                  <div className="py-2 border-b border-slate-100">
+                    <div className="flex justify-between">
+                      <span className="text-sm font-semibold text-slate-700">Customer Selling Price (Total Billed)</span>
+                      <span className="text-sm font-bold text-slate-900">{formatCurrency(pnlSelling)}</span>
+                    </div>
+                    {flightBilled > 0 && (
+                      <div className="mt-1 pl-2 space-y-0.5 text-[11px] text-slate-500">
+                        <div className="flex justify-between"><span>{transportTerm} Charge to Customer</span><span>{formatCurrency(flightBilled)}</span></div>
+                        <div className="flex justify-between"><span>Package / Land, Stay &amp; Other</span><span>{formatCurrency(Math.max(0, pnlSelling - flightBilled))}</span></div>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Flights, Trains &amp; Bus Vendor Cost ({transports.length})</span><span className="text-sm text-red-600">-{formatCurrency(tCost)}</span></div>
                   <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Accommodation ({accommodations.length})</span><span className="text-sm text-red-600">-{formatCurrency(aCost)}</span></div>
                   <div className="flex justify-between py-2 border-b border-slate-100"><span className="text-sm text-slate-600">Itinerary Days & Transfers ({activities.length})</span><span className="text-sm text-red-600">-{formatCurrency(actCost)}</span></div>
                   {visaCost > 0 && (

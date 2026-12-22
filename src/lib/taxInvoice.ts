@@ -516,14 +516,28 @@ export function buildTaxInvoiceFromOperation(
     (t) => t.type !== "flight" && t.type !== "train" && t.type !== "bus" && t.type !== "ferry" && t.type !== "cruise"
   );
 
+  const isTrainMilestone = (p: any) => (p.milestone || "").toLowerCase().includes("train");
+  const isBusMilestone = (p: any) => (p.milestone || "").toLowerCase().includes("bus");
+  const isFerryMilestone = (p: any) => (p.milestone || "").toLowerCase().includes("ferry") || (p.milestone || "").toLowerCase().includes("cruise");
   const flightPaymentBilled = (customerPayments || [])
-    .filter((p) => p.category === "flight" || (p.milestone || "").toLowerCase().includes("flight"))
+    .filter((p) => {
+      const m = (p.milestone || "").toLowerCase();
+      if (isTrainMilestone(p) || isBusMilestone(p) || isFerryMilestone(p)) return false;
+      return p.category === "flight" || ((!p.category || p.category === "all") && m.includes("flight"));
+    })
     .reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const flightItemsSelling = flightTransports.reduce((s, t) => s + (Number(t.sellingPrice) || 0), 0);
   const pkgFlightTotal =
-    (op?.customPricing?.flightPrice !== undefined ? Number(op.customPricing.flightPrice) : Number(pkg?.flightPrice) || 0) *
+    (op?.customPricing?.flightPrice !== undefined && (flightTransports.length > 0 || trainTransports.length === 0)
+      ? Number(op.customPricing.flightPrice)
+      : (Number(pkg?.flightPrice) || 0)) *
     (priceUnit === "group" ? 1 : mult);
-  const flightAmount = flightItemsSelling > 0 ? flightItemsSelling : (pkgFlightTotal > 0 ? pkgFlightTotal : flightPaymentBilled);
+  const isFlightManualOverride = Boolean(op?.customPricing?.flightManualOverride);
+  const flightAmount = isFlightManualOverride && (flightTransports.length > 0 || trainTransports.length === 0)
+    ? pkgFlightTotal
+    : flightPaymentBilled > 0
+      ? Math.max(pkgFlightTotal, flightPaymentBilled)
+      : (pkgFlightTotal > 0 ? pkgFlightTotal : flightItemsSelling);
 
   if (mode === "fully_itemized") {
     flightTransports.forEach((t: any, idx: number) => {
@@ -618,7 +632,20 @@ export function buildTaxInvoiceFromOperation(
   }
 
   if (trainTransports.length > 0) {
-    const trainAmount = trainTransports.reduce((s, t) => s + (Number(t.sellingPrice) || 0), 0);
+    const trainPaymentBilled = (customerPayments || [])
+      .filter((p) => isTrainMilestone(p) || (p.category === "flight" && flightTransports.length === 0 && !isBusMilestone(p) && !isFerryMilestone(p)))
+      .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const trainItemsSelling = trainTransports.reduce((s, t) => s + (Number(t.sellingPrice) || 0), 0);
+    const pkgTrainTotal =
+      (flightTransports.length === 0 && op?.customPricing?.flightPrice !== undefined
+        ? Number(op.customPricing.flightPrice)
+        : (pkg?.trainsIncluded ? Number(pkg?.trainPrice) || 0 : 0)) *
+      (priceUnit === "group" ? 1 : mult);
+    const trainAmount = isFlightManualOverride && flightTransports.length === 0
+      ? pkgTrainTotal
+      : trainPaymentBilled > 0
+        ? Math.max(pkgTrainTotal, trainPaymentBilled)
+        : (pkgTrainTotal > 0 ? pkgTrainTotal : trainItemsSelling);
     const specs = trainTransports.flatMap((t) =>
       (t.legs || []).map((leg: any) =>
         [leg.from && leg.to ? `${leg.from} → ${leg.to}` : t.title, leg.airline || t.airline, leg.pnr || t.pnr ? `PNR: ${leg.pnr || t.pnr}` : "", leg.date ? formatShortDate(leg.date) : ""]
