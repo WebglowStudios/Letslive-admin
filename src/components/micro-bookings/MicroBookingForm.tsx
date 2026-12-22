@@ -9,7 +9,6 @@ import {
   ChevronRight,
   ExternalLink,
   ImagePlus,
-  IndianRupee,
   Loader2,
   Plus,
   Save,
@@ -31,21 +30,23 @@ import {
 import { ServiceIcon } from "@/components/micro-bookings/MicroVoucherModal";
 import {
   HSN_SAC_DEFAULTS,
-  INDIAN_STATES,
   MicroServiceType,
   MicroTraveller,
   SERVICE_CONFIG,
 } from "@/components/micro-bookings/mockData";
 
-const DYNAMIC_FIELDS: Record<
+/**
+ * Customer / Quote-facing specs only — matches how Packages & Custom Itineraries separate
+ * package/quote creation from Post-Sales Ops execution (vendors, costs, confirmations, payments, GST invoice).
+ */
+const QUOTE_SERVICE_FIELDS: Record<
   MicroServiceType,
   { key: string; label: string; placeholder: string; required?: boolean; options?: string[] }[]
 > = {
   flight: [
     { key: "airline", label: "Airline Name", placeholder: "e.g. VietJet Air / IndiGo", required: true },
-    { key: "flightNumber", label: "Flight Number", placeholder: "e.g. VJ 511 / VZ 983 & VZ 760", required: true },
+    { key: "flightNumber", label: "Flight Number", placeholder: "e.g. VJ 511 / VZ 983", required: true },
     { key: "aircraft", label: "Aircraft (Optional)", placeholder: "e.g. Airbus A321" },
-    { key: "pnr", label: "Airline PNR (Optional in Quote)", placeholder: "e.g. Q7L2MP or TBA" },
     { key: "from", label: "Departure Airport & Terminal", placeholder: "e.g. Mumbai (CSIA T2)", required: true },
     { key: "to", label: "Arrival Airport & Terminal", placeholder: "e.g. Hanoi (Noibai T2)", required: true },
     { key: "schedule", label: "Timing (Dep → Arr)", placeholder: "e.g. 04:15 → 10:00", required: true },
@@ -64,7 +65,6 @@ const DYNAMIC_FIELDS: Record<
     { key: "checkOut", label: "Check-Out Date & Time", placeholder: "e.g. 30 Dec 2026 (12:00 PM)", required: true },
     { key: "roomCategories", label: "Room Categories & Count", placeholder: "e.g. 1x Deluxe Family King + Extra Bed", required: true },
     { key: "mealPlan", label: "Meal Plan", placeholder: "e.g. CP (Daily Breakfast)" },
-    { key: "confirmationNo", label: "Hotel Confirmation Number", placeholder: "e.g. JWM-77412-DXB", required: true },
     { key: "nights", label: "Total Nights", placeholder: "e.g. 3 Nights" },
   ],
   activity: [
@@ -73,16 +73,13 @@ const DYNAMIC_FIELDS: Record<
     { key: "date", label: "Activity Date", placeholder: "e.g. 28 Dec 2026", required: true },
     { key: "timeSlot", label: "Time Slot", placeholder: "e.g. 05:30 PM – 07:00 PM", required: true },
     { key: "inclusions", label: "Inclusions", placeholder: "e.g. Fast-track entry, Level 124 & 125, Wi-Fi" },
-    { key: "ticketCode", label: "E-Ticket / Pass Code", placeholder: "e.g. EMAAR-992841-DXB", required: true },
   ],
   train: [
     { key: "trainNameNo", label: "Train Name & Number", placeholder: "e.g. 20643 Vande Bharat Exp", required: true },
-    { key: "pnr", label: "IRCTC PNR", placeholder: "e.g. 241-7789021", required: true },
     { key: "from", label: "Boarding Station", placeholder: "e.g. Chennai Central (MAS)", required: true },
     { key: "to", label: "Destination Station", placeholder: "e.g. Coimbatore Jn (CBE)", required: true },
     { key: "schedule", label: "Departure → Arrival Schedule", placeholder: "e.g. 14 Dec · 02:15 PM → 08:15 PM", required: true },
     { key: "travelClass", label: "Class", placeholder: "e.g. Executive Chair (EC)", required: true },
-    { key: "coachBerth", label: "Coach & Berth / Seat", placeholder: "e.g. Coach E1 · Seats 12, 13", required: true },
   ],
   cab: [
     {
@@ -98,15 +95,11 @@ const DYNAMIC_FIELDS: Record<
         "Tempo Traveller / Minibus",
       ],
     },
-    { key: "vehicleType", label: "Vehicle / Vessel / Coach Name", placeholder: "e.g. Innova Crysta / Makruzz Ferry / Volvo B11R", required: true },
+    { key: "vehicleType", label: "Vehicle / Vessel / Coach Type", placeholder: "e.g. Innova Crysta / Makruzz Ferry / Volvo B11R", required: true },
     { key: "sharingType", label: "Allocation Type", placeholder: "e.g. Private / Shared SIC / Reserved Seats" },
     { key: "pickup", label: "Pickup / Boarding Point", placeholder: "e.g. Haddo Jetty / Dubai Airport T3", required: true },
     { key: "drop", label: "Drop-off / Arrival Point", placeholder: "e.g. Havelock Jetty / Hotel Lobby", required: true },
     { key: "dateTime", label: "Schedule (Date & Time)", placeholder: "e.g. 21 Dec 2026 · 08:00 AM → 09:30 AM", required: true },
-    { key: "seatOrTicket", label: "Seat / Deck / Cabin (Bus / Ferry)", placeholder: "e.g. Deck P14–P16 / Bus Seats 12, 13" },
-    { key: "driverName", label: "Driver / Operator Desk", placeholder: "e.g. Rajesh Patil / Makruzz Desk" },
-    { key: "driverPhone", label: "Driver / Helpline Phone", placeholder: "e.g. +91 98210 11223" },
-    { key: "vehicleNumber", label: "Plate / Ticket Ref", placeholder: "e.g. MKZ-77412 / MH-01-XY-9081" },
   ],
 };
 
@@ -115,47 +108,32 @@ interface DraftServiceRow {
   existingId?: string;
   serviceType: MicroServiceType;
   serviceDate: string;
-  vendorName: string;
-  vendorCost: string;
   sellingPrice: string;
-  hsnSac: string;
-  qty: string;
-  qtyUnit: string;
-  gstRate: string;
-  taxMode: "inclusive" | "exclusive" | "none";
   logoUrl: string;
   optionGroup: string;
   details: Record<string, string>;
 }
 
 function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
-  const defaults: Record<MicroServiceType, { cost: string; sell: string; vendor: string }> = {
-    flight: { cost: "18000", sell: "21500", vendor: "TBO Air Desk" },
-    hotel: { cost: "24000", sell: "29000", vendor: "Direct Hotel Contracting" },
-    activity: { cost: "4800", sell: "6200", vendor: "Rayna Tours" },
-    train: { cost: "4900", sell: "5600", vendor: "IRCTC Corporate Desk" },
-    cab: { cost: "3500", sell: "4500", vendor: "Chauffeur Fleet" },
+  const defaultSell: Record<MicroServiceType, string> = {
+    flight: "21500",
+    hotel: "29000",
+    activity: "6200",
+    train: "5600",
+    cab: "4500",
   };
-  const taxDef = HSN_SAC_DEFAULTS[type];
   return {
     uid: `ROW-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     serviceType: type,
     serviceDate: new Date().toISOString().split("T")[0],
-    vendorName: defaults[type].vendor,
-    vendorCost: defaults[type].cost,
-    sellingPrice: defaults[type].sell,
-    hsnSac: taxDef.code,
-    qty: "1",
-    qtyUnit: taxDef.unit,
-    gstRate: String(taxDef.defaultGstRate),
-    taxMode: taxDef.taxMode,
+    sellingPrice: defaultSell[type],
     logoUrl: "",
     optionGroup: "Primary Itinerary",
     details: {},
   };
 }
 
-type MicroFormTab = "client" | "basic" | "services" | "billing";
+type MicroFormTab = "client" | "basic" | "services";
 type ServiceSubTab = "all" | MicroServiceType;
 
 export function MicroBookingForm({ operationId }: { operationId?: string }) {
@@ -178,17 +156,8 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const [guestPhone, setGuestPhone] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [salespersonId, setSalespersonId] = useState("");
-  const [opsAssigneeId, setOpsAssigneeId] = useState("");
   const [salesStaff, setSalesStaff] = useState<{ _id: string; firstName: string; lastName: string }[]>([]);
-  const [opsStaff, setOpsStaff] = useState<{ _id: string; firstName: string; lastName: string }[]>([]);
-  const [vendorNames, setVendorNames] = useState<string[]>([]);
-  const [initialPaid, setInitialPaid] = useState("");
-  const [paymentMode, setPaymentMode] = useState("Razorpay Link");
-  const [transactionId, setTransactionId] = useState("");
   const [notes, setNotes] = useState("");
-  const [placeOfSupply, setPlaceOfSupply] = useState("Maharashtra (27)");
-  const [customerGstin, setCustomerGstin] = useState("");
-  const [billingAddress, setBillingAddress] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [saveSuccess, setSaveSuccess] = useState("");
@@ -205,17 +174,6 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     api.get("/users/staff?department=sales").then((res) => {
       const list = res?.data || res || [];
       if (Array.isArray(list)) setSalesStaff(list);
-    }).catch(() => {});
-    api.get("/users/staff?department=ops").then((res) => {
-      const list = res?.data || res || [];
-      if (Array.isArray(list)) setOpsStaff(list);
-    }).catch(() => {});
-    api.get("/vendors").then((res) => {
-      const list = res?.data || res || [];
-      if (Array.isArray(list)) {
-        const names = Array.from(new Set(list.map((v: any) => String(v.name || "").trim()).filter(Boolean)));
-        setVendorNames(names);
-      }
     }).catch(() => {});
   }, []);
 
@@ -238,11 +196,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       setGuestPhone(lead.phone || "");
       setGuestEmail(lead.email || "");
       if (op.salesperson?._id) setSalespersonId(op.salesperson._id);
-      if (op.assignedTo?._id) setOpsAssigneeId(op.assignedTo._id);
       setNotes(op.notes || meta.notes || "");
-      setPlaceOfSupply(meta.placeOfSupply || op.taxInvoice?.placeOfSupply || "Maharashtra (27)");
-      setCustomerGstin(meta.customerGstin || op.taxInvoice?.customerGstin || "");
-      setBillingAddress(meta.billingAddress || op.taxInvoice?.billingAddress || "");
 
       if (Array.isArray(meta.travellers) && meta.travellers.length > 0) {
         setTravellers(
@@ -262,22 +216,13 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       const loadedRows: DraftServiceRow[] = [];
       (d.transports || []).forEach((tr: any) => {
         const sType: MicroServiceType = tr.type === "train" ? "train" : tr.type === "flight" ? "flight" : "cab";
-        const taxDef = HSN_SAC_DEFAULTS[sType];
-        const gstNum = typeof tr.gstRate === "number" ? tr.gstRate : taxDef.defaultGstRate;
         const leg = tr.legs?.[0] || {};
         loadedRows.push({
           uid: tr._id,
           existingId: tr._id,
           serviceType: sType,
           serviceDate: (tr.serviceDate || leg.date || op.travelDates?.start || "").toString().split("T")[0] || "",
-          vendorName: tr.vendorName || "Direct Vendor",
-          vendorCost: String(tr.vendorCost ?? 0),
           sellingPrice: String(tr.sellingPrice ?? 0),
-          hsnSac: tr.hsnSac || taxDef.code,
-          qty: String(tr.qty || 1),
-          qtyUnit: tr.qtyUnit || taxDef.unit,
-          gstRate: String(gstNum),
-          taxMode: gstNum <= 0 ? "none" : (tr.taxMode || taxDef.taxMode),
           logoUrl: tr.logoUrl || "",
           optionGroup: tr.optionGroup || "Primary Itinerary",
           details: {
@@ -286,14 +231,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
               ? {
                   airline: tr.details?.airline || tr.airline || leg.airline || "",
                   flightNumber: tr.details?.flightNumber || tr.flightNumber || leg.flightNumber || "",
-                  pnr: tr.details?.pnr || tr.pnr || leg.pnr || "",
                   from: tr.details?.from || leg.from || "",
                   to: tr.details?.to || leg.to || "",
                 }
               : sType === "train"
               ? {
                   trainNameNo: tr.details?.trainNameNo || tr.airline || tr.title || "",
-                  pnr: tr.details?.pnr || tr.pnr || leg.pnr || "",
                   from: tr.details?.from || leg.from || "",
                   to: tr.details?.to || leg.to || "",
                 }
@@ -307,21 +250,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       });
 
       (d.accommodations || []).forEach((acc: any) => {
-        const taxDef = HSN_SAC_DEFAULTS.hotel;
-        const gstNum = typeof acc.gstRate === "number" ? acc.gstRate : taxDef.defaultGstRate;
         loadedRows.push({
           uid: acc._id,
           existingId: acc._id,
           serviceType: "hotel",
           serviceDate: (acc.serviceDate || acc.checkIn || op.travelDates?.start || "").toString().split("T")[0] || "",
-          vendorName: acc.vendorName || "Direct Hotel",
-          vendorCost: String(acc.vendorCost ?? 0),
           sellingPrice: String(acc.sellingPrice ?? 0),
-          hsnSac: acc.hsnSac || taxDef.code,
-          qty: String(acc.qty || acc.rooms || 1),
-          qtyUnit: acc.qtyUnit || taxDef.unit,
-          gstRate: String(gstNum),
-          taxMode: gstNum <= 0 ? "none" : (acc.taxMode || taxDef.taxMode),
           logoUrl: "",
           optionGroup: acc.optionGroup || "Primary Itinerary",
           details: {
@@ -330,34 +264,23 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             city: acc.details?.city || acc.area || "",
             roomCategories: acc.details?.roomCategories || acc.roomCategory || "",
             mealPlan: acc.details?.mealPlan || acc.mealPlan || "",
-            confirmationNo: acc.details?.confirmationNo || acc.confirmationNumber || "",
           },
         });
       });
 
       (d.activities || []).forEach((act: any) => {
-        const taxDef = HSN_SAC_DEFAULTS.activity;
-        const gstNum = typeof act.gstRate === "number" ? act.gstRate : taxDef.defaultGstRate;
         loadedRows.push({
           uid: act._id,
           existingId: act._id,
           serviceType: "activity",
           serviceDate: (act.serviceDate || act.date || op.travelDates?.start || "").toString().split("T")[0] || "",
-          vendorName: act.vendorName || "Activity Operator",
-          vendorCost: String(act.vendorCost ?? 0),
           sellingPrice: String(act.sellingPrice ?? 0),
-          hsnSac: act.hsnSac || taxDef.code,
-          qty: String(act.qty || 1),
-          qtyUnit: act.qtyUnit || taxDef.unit,
-          gstRate: String(gstNum),
-          taxMode: gstNum <= 0 ? "none" : (act.taxMode || taxDef.taxMode),
           logoUrl: "",
           optionGroup: act.optionGroup || "Primary Itinerary",
           details: {
             ...(act.details || {}),
             activityName: act.details?.activityName || act.title || "",
             inclusions: act.details?.inclusions || act.description || "",
-            ticketCode: act.details?.ticketCode || act.referenceCode || "",
           },
         });
       });
@@ -368,7 +291,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     }).finally(() => setLoadingInitial(false));
   }, [operationId]);
 
-  // Enquiry prefill (only for Create mode)
+  // Enquiry prefill (Create mode only)
   useEffect(() => {
     if (isEdit || typeof window === "undefined") return;
     const eqId = new URLSearchParams(window.location.search).get("enquiryId");
@@ -414,9 +337,6 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   }, [isEdit]);
 
   const totalSelling = services.reduce((s, r) => s + (Number(r.sellingPrice) || 0), 0);
-  const totalVendorCost = services.reduce((s, r) => s + (Number(r.vendorCost) || 0), 0);
-  const profit = totalSelling - totalVendorCost;
-  const marginPct = totalSelling > 0 ? Math.round((profit / totalSelling) * 100) : 0;
 
   function addTraveller() {
     setTravellers((prev) => [
@@ -480,12 +400,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     const leadNameVal = travellers[0]?.name?.trim() || "";
     if (!leadNameVal) {
       setActiveTab("client");
-      setSubmitError("Please enter the Lead Guest Name in the Client & Guests tab.");
+      setSubmitError("Please enter the Lead Guest Name in Client & Guests.");
       return;
     }
     if (!guestPhone.trim()) {
       setActiveTab("client");
-      setSubmitError("Please enter the Lead WhatsApp / Phone number in the Client & Guests tab.");
+      setSubmitError("Please enter the Lead WhatsApp / Phone number in Client & Guests.");
       return;
     }
     for (let i = 0; i < services.length; i++) {
@@ -493,13 +413,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       if (!row.serviceDate) {
         setActiveTab("services");
         setServiceSubTab("all");
-        setSubmitError(`Service #${i + 1} (${SERVICE_CONFIG[row.serviceType].shortLabel}) is missing a Service Date.`);
-        return;
-      }
-      if (!row.vendorName.trim()) {
-        setActiveTab("services");
-        setServiceSubTab("all");
-        setSubmitError(`Service #${i + 1} (${SERVICE_CONFIG[row.serviceType].shortLabel}) is missing a Vendor / Supplier name.`);
+        setSubmitError(`Service #${i + 1} (${SERVICE_CONFIG[row.serviceType].shortLabel}) needs a Travel / Service Date.`);
         return;
       }
     }
@@ -516,9 +430,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         phone: idx === 0 ? guestPhone.trim() : t.phone,
       }));
 
-      const builtServices = services.map((row, idx) => {
+      const builtServices = services.map((row) => {
         const resolvedDetails: Record<string, string> = {};
-        DYNAMIC_FIELDS[row.serviceType].forEach((f) => {
+        QUOTE_SERVICE_FIELDS[row.serviceType].forEach((f) => {
           const raw = (row.details[f.key] || "").trim();
           if (raw) {
             resolvedDetails[f.key] = raw;
@@ -526,36 +440,36 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             resolvedDetails[f.key] = f.options[0];
           } else if (f.required) {
             resolvedDetails[f.key] = f.placeholder.replace(/^e\.g\.\s*/i, "");
-          } else if (f.key === "pnr") {
-            resolvedDetails[f.key] = bookingMode === "quote" ? "TBA upon booking" : "";
           }
         });
         if (row.serviceType === "flight") {
-          const bag = [resolvedDetails.cabinBaggage ? `${resolvedDetails.cabinBaggage} Cabin` : "", resolvedDetails.checkinBaggage ? `${resolvedDetails.checkinBaggage} Check-in` : ""].filter(Boolean).join(" + ");
+          const bag = [
+            resolvedDetails.cabinBaggage ? `${resolvedDetails.cabinBaggage} Cabin` : "",
+            resolvedDetails.checkinBaggage ? `${resolvedDetails.checkinBaggage} Check-in` : "",
+          ]
+            .filter(Boolean)
+            .join(" + ");
           if (bag) resolvedDetails.baggage = bag;
         }
-        const referenceCode =
-          (resolvedDetails.pnr && resolvedDetails.pnr !== "TBA upon booking" ? resolvedDetails.pnr : "") ||
-          resolvedDetails.confirmationNo ||
-          resolvedDetails.ticketCode ||
-          resolvedDetails.vehicleNumber ||
-          `${bookingMode === "quote" ? "QUOTE" : "MB"}-L${idx + 1}`;
+        const def = HSN_SAC_DEFAULTS[row.serviceType];
         return {
           existingId: row.existingId,
           serviceType: row.serviceType,
           title: buildServiceTitle(row.serviceType, resolvedDetails),
           serviceDate: row.serviceDate,
-          vendorName: row.vendorName.trim() || "Direct Vendor",
           sellingPrice: Number(row.sellingPrice) || 0,
-          vendorCost: Number(row.vendorCost) || 0,
-          referenceCode,
-          hsnSac: row.hsnSac.trim() || HSN_SAC_DEFAULTS[row.serviceType].code,
-          qty: Math.max(1, Number(row.qty) || (row.serviceType === "cab" ? 1 : cleanTravellers.length)),
-          qtyUnit: row.qtyUnit.trim() || HSN_SAC_DEFAULTS[row.serviceType].unit,
-          gstRate: Number(row.gstRate) || 0,
-          taxMode: (Number(row.gstRate) || 0) <= 0 ? "none" : row.taxMode,
           logoUrl: row.logoUrl.trim() || undefined,
           optionGroup: row.optionGroup || "Primary Itinerary",
+          // Default HSN only for new items; existing Ops values preserved on PUT
+          ...(row.existingId
+            ? {}
+            : {
+                hsnSac: def.code,
+                qty: row.serviceType === "cab" ? 1 : cleanTravellers.length,
+                qtyUnit: def.unit,
+                gstRate: def.defaultGstRate,
+                taxMode: def.taxMode,
+              }),
           details: resolvedDetails,
         };
       });
@@ -580,21 +494,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           travellers: cleanTravellers,
           services: builtServices,
           salespersonId: salespersonId || undefined,
-          opsAssigneeId: opsAssigneeId || undefined,
-          placeOfSupply,
-          customerGstin: customerGstin.trim().toUpperCase() || undefined,
-          billingAddress: billingAddress.trim() || undefined,
           notes: notes.trim() || undefined,
         });
-        setSaveSuccess("Changes saved! Operation, Quote & Voucher updated.");
+        setSaveSuccess("Changes saved! Quote & Customer Link updated (existing Ops data preserved).");
         setSubmitting(false);
         return;
       }
-
-      const paidInput = bookingMode === "quote"
-        ? (initialPaid.trim() === "" ? 0 : Number(initialPaid) || 0)
-        : (initialPaid.trim() === "" ? totalSelling : Number(initialPaid) || 0);
-      const paidNum = Math.min(totalSelling, Math.max(0, paidInput));
 
       const res = await api.post("/operations/micro", {
         bookingMode,
@@ -605,22 +510,16 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         travellers: cleanTravellers,
         services: builtServices,
         salespersonId: salespersonId || undefined,
-        opsAssigneeId: opsAssigneeId || undefined,
-        paymentMode,
-        initialPaid: paidNum,
-        transactionId: transactionId.trim() || undefined,
-        placeOfSupply,
-        customerGstin: customerGstin.trim().toUpperCase() || undefined,
-        billingAddress: billingAddress.trim() || undefined,
+        initialPaid: 0,
         notes: notes.trim() || undefined,
         sourceEnquiryId: sourceEnquiryId || undefined,
       });
 
       const createdOpId = res?.data?.operation?._id;
       if (!createdOpId) {
-        throw new Error("Micro operation created but no operation ID returned.");
+        throw new Error("Micro booking created but no operation ID returned.");
       }
-      router.push(bookingMode === "quote" ? `/operations/${createdOpId}?tab=quote` : `/operations/${createdOpId}`);
+      router.push("/micro-bookings");
     } catch (err: any) {
       setSubmitError(err?.message || "Failed to save micro quote/booking. Please check inputs and try again.");
       setSubmitting(false);
@@ -628,13 +527,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   }
 
   const formTabs: { id: MicroFormTab; label: string }[] = [
-    { id: "client", label: `Client & Guests (${travellers.length})` },
-    { id: "basic", label: "Basic Info & Staff" },
+    { id: "client", label: `Client Info (${travellers.length})` },
+    { id: "basic", label: "Basic Info & Price" },
     { id: "services", label: `Service Details (${services.length})` },
-    { id: "billing", label: "Pricing, Payment & GST" },
   ];
 
-  const tabOrder: MicroFormTab[] = ["client", "basic", "services", "billing"];
+  const tabOrder: MicroFormTab[] = ["client", "basic", "services"];
   const currentTabIdx = tabOrder.indexOf(activeTab);
 
   const filteredServicesWithIndex = services
@@ -654,7 +552,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       {sourceEnquiryId && (
         <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-2.5 text-xs text-indigo-900 flex items-center justify-between gap-2">
           <span>
-            Converting Sales Enquiry <strong className="font-mono">{sourceEnquiryCode || sourceEnquiryId}</strong> — guest roster, vertical, and dates pre-filled automatically.
+            Creating Micro Proposal from Enquiry <strong className="font-mono">{sourceEnquiryCode || sourceEnquiryId}</strong> — guest roster &amp; dates pre-filled.
           </span>
           <Link href={`/enquiries/${sourceEnquiryId}`} className="font-bold text-indigo-700 hover:underline">
             Back to Enquiry
@@ -662,7 +560,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         </div>
       )}
 
-      {/* Package/Itinerary-Style Header */}
+      {/* Package / Custom Itinerary Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
           <Link
@@ -673,12 +571,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           </Link>
           <div>
             <h1 className="text-2xl font-bold text-slate-800">
-              {isEdit ? `Edit Micro ${operationCode || ""}` : "New Micro Query / Booking"}
+              {isEdit ? `Edit Micro ${operationCode || ""}` : "New Micro Booking"}
             </h1>
             <p className="text-sm text-slate-500">
               {isEdit
-                ? "Update guests, services, pricing, flight options, or GST settings"
-                : "Create a standalone Quotation Proposal or Confirmed Booking (Flight, Hotel, Train, Activity, Cab & Combo)"}
+                ? "Edit customer-facing quote/services (vendors, costs, PNRs, payments & GST are managed in Ops)"
+                : "Build a customer quote or booking — vendor costs, PNRs, payments & GST are managed post-sales in Ops"}
             </p>
           </div>
         </div>
@@ -687,12 +585,11 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           {isEdit && operationId && (
             <Link
               href={`/operations/${operationId}`}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
             >
-              <ExternalLink size={13} /> Open Ops &amp; Payments
+              <ExternalLink size={13} /> Open Ops Options
             </Link>
           )}
-          {/* Mode Switcher */}
           <div className="flex gap-1 bg-slate-100 p-1 rounded-xl">
             <button
               type="button"
@@ -720,7 +617,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         </div>
       </div>
 
-      {/* Package/Itinerary-Style Top Tabs */}
+      {/* Top Tabs (exact Package / Custom Itinerary style) */}
       <div className="flex gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto">
         {formTabs.map((tab) => (
           <button
@@ -751,25 +648,25 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         {saveSuccess && (
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-xs font-semibold text-emerald-800 flex flex-wrap items-center justify-between gap-2">
             <span>✓ {saveSuccess}</span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               <Link href="/micro-bookings" className="underline font-bold">
-                Back to Micro Bookings List
+                Back to Micro Bookings
               </Link>
               {operationId && (
                 <Link href={`/operations/${operationId}`} className="underline font-bold">
-                  View Quote / Invoice in Ops
+                  Open Ops Options →
                 </Link>
               )}
             </div>
           </div>
         )}
 
-        {/* ── TAB 1: CLIENT & GUESTS ── */}
+        {/* ── TAB 1: CLIENT INFO ── */}
         {activeTab === "client" && (
           <div className="space-y-5">
             <div className="p-4 bg-cyan-50 border border-cyan-200 rounded-xl">
               <p className="text-xs font-semibold text-cyan-800">
-                Enter primary guest contact details and add all travellers for e-tickets, hotel vouchers &amp; GST invoices.
+                Private proposal — visible to the client via your secure shareable quote &amp; payment link.
               </p>
             </div>
 
@@ -803,10 +700,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                 <div>
                   <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
                     <Users size={15} className="text-cyan-600" />
-                    Traveller Roster ({travellers.length} {travellers.length === 1 ? "Guest" : "Guests"})
+                    Travellers ({travellers.length} {travellers.length === 1 ? "Guest" : "Guests"})
                   </p>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Add Adult, Child, or Infant travellers with optional Passport / Govt. ID
+                    Add Adult, Child, or Infant guests
                   </p>
                 </div>
                 <button
@@ -826,13 +723,13 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                   >
                     <div className="sm:col-span-4">
                       <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                        {idx === 0 ? "Lead Guest Name *" : `Guest #${idx + 1} Name`}
+                        {idx === 0 ? "Client / Lead Name *" : `Guest #${idx + 1} Name`}
                       </label>
                       <input
                         type="text"
                         value={t.name}
                         onChange={(e) => updateTraveller(idx, { name: e.target.value })}
-                        placeholder={idx === 0 ? "e.g. Vikramaditya Kapoor" : "Full Name"}
+                        placeholder={idx === 0 ? "e.g. Rajesh Sharma" : "Full Name"}
                         className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                       />
                     </div>
@@ -863,13 +760,13 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                     </div>
                     <div className="sm:col-span-3">
                       <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                        Passport / Govt. ID
+                        Passport / ID (Optional)
                       </label>
                       <input
                         type="text"
                         value={t.idNumber || ""}
                         onChange={(e) => updateTraveller(idx, { idNumber: e.target.value })}
-                        placeholder="Optional ID / Passport"
+                        placeholder="Optional ID"
                         className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                       />
                     </div>
@@ -892,18 +789,18 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           </div>
         )}
 
-        {/* ── TAB 2: BASIC INFO & STAFF ── */}
+        {/* ── TAB 2: BASIC INFO & PRICE ── */}
         {activeTab === "basic" && (
           <div className="space-y-5">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                Query / Booking Title <span className="text-xs font-normal text-slate-400">(optional — auto-generated from services if blank)</span>
+                Micro Quote / Booking Title <span className="text-xs font-normal text-slate-400">(optional — auto-generated from services if blank)</span>
               </label>
               <input
                 type="text"
                 value={bookingTitle}
                 onChange={(e) => setBookingTitle(e.target.value)}
-                placeholder="e.g. Dubai Family Combo · Return Flights + 3N Hotel + 2 Activities"
+                placeholder="e.g. Dubai Return Flights + 3N Hotel + Sightseeing"
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
               />
             </div>
@@ -925,63 +822,54 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Ops Assignee</label>
-                <select
-                  value={opsAssigneeId}
-                  onChange={(e) => setOpsAssigneeId(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                >
-                  <option value="">Select Ops Assignee (optional)...</option>
-                  {opsStaff.map((s) => (
-                    <option key={s._id} value={s._id}>
-                      {s.firstName} {s.lastName}
-                    </option>
-                  ))}
-                </select>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Quoted Customer Total</label>
+                <div className="px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-slate-50 font-bold text-slate-800 flex items-center justify-between">
+                  <span>{formatCurrency(totalSelling)}</span>
+                  <span className="text-xs font-medium text-slate-500">
+                    ₹{travellers.length > 0 ? Math.round(totalSelling / travellers.length).toLocaleString("en-IN") : totalSelling}/pax
+                  </span>
+                </div>
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Internal Ops / Client Note</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Notes / Inclusions Summary</label>
               <textarea
                 rows={3}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Optional rooming preferences, passport notes, baggage rules, or transfer instructions..."
+                placeholder="Customer-visible travel notes, fare validity, baggage rules, or special requests..."
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 resize-none"
               />
             </div>
 
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div>
-                <span className="font-bold text-slate-700 block">Current Proposal Summary</span>
-                <span className="text-slate-500">
-                  {travellers.length} guest(s) · {services.length} service(s) ({bookingMode === "quote" ? "Quotation Proposal" : "Confirmed Booking"})
-                </span>
-              </div>
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+              <span>
+                Vendors, vendor costs, PNRs, confirmation numbers, payment collection &amp; GST tax invoices are handled post-sales in <strong>Ops</strong>.
+              </span>
               <button
                 type="button"
                 onClick={() => setActiveTab("services")}
                 className="px-3 py-1.5 rounded-lg bg-cyan-50 text-cyan-700 border border-cyan-200 font-semibold hover:bg-cyan-100 cursor-pointer"
               >
-                Configure Services →
+                Add / Edit Services →
               </button>
             </div>
           </div>
         )}
 
-        {/* ── TAB 3: SERVICE DETAILS ── */}
+        {/* ── TAB 3: SERVICE DETAILS (PURE PACKAGE/QUOTE FIELDS) ── */}
         {activeTab === "services" && (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div className="flex gap-2 flex-wrap">
                 {([
-                  { id: "all", label: `All Services (${services.length})` },
+                  { id: "all", label: `All (${services.length})` },
                   { id: "flight", label: `Flights (${services.filter((s) => s.serviceType === "flight").length})` },
                   { id: "hotel", label: `Stay (${services.filter((s) => s.serviceType === "hotel").length})` },
                   { id: "train", label: `Trains (${services.filter((s) => s.serviceType === "train").length})` },
                   { id: "activity", label: `Activities (${services.filter((s) => s.serviceType === "activity").length})` },
-                  { id: "cab", label: `Transfers & Cabs (${services.filter((s) => s.serviceType === "cab").length})` },
+                  { id: "cab", label: `Transfers (${services.filter((s) => s.serviceType === "cab").length})` },
                 ] as { id: ServiceSubTab; label: string }[]).map((sub) => (
                   <button
                     key={sub.id}
@@ -1020,7 +908,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             {filteredServicesWithIndex.length === 0 ? (
               <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 text-center space-y-3">
                 <p className="text-sm text-slate-500">
-                  No {serviceSubTab !== "all" ? SERVICE_CONFIG[serviceSubTab].label : "services"} added in this section yet.
+                  No {serviceSubTab !== "all" ? SERVICE_CONFIG[serviceSubTab].label : "services"} added in this tab yet.
                 </p>
                 {serviceSubTab !== "all" && (
                   <button
@@ -1037,9 +925,6 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                 {filteredServicesWithIndex.map(({ row, idx }) => {
                   const cfg = SERVICE_CONFIG[row.serviceType];
                   const rowSell = Number(row.sellingPrice) || 0;
-                  const rowCost = Number(row.vendorCost) || 0;
-                  const rowProfit = rowSell - rowCost;
-                  const rowMargin = rowSell > 0 ? Math.round((rowProfit / rowSell) * 100) : 0;
 
                   return (
                     <div
@@ -1074,7 +959,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                             value={row.optionGroup}
                             onChange={(e) => updateService(idx, { optionGroup: e.target.value })}
                             className="px-2.5 py-1.5 border border-indigo-200 rounded-lg text-xs font-semibold text-indigo-800 bg-indigo-50/70 outline-none"
-                            title="Group segments into Flight Options / Alternatives"
+                            title="Group segments into Quote Options / Alternatives"
                           >
                             <option value="Primary Itinerary">Primary Itinerary</option>
                             <option value="Option 1 (Recommended)">Option 1 (Recommended)</option>
@@ -1083,11 +968,6 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           </select>
                           <span className="text-[11px] font-semibold text-slate-600">
                             ₹{travellers.length > 0 ? Math.round(rowSell / travellers.length).toLocaleString("en-IN") : rowSell}/pax
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${rowProfit >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}
-                          >
-                            Profit: {formatCurrency(rowProfit)} ({rowMargin}%)
                           </span>
                         </div>
 
@@ -1131,9 +1011,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                      {/* Date & Customer Quoted Price */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">Service Date *</label>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1">Travel / Service Date *</label>
                           <input
                             type="date"
                             value={row.serviceDate}
@@ -1142,32 +1023,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">Vendor / Supplier *</label>
-                          <input
-                            type="text"
-                            list="micro-vendor-datalist"
-                            value={row.vendorName}
-                            onChange={(e) => updateService(idx, { vendorName: e.target.value })}
-                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                          />
-                          <datalist id="micro-vendor-datalist">
-                            {vendorNames.map((v) => (
-                              <option key={v} value={v} />
-                            ))}
-                          </datalist>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">Vendor Cost (₹) *</label>
-                          <input
-                            type="number"
-                            min="0"
-                            value={row.vendorCost}
-                            onChange={(e) => updateService(idx, { vendorCost: e.target.value })}
-                            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1">Selling Price (₹) *</label>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1">Customer Quoted Price (₹) *</label>
                           <input
                             type="number"
                             min="0"
@@ -1178,70 +1034,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 bg-white rounded-lg p-3 border border-slate-200/70">
-                        <div>
-                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">HSN / SAC</label>
-                          <input
-                            type="text"
-                            value={row.hsnSac}
-                            onChange={(e) => updateService(idx, { hsnSac: e.target.value })}
-                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs font-mono bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Billing Qty</label>
-                          <input
-                            type="number"
-                            min="1"
-                            value={row.qty}
-                            onChange={(e) => updateService(idx, { qty: e.target.value })}
-                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Qty Unit</label>
-                          <input
-                            type="text"
-                            value={row.qtyUnit}
-                            onChange={(e) => updateService(idx, { qtyUnit: e.target.value })}
-                            placeholder="Pax / Vehicle"
-                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">GST Rate</label>
-                          <select
-                            value={row.gstRate}
-                            onChange={(e) => {
-                              const rate = e.target.value;
-                              updateService(idx, {
-                                gstRate: rate,
-                                taxMode: rate === "0" ? "none" : (row.taxMode === "none" ? "inclusive" : row.taxMode),
-                              });
-                            }}
-                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white"
-                          >
-                            <option value="0">0% (Exempt)</option>
-                            <option value="5">5% GST</option>
-                            <option value="12">12% GST</option>
-                            <option value="18">18% GST</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Tax Mode</label>
-                          <select
-                            value={row.taxMode}
-                            disabled={row.gstRate === "0"}
-                            onChange={(e) => updateService(idx, { taxMode: e.target.value as any })}
-                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white disabled:opacity-50"
-                          >
-                            <option value="inclusive">Tax Inclusive</option>
-                            <option value="exclusive">Tax Exclusive</option>
-                            <option value="none">No Tax</option>
-                          </select>
-                        </div>
-                      </div>
-
+                      {/* Airline Presets & Logo Picker (Flights) */}
                       {row.serviceType === "flight" && (
                         <div className="rounded-xl border border-cyan-100 bg-cyan-50/40 p-3 space-y-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1408,7 +1201,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                       )}
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-200/70">
-                        {DYNAMIC_FIELDS[row.serviceType].map((field) => (
+                        {QUOTE_SERVICE_FIELDS[row.serviceType].map((field) => (
                           <div key={field.key}>
                             <label className="block text-xs font-medium text-slate-600 mb-1">
                               {field.label} {field.required ? "*" : ""}
@@ -1443,132 +1236,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                 })}
               </div>
             )}
-          </div>
-        )}
 
-        {/* ── TAB 4: PRICING, PAYMENT & GST ── */}
-        {activeTab === "billing" && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-              <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
-                <IndianRupee size={15} className="text-cyan-600" />
-                Consolidated Billing, Profit &amp; Receipt
-              </p>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-                  Total Billed: {formatCurrency(totalSelling)}
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
-                  Vendor Cost: {formatCurrency(totalVendorCost)}
-                </span>
-                <span
-                  className={`px-3 py-1 rounded-full ${profit >= 0 ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}
-                >
-                  Profit: {formatCurrency(profit)} ({marginPct}%)
-                </span>
-              </div>
-            </div>
-
-            {!isEdit ? (
-              <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                      Initial Customer Payment (₹) — blank = {bookingMode === "quote" ? "₹0 (Pending)" : `Full (${formatCurrency(totalSelling)})`}
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={initialPaid}
-                      onChange={(e) => setInitialPaid(e.target.value)}
-                      placeholder={bookingMode === "quote" ? "0" : String(totalSelling)}
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">Payment Mode</label>
-                    <select
-                      value={paymentMode}
-                      onChange={(e) => setPaymentMode(e.target.value)}
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                    >
-                      <option value="Razorpay Link">Razorpay Link</option>
-                      <option value="UPI / QR">UPI / QR (Finance Approval)</option>
-                      <option value="Bank Transfer (NEFT)">Bank Transfer (NEFT)</option>
-                      <option value="Cash">Cash</option>
-                    </select>
-                  </div>
-                </div>
-
-                {paymentMode !== "Razorpay Link" && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                      UTR / Reference / Receipt # (sent to Finance Approval)
-                    </label>
-                    <input
-                      type="text"
-                      value={transactionId}
-                      onChange={(e) => setTransactionId(e.target.value)}
-                      placeholder="e.g. UTR-412890123 or Cash Receipt #"
-                      className="w-full sm:max-w-md px-3.5 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                    />
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  Customer installments, payment links, and finance approvals are managed live in the Operation Payments tab.
-                </span>
-                {operationId && (
-                  <Link
-                    href={`/operations/${operationId}?tab=payments`}
-                    className="font-semibold text-cyan-700 hover:underline"
-                  >
-                    Manage Installments in Ops →
-                  </Link>
-                )}
-              </div>
-            )}
-
-            <div className="pt-4 border-t border-slate-100">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-                GST &amp; Tax Invoice Details
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Place of Supply</label>
-                  <select
-                    value={placeOfSupply}
-                    onChange={(e) => setPlaceOfSupply(e.target.value)}
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                  >
-                    {INDIAN_STATES.map((st) => (
-                      <option key={st} value={st}>{st}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Customer GSTIN (Optional)</label>
-                  <input
-                    type="text"
-                    value={customerGstin}
-                    onChange={(e) => setCustomerGstin(e.target.value.toUpperCase())}
-                    placeholder="e.g. 27ABCDE1234F1Z5"
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">Billing Address (Optional)</label>
-                  <input
-                    type="text"
-                    value={billingAddress}
-                    onChange={(e) => setBillingAddress(e.target.value)}
-                    placeholder="Street, City, State..."
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                  />
-                </div>
-              </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-slate-600">
+                Total Customer Quote across {services.length} service(s):
+              </span>
+              <span className="font-bold text-slate-900 text-sm">{formatCurrency(totalSelling)}</span>
             </div>
           </div>
         )}
@@ -1614,8 +1287,8 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                 : isEdit
                 ? "Save Changes"
                 : bookingMode === "quote"
-                ? "Create Quote & Open Ops"
-                : "Create Booking & Open Ops"}
+                ? "Create Micro Quote"
+                : "Create Micro Booking"}
             </button>
           </div>
         </div>
