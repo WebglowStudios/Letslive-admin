@@ -1658,11 +1658,11 @@ export default function OperationDetailPage() {
   const handleAddPassenger = async () => {
     if (!newPassenger.name) return alert("Please enter passenger name");
 
-    const flightExtra = passengerFlightEnabled ? (Number(passengerFlightPrice) || 0) : 0;
-    const landExtra = passengerLandEnabled ? (Number(passengerLandPrice) || 0) : 0;
-    const visaExtra = passengerVisaEnabled ? (Number(passengerVisaPrice) || 0) : 0;
+    const flightExtra = billExtra && passengerFlightEnabled ? (Number(passengerFlightPrice) || 0) : 0;
+    const landExtra = billExtra && passengerLandEnabled ? (Number(passengerLandPrice) || 0) : 0;
+    const visaExtra = billExtra && passengerVisaEnabled ? (Number(passengerVisaPrice) || 0) : 0;
     const totalComponentExtra = flightExtra + landExtra + visaExtra;
-    const finalExtraAmount = totalComponentExtra > 0 ? totalComponentExtra : (Number(extraAmount) || 0);
+    const finalExtraAmount = !billExtra ? 0 : (totalComponentExtra > 0 ? totalComponentExtra : (Number(extraAmount) || 0));
 
     if (billExtra && finalExtraAmount <= 0) {
       return alert("Please enter a valid extra amount or select components to charge for this passenger");
@@ -1699,7 +1699,7 @@ export default function OperationDetailPage() {
         bookingId: modeToUse === "existing" ? targetBookingId : undefined,
         email: modeToUse === "new" ? newPassengerEmail : undefined,
         phone: modeToUse === "new" ? newPassengerPhone : undefined,
-        billExtra: billExtra || totalComponentExtra > 0,
+        billExtra: Boolean(billExtra) && finalExtraAmount > 0,
         extraAmount: finalExtraAmount,
         flightPrice: flightExtra,
         landPrice: landExtra,
@@ -6595,13 +6595,24 @@ export default function OperationDetailPage() {
                   <input
                     type="checkbox"
                     checked={billExtra}
-                    onChange={(e) => setBillExtra(e.target.checked)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setBillExtra(checked);
+                      if (!checked) {
+                        setPassengerFlightEnabled(false);
+                        setPassengerLandEnabled(false);
+                        setPassengerVisaEnabled(false);
+                        setExtraAmount("");
+                      }
+                    }}
                     className="mt-0.5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500 w-4 h-4 cursor-pointer"
                   />
                   <div>
                     <span className="text-xs font-bold text-slate-800">Charge extra for this passenger</span>
                     <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                      Add flight tickets, land package, or visa cost. This will increase the quoted amount and be added as an upcoming payment.
+                      {billExtra
+                        ? "Add flight tickets, land package, or visa cost. This will increase the quoted amount and be added as an upcoming payment."
+                        : "Unchecked — passenger will be added without changing the existing total package price or creating extra payment cards."}
                     </p>
                   </div>
                 </label>
