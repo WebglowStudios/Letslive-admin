@@ -55,7 +55,7 @@ const navSections: { title: string; sectionBadge?: string; items: NavItem[] }[] 
       { label: "Enquiries", href: "/enquiries", icon: <MessageSquare size={20} />, permission: "enquiries.view" },
       { label: "Pipeline", href: "/enquiries/pipeline", icon: <KanbanSquare size={20} />, permission: "enquiries.view" },
       { label: "Custom Itineraries", href: "/itineraries", icon: <MapPin size={20} />, permission: "packages.view" },
-      { label: "Create Micro", href: "/micro-bookings/new", icon: <PlusCircle size={20} />, permission: "enquiries.view" },
+      { label: "Micro Bookings", href: "/micro-bookings", icon: <Layers size={20} />, permission: "enquiries.view" },
       { label: "Post-Sales Ops", href: "/operations", icon: <TrendingUp size={20} />, permission: "bookings.view" },
       { label: "Finance Approvals", href: "/finance-approvals", icon: <BadgeDollarSign size={20} />, permission: "finance.approve" },
     ],
@@ -103,7 +103,6 @@ export default function Sidebar() {
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
-    if (href === "/micro-bookings") return pathname === "/micro-bookings";
     return pathname.startsWith(href);
   };
 
