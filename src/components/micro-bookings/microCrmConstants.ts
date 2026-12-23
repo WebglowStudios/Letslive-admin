@@ -103,9 +103,12 @@ export const MICRO_CALL_OUTCOME_COLORS: Record<string, string> = {
 export const MICRO_SERVICE_BADGE: Record<MicroServiceType, { label: string; emoji: string; pillClass: string }> = {
   flight: { label: "Flight", emoji: "✈️", pillClass: "bg-sky-50 text-sky-700 border-sky-200" },
   hotel: { label: "Hotel", emoji: "🏨", pillClass: "bg-indigo-50 text-indigo-700 border-indigo-200" },
-  activity: { label: "Activity", emoji: "🎟️", pillClass: "bg-purple-50 text-purple-700 border-purple-200" },
-  train: { label: "Train", emoji: "🚆", pillClass: "bg-amber-50 text-amber-700 border-amber-200" },
-  cab: { label: "Transfer / Bus", emoji: "🚐", pillClass: "bg-teal-50 text-teal-700 border-teal-200" },
+  activity: { label: "Activity", emoji: "🎟️", pillClass: "bg-amber-50 text-amber-700 border-amber-200" },
+  train: { label: "Train", emoji: "🚆", pillClass: "bg-orange-50 text-orange-700 border-orange-200" },
+  cab: { label: "Transfer / Bus", emoji: "🚐", pillClass: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  visa: { label: "Visa", emoji: "🛂", pillClass: "bg-purple-50 text-purple-700 border-purple-200" },
+  insurance: { label: "Insurance", emoji: "🛡️", pillClass: "bg-teal-50 text-teal-700 border-teal-200" },
+  other: { label: "Agency Service", emoji: "✨", pillClass: "bg-rose-50 text-rose-700 border-rose-200" },
 };
 
 export function formatMicroDate(d?: string): string {

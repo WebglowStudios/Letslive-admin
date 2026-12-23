@@ -65,11 +65,14 @@ interface ActivityTransfer {
 
 interface Activity {
   _id: string;
+  serviceCategory?: "activity" | "visa" | "insurance" | "other";
   title: string;
   description: string;
   date: string;
   duration: string;
   tripDay: string;
+  referenceCode?: string;
+  details?: Record<string, any>;
   vendorName: string;
   vendorContact?: string;
   vendorEmail?: string;
@@ -2185,7 +2188,15 @@ export default function OperationDetailPage() {
     { id: "overview", label: "Overview", icon: <FileText size={14} />, dirtyCount: 0 },
     { id: "transport", label: `Flights / Trains / Bus / Ferry (${transports.length})`, icon: <Truck size={14} />, dirtyCount: dirtyTransportIds.size },
     { id: "accommodation", label: `Stay (${accommodations.length})`, icon: <Home size={14} />, dirtyCount: dirtyAccommodationIds.size },
-    { id: "activities", label: `Itinerary Days (${activities.length})`, icon: <Compass size={14} />, dirtyCount: dirtyActivityIds.size },
+    {
+      id: "activities",
+      label:
+        isMicroOp || activities.some((a) => ["visa", "insurance", "other"].includes(a.serviceCategory || a.details?.microServiceType || ""))
+          ? `Activities, Visa & Services (${activities.length})`
+          : `Itinerary Days (${activities.length})`,
+      icon: <Compass size={14} />,
+      dirtyCount: dirtyActivityIds.size,
+    },
     { id: "payments", label: `Payments (${customerPayments.length})`, icon: <CreditCard size={14} />, dirtyCount: dirtyPaymentIds.size },
     { id: "pnl", label: "P&L", icon: <TrendingUp size={14} />, dirtyCount: 0 },
     ...(isMicroOp ? [
@@ -4243,11 +4254,20 @@ export default function OperationDetailPage() {
         {/* ACTIVITIES */}
         {tab === "activities" && (
           <div className="space-y-3">
-            <div className="flex justify-between items-center">
-              <p className="text-sm font-semibold text-slate-700">{activities.length} Itinerary Day(s)</p>
-              <div className="flex gap-2">
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <p className="text-sm font-semibold text-slate-700">
+                {isMicroOp ? `${activities.length} Activity / Visa / Insurance / Agency Service(s)` : `${activities.length} Itinerary Day(s)`}
+              </p>
+              <div className="flex flex-wrap gap-2">
                 {op.package && activities.length > 0 && <button onClick={importFromItinerary} disabled={importing} className="flex items-center gap-1 px-3 py-2 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 disabled:opacity-50"><Wand2 size={14} /> {importing ? "..." : "Re-import"}</button>}
-                <button onClick={async () => { const res = await api.post(`/operations/${id}/activities`, {}); appendCreatedItem("activities", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> Add Day Expense</button>
+                {isMicroOp && (
+                  <>
+                    <button onClick={async () => { const res = await api.post(`/operations/${id}/activities`, { serviceCategory: "visa", title: "Visa Processing & Assistance", details: { microServiceType: "visa" } }); appendCreatedItem("activities", res?.data); }} className="flex items-center gap-1 px-2.5 py-2 bg-purple-50 text-purple-700 border border-purple-200 rounded-lg text-xs font-semibold hover:bg-purple-100"><Plus size={13} /> Add Visa</button>
+                    <button onClick={async () => { const res = await api.post(`/operations/${id}/activities`, { serviceCategory: "insurance", title: "Travel & Medical Insurance", details: { microServiceType: "insurance" } }); appendCreatedItem("activities", res?.data); }} className="flex items-center gap-1 px-2.5 py-2 bg-teal-50 text-teal-700 border border-teal-200 rounded-lg text-xs font-semibold hover:bg-teal-100"><Plus size={13} /> Add Insurance</button>
+                    <button onClick={async () => { const res = await api.post(`/operations/${id}/activities`, { serviceCategory: "other", title: "Agency Concierge Service", details: { microServiceType: "other" } }); appendCreatedItem("activities", res?.data); }} className="flex items-center gap-1 px-2.5 py-2 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold hover:bg-rose-100"><Plus size={13} /> Add Agency Service</button>
+                  </>
+                )}
+                <button onClick={async () => { const res = await api.post(`/operations/${id}/activities`, { serviceCategory: "activity" }); appendCreatedItem("activities", res?.data); }} className="flex items-center gap-1 px-3 py-2 bg-cyan-600 text-white rounded-lg text-xs font-semibold"><Plus size={14} /> {isMicroOp ? "Add Activity" : "Add Day Expense"}</button>
               </div>
             </div>
             {op.package && activities.length === 0 && (
@@ -4288,10 +4308,21 @@ export default function OperationDetailPage() {
                 }
               });
 
-              const renderActivityCard = (a: any, idx: number, isGrouped: boolean) => (
-                <div key={a._id} className={`bg-white rounded-xl border p-4 space-y-3 ${isGrouped ? 'shadow-sm' : 'border-slate-200 mb-4'}`}>
+              const renderActivityCard = (a: any, idx: number, isGrouped: boolean) => {
+                const actCat = String(a.serviceCategory || a.details?.microServiceType || "activity").toLowerCase();
+                const isAncillaryService = ["visa", "insurance", "other"].includes(actCat);
+                const catBadge =
+                  actCat === "visa"
+                    ? { label: "🛂 VISA", cls: "bg-purple-100 text-purple-800 border-purple-200" }
+                    : actCat === "insurance"
+                      ? { label: "🛡️ INSURANCE", cls: "bg-teal-100 text-teal-800 border-teal-200" }
+                      : actCat === "other"
+                        ? { label: "✨ AGENCY SERVICE", cls: "bg-rose-100 text-rose-800 border-rose-200" }
+                        : null;
+                return (
+                <div key={a._id} className={`bg-white rounded-xl border p-4 space-y-3 ${isGrouped ? 'shadow-sm' : actCat === 'visa' ? 'border-purple-200 mb-4' : actCat === 'insurance' ? 'border-teal-200 mb-4' : actCat === 'other' ? 'border-rose-200 mb-4' : 'border-slate-200 mb-4'}`}>
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       {!isGrouped && (
                         <input
                           type="checkbox"
@@ -4304,8 +4335,13 @@ export default function OperationDetailPage() {
                           className="w-3.5 h-3.5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500 cursor-pointer"
                         />
                       )}
+                      {catBadge && (
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${catBadge.cls}`}>
+                          {catBadge.label}
+                        </span>
+                      )}
                       <span className="text-xs font-bold text-cyan-700">
-                        Day #{idx + 1} {a.tripDay ? `(${a.tripDay})` : ''}
+                        {isAncillaryService ? `#${idx + 1}` : `Day #${idx + 1}`} {!isAncillaryService && a.tripDay ? `(${a.tripDay})` : ''}
                       </span>
                       {op?.bookings && op.bookings.length > 1 && (
                         <select
@@ -4342,7 +4378,9 @@ export default function OperationDetailPage() {
 
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="col-span-2">
-                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Day Title</label>
+                      <label className="text-[9px] text-slate-400 uppercase block mb-1">
+                        {actCat === "visa" ? "Visa Title / Country" : actCat === "insurance" ? "Insurer & Plan Title" : actCat === "other" ? "Service Title" : "Day Title"}
+                      </label>
                       <Inp
                         value={a.title || ""}
                         onChange={(v) => {
@@ -4350,11 +4388,11 @@ export default function OperationDetailPage() {
                           u[idx] = { ...u[idx], title: v };
                           setActivities(u);
                         }}
-                        placeholder="e.g. Arrival & City Tour"
+                        placeholder={actCat === "visa" ? "e.g. Dubai 30-Day Tourist E-Visa" : actCat === "insurance" ? "e.g. TATA AIG Worldwide Gold" : "e.g. Arrival & City Tour"}
                       />
                     </div>
                     <div>
-                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Date</label>
+                      <label className="text-[9px] text-slate-400 uppercase block mb-1">{actCat === "insurance" ? "Policy Start Date" : "Date"}</label>
                       <Inp
                         type="date"
                         value={a.date?.split("T")[0] || ""}
@@ -4366,7 +4404,9 @@ export default function OperationDetailPage() {
                       />
                     </div>
                     <div>
-                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Duration</label>
+                      <label className="text-[9px] text-slate-400 uppercase block mb-1">
+                        {actCat === "visa" ? "Processing Speed / Validity" : actCat === "insurance" ? "Coverage / Policy Validity" : actCat === "other" ? "Validity / Quota" : "Duration"}
+                      </label>
                       <Inp
                         value={a.duration || ""}
                         onChange={(v) => {
@@ -4374,23 +4414,27 @@ export default function OperationDetailPage() {
                           u[idx] = { ...u[idx], duration: v };
                           setActivities(u);
                         }}
-                        placeholder="e.g. Full day, 4 hours"
+                        placeholder={actCat === "visa" ? "e.g. Express 48h" : actCat === "insurance" ? "e.g. 15 Days / USD 50K" : "e.g. Full day, 4 hours"}
                       />
                     </div>
                     <div>
-                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Trip Day</label>
+                      <label className="text-[9px] text-slate-400 uppercase block mb-1">
+                        {actCat === "visa" ? "Visa App / Grant Ref #" : actCat === "insurance" ? "Policy / Cert Number" : actCat === "other" ? "Service / Ticket Ref #" : "Trip Day"}
+                      </label>
                       <Inp
-                        value={a.tripDay || ""}
+                        value={isAncillaryService ? (a.referenceCode || "") : (a.tripDay || "")}
                         onChange={(v) => {
                           const u = [...activities];
-                          u[idx] = { ...u[idx], tripDay: v };
+                          u[idx] = isAncillaryService ? { ...u[idx], referenceCode: v } : { ...u[idx], tripDay: v };
                           setActivities(u);
                         }}
-                        placeholder="Day 1"
+                        placeholder={actCat === "visa" ? "e.g. VFS-883920 / Grant #" : actCat === "insurance" ? "e.g. POL-2026-9910" : actCat === "other" ? "e.g. ESIM-4490" : "Day 1"}
                       />
                     </div>
                     <div className="col-span-2">
-                      <label className="text-[9px] text-slate-400 uppercase block mb-1">Activities / Description</label>
+                      <label className="text-[9px] text-slate-400 uppercase block mb-1">
+                        {actCat === "visa" ? "Document Checklist / Requirements" : actCat === "insurance" ? "Policy Benefits / Terms" : actCat === "other" ? "Deliverables / Notes" : "Activities / Description"}
+                      </label>
                       <Inp
                         value={a.description || ""}
                         onChange={(v) => {
@@ -4401,9 +4445,24 @@ export default function OperationDetailPage() {
                         placeholder="e.g. Visit Mughal Gardens, Shikara ride on Dal Lake..."
                       />
                     </div>
+                    {isAncillaryService && (
+                      <div>
+                        <label className="text-[9px] text-slate-400 uppercase block mb-1">Trip Day</label>
+                        <Inp
+                          value={a.tripDay || ""}
+                          onChange={(v) => {
+                            const u = [...activities];
+                            u[idx] = { ...u[idx], tripDay: v };
+                            setActivities(u);
+                          }}
+                          placeholder="Day 1"
+                        />
+                      </div>
+                    )}
                   </div>
 
-                  {/* DAY TRANSFERS & ROAD TRANSPORT */}
+                  {/* DAY TRANSFERS & ROAD TRANSPORT (hidden for standalone Visa/Insurance/Agency Service cards) */}
+                  {!isAncillaryService && (
                   <div className="border-t border-slate-100 pt-3">
                     <div className="flex items-center justify-between mb-2.5">
                       <div>
@@ -4797,6 +4856,7 @@ export default function OperationDetailPage() {
                       </div>
                     )}
                   </div>
+                  )}
 
                   {!isGrouped && (
                     <>
@@ -4958,6 +5018,7 @@ export default function OperationDetailPage() {
                   )}
                 </div>
               );
+              };
 
               return grouped.map((g) => {
                 if (!g.isGroup) {

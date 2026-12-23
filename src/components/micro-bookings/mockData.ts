@@ -1,4 +1,12 @@
-export type MicroServiceType = "flight" | "hotel" | "activity" | "train" | "cab";
+export type MicroServiceType =
+  | "flight"
+  | "hotel"
+  | "activity"
+  | "train"
+  | "cab"
+  | "visa"
+  | "insurance"
+  | "other";
 
 export type MicroBookingStatus =
   | "quote"
@@ -33,6 +41,7 @@ export interface MicroServiceItem {
   gstRate?: number;
   taxMode?: "inclusive" | "exclusive" | "none";
   logoUrl?: string;
+  images?: string[];
   optionGroup?: string;
   details: Record<string, string>;
 }
@@ -70,6 +79,8 @@ export interface MicroBookingRecord {
   vendorPaid: number;
   paymentLink: string;
   createdAt: string;
+  heroImage?: string;
+  galleryImages?: string[];
   details: Record<string, string>;
   services: MicroServiceItem[];
   customerPayments: MicroCustomerPayment[];
@@ -118,6 +129,9 @@ export const HSN_SAC_DEFAULTS: Record<
   hotel: { code: "996311", unit: "Night", defaultGstRate: 12, taxMode: "inclusive", label: "Hotel Accommodation" },
   cab: { code: "998559", unit: "Vehicle", defaultGstRate: 18, taxMode: "inclusive", label: "Cab / Transport Service" },
   activity: { code: "998555", unit: "Pax", defaultGstRate: 5, taxMode: "inclusive", label: "Sightseeing & Activities" },
+  visa: { code: "998555", unit: "Pax", defaultGstRate: 18, taxMode: "inclusive", label: "Visa Processing & Assistance" },
+  insurance: { code: "997131", unit: "Pax", defaultGstRate: 18, taxMode: "inclusive", label: "Travel & Medical Insurance" },
+  other: { code: "998559", unit: "Pax", defaultGstRate: 18, taxMode: "inclusive", label: "Agency Concierge & Ancillary Services" },
 };
 
 export const INDIAN_STATES: string[] = [
@@ -185,6 +199,30 @@ export const SERVICE_CONFIG: Record<
     iconBgClass: "bg-emerald-100 text-emerald-700",
     description: "Car, Bus, Ferry, Shared SIC, Pickup/Drop & Operator/Driver",
     refLabel: "Dispatch / Ticket Ref",
+  },
+  visa: {
+    label: "Visa Processing & Assistance",
+    shortLabel: "Visa",
+    badgeClass: "bg-purple-50 text-purple-800 border-purple-200",
+    iconBgClass: "bg-purple-100 text-purple-700",
+    description: "Country, visa type, entry, validity, processing speed & document checklist",
+    refLabel: "Application / Visa Ref",
+  },
+  insurance: {
+    label: "Travel & Medical Insurance",
+    shortLabel: "Insurance",
+    badgeClass: "bg-teal-50 text-teal-800 border-teal-200",
+    iconBgClass: "bg-teal-100 text-teal-700",
+    description: "Insurer, plan, sum insured, coverage scope, policy dates & benefits",
+    refLabel: "Policy # / Quote Ref",
+  },
+  other: {
+    label: "Passport / Forex / eSIM / Agency Service",
+    shortLabel: "Other Service",
+    badgeClass: "bg-rose-50 text-rose-800 border-rose-200",
+    iconBgClass: "bg-rose-100 text-rose-700",
+    description: "Forex card, international eSIM, passport, airport meet & greet, attestation & concierge",
+    refLabel: "Service / Booking Ref",
   },
 };
 

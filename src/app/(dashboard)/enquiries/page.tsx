@@ -131,6 +131,9 @@ const MICRO_SERVICE_CHIPS = [
   { id: "train", label: "🚂 Train" },
   { id: "activity", label: "🎯 Activity" },
   { id: "cab", label: "🚗 Cab / Ferry / Bus" },
+  { id: "visa", label: "🛂 Visa" },
+  { id: "insurance", label: "🛡️ Insurance" },
+  { id: "other", label: "✨ Forex / eSIM / Other" },
 ];
 
 function AddLeadModal({ onClose, onSave, staffList }: { onClose: () => void; onSave: () => void; staffList: { _id: string; firstName: string; lastName: string }[] }) {
@@ -996,6 +999,9 @@ function EnquiriesContent() {
                   { id: "train", label: "🚂 Train" },
                   { id: "activity", label: "🎯 Activity" },
                   { id: "cab", label: "🚗 Cab / Ferry / Bus" },
+                  { id: "visa", label: "🛂 Visa" },
+                  { id: "insurance", label: "🛡️ Insurance" },
+                  { id: "other", label: "✨ Other Services" },
                 ].map((svc) => (
                   <button
                     key={svc.id}

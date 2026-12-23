@@ -82,6 +82,9 @@ function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
     activity: "6200",
     train: "5600",
     cab: "4500",
+    visa: "4800",
+    insurance: "1850",
+    other: "3500",
   };
   const today = new Date().toISOString().split("T")[0];
   const initialDetails: Record<MicroServiceType, Record<string, any>> = {
@@ -143,6 +146,49 @@ function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
       detailPoints: [] as string[],
       images: [] as string[],
     },
+    visa: {
+      country: "",
+      visaType: "Tourist E-Visa",
+      entryType: "Single Entry",
+      stayValidity: "30 Days Stay / 90 Days Validity",
+      processingTime: "Standard (5–7 Working Days)",
+      biometricsMode: "Online E-Visa — No Biometrics",
+      vfsCity: "",
+      checklist: [
+        "Passport Front & Back Scan (min. 6 months validity)",
+        "Recent Passport Photo (White Background, 80% face)",
+        "Confirmed Return Flight & Hotel Reservation",
+      ] as string[],
+      disclaimer: "Visa approval & processing timelines remain at the sole discretion of the respective Embassy / Immigration authority.",
+      images: [] as string[],
+    },
+    insurance: {
+      insurer: "TATA AIG",
+      planName: "Asia Travel Guard Plus",
+      coverageAmount: "USD 50,000",
+      region: "Worldwide (excl. USA & Canada)",
+      startDate: today,
+      endDate: today,
+      deductible: "USD 100 Deductible",
+      benefits: [
+        "Emergency Medical & Hospitalization Expenses",
+        "Medical Evacuation & Repatriation",
+        "Trip Delay, Cancellation & Checked-In Baggage Loss",
+        "Loss of Passport & Personal Documents Assistance",
+      ] as string[],
+      disclaimer: "Pre-existing disease coverage and claim limits apply as per insurer policy wordings.",
+      images: [] as string[],
+    },
+    other: {
+      serviceCategoryLabel: "International SIM / eSIM",
+      serviceName: "",
+      provider: "",
+      validity: "",
+      fulfilmentMode: "Digital QR / Email Delivery",
+      deliverables: [] as string[],
+      notes: "",
+      images: [] as string[],
+    },
   };
   return {
     uid: `ROW-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -156,7 +202,17 @@ function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
 }
 
 type MicroFormTab = "client" | "basic" | "media" | "services" | "content";
-type ServiceSubTab = "flights" | "stay" | "activity" | "transfers";
+type ServiceSubTab = "flights" | "stay" | "activity" | "transfers" | "visa" | "insurance" | "other";
+
+function resolveSubTabForType(type: MicroServiceType): ServiceSubTab {
+  if (type === "hotel") return "stay";
+  if (type === "activity") return "activity";
+  if (type === "cab") return "transfers";
+  if (type === "visa") return "visa";
+  if (type === "insurance") return "insurance";
+  if (type === "other") return "other";
+  return "flights";
+}
 
 export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const router = useRouter();
@@ -347,31 +403,80 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
 
       (d.activities || []).forEach((act: any) => {
         const det = act.details || {};
+        const rawActCat = String(act.serviceCategory || det.microServiceType || "activity").toLowerCase();
+        const actSvcType: MicroServiceType =
+          rawActCat === "visa" ? "visa" : rawActCat === "insurance" ? "insurance" : rawActCat === "other" ? "other" : "activity";
         loadedRows.push({
           uid: act._id,
           existingId: act._id,
-          serviceType: "activity",
+          serviceType: actSvcType,
           serviceDate: (act.serviceDate || act.date || op.travelDates?.start || "").toString().split("T")[0] || "",
           sellingPrice: String(act.sellingPrice ?? 0),
           logoUrl: "",
           optionGroup: act.optionGroup || "Primary Itinerary",
-          details: {
-            ...det,
-            activityName: det.activityName || act.title || "",
-            timeSlot: det.timeSlot || act.duration || "",
-            activityItems: Array.isArray(det.activityItems) ? det.activityItems : [],
-            inclusionsList: Array.isArray(det.inclusionsList)
-              ? det.inclusionsList
-              : (act.description ? [act.description] : []),
-            images: Array.isArray(det.images) ? det.images : [],
-          },
+          details:
+            actSvcType === "visa"
+              ? {
+                  ...det,
+                  country: det.country || "",
+                  visaType: det.visaType || "Tourist E-Visa",
+                  entryType: det.entryType || "Single Entry",
+                  stayValidity: det.stayValidity || "",
+                  processingTime: det.processingTime || act.duration || "Standard (5–7 Working Days)",
+                  biometricsMode: det.biometricsMode || "Online E-Visa — No Biometrics",
+                  vfsCity: det.vfsCity || "",
+                  checklist: Array.isArray(det.checklist)
+                    ? det.checklist
+                    : (act.description ? act.description.split(" · ").filter(Boolean) : []),
+                  disclaimer: det.disclaimer || "",
+                  images: Array.isArray(det.images) ? det.images : [],
+                }
+              : actSvcType === "insurance"
+                ? {
+                    ...det,
+                    insurer: det.insurer || "",
+                    planName: det.planName || act.title || "",
+                    coverageAmount: det.coverageAmount || "USD 50,000",
+                    region: det.region || "Worldwide (excl. USA & Canada)",
+                    startDate: det.startDate || (act.date ? String(act.date).split("T")[0] : ""),
+                    endDate: det.endDate || "",
+                    deductible: det.deductible || "",
+                    benefits: Array.isArray(det.benefits)
+                      ? det.benefits
+                      : (act.description ? act.description.split(" · ").filter(Boolean) : []),
+                    disclaimer: det.disclaimer || "",
+                    images: Array.isArray(det.images) ? det.images : [],
+                  }
+                : actSvcType === "other"
+                  ? {
+                      ...det,
+                      serviceCategoryLabel: det.serviceCategoryLabel || "International SIM / eSIM",
+                      serviceName: det.serviceName || act.title || "",
+                      provider: det.provider || "",
+                      validity: det.validity || act.duration || "",
+                      fulfilmentMode: det.fulfilmentMode || "Digital QR / Email Delivery",
+                      deliverables: Array.isArray(det.deliverables)
+                        ? det.deliverables
+                        : (act.description ? act.description.split(" · ").filter(Boolean) : []),
+                      notes: det.notes || "",
+                      images: Array.isArray(det.images) ? det.images : [],
+                    }
+                  : {
+                      ...det,
+                      activityName: det.activityName || act.title || "",
+                      timeSlot: det.timeSlot || act.duration || "",
+                      activityItems: Array.isArray(det.activityItems) ? det.activityItems : [],
+                      inclusionsList: Array.isArray(det.inclusionsList)
+                        ? det.inclusionsList
+                        : (act.description ? [act.description] : []),
+                      images: Array.isArray(det.images) ? det.images : [],
+                    },
         });
       });
 
       if (loadedRows.length > 0) {
         setServices(loadedRows);
-        const first = loadedRows[0].serviceType;
-        setServiceSubTab(first === "hotel" ? "stay" : first === "activity" ? "activity" : first === "cab" ? "transfers" : "flights");
+        setServiceSubTab(resolveSubTabForType(loadedRows[0].serviceType));
       }
     }).catch((err: any) => {
       setSubmitError(err?.message || "Failed to load micro booking details.");
@@ -412,12 +517,16 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         })),
       ]);
       const svcRaw = (Array.isArray(match.microServices) && match.microServices[0]) || "flight";
-      const validSvc: MicroServiceType = (["flight", "hotel", "activity", "train", "cab"].includes(svcRaw) ? svcRaw : "flight") as MicroServiceType;
+      const validSvc: MicroServiceType = (
+        ["flight", "hotel", "activity", "train", "cab", "visa", "insurance", "other"].includes(svcRaw)
+          ? svcRaw
+          : "flight"
+      ) as MicroServiceType;
       const seed = makeEmptyService(validSvc);
       if (match.travelDate) seed.serviceDate = String(match.travelDate).split("T")[0] || seed.serviceDate;
       if (match.budget && Number(match.budget) > 0) seed.sellingPrice = String(match.budget);
       setServices([seed]);
-      setServiceSubTab(validSvc === "hotel" ? "stay" : validSvc === "activity" ? "activity" : validSvc === "cab" ? "transfers" : "flights");
+      setServiceSubTab(resolveSubTabForType(validSvc));
     }).catch(() => { });
   }, [isEdit]);
 
@@ -439,7 +548,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   function addService(type: MicroServiceType) {
     setServices((prev) => [...prev, makeEmptyService(type)]);
     setActiveTab("services");
-    setServiceSubTab(type === "hotel" ? "stay" : type === "activity" ? "activity" : type === "cab" ? "transfers" : "flights");
+    setServiceSubTab(resolveSubTabForType(type));
   }
 
   function updateService(idx: number, patch: Partial<DraftServiceRow>) {
@@ -469,6 +578,15 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     }
     if (type === "train") {
       return `${d.trainNameNo || "Train"} · ${d.from || "Origin"} → ${d.to || "Dest"}`.trim();
+    }
+    if (type === "visa") {
+      return `${d.country || "International"} · ${d.visaType || "Visa Assistance"}`.trim();
+    }
+    if (type === "insurance") {
+      return `${d.insurer || "Travel"} Insurance${d.coverageAmount ? ` (${d.coverageAmount})` : ""}`.trim();
+    }
+    if (type === "other") {
+      return d.serviceName || d.serviceCategoryLabel || "Agency Concierge Service";
     }
     const leg = d.legs?.[0];
     return d.title || (leg?.from && leg?.to ? `${d.transportMode || "Transfer"}: ${leg.from} → ${leg.to}` : `${d.transportMode || "Transfer"}`);
@@ -623,6 +741,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const stayList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "hotel");
   const activityList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "activity");
   const transferList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "cab");
+  const visaList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "visa");
+  const insuranceList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "insurance");
+  const otherServicesList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "other");
 
   if (loadingInitial) {
     return (
@@ -919,6 +1040,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                   { id: "stay", label: `Stay (${stayList.length})` },
                   { id: "activity", label: `Activities (${activityList.length})` },
                   { id: "transfers", label: `Transfers (${transferList.length})` },
+                  { id: "visa", label: `Visa (${visaList.length})` },
+                  { id: "insurance", label: `Insurance (${insuranceList.length})` },
+                  { id: "other", label: `Other Services (${otherServicesList.length})` },
                 ] as { id: ServiceSubTab; label: string }[]).map((sub) => (
                   <button
                     key={sub.id}
@@ -1625,6 +1749,417 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           onChange={(imgs) => updateServiceDetail(idx, "images", imgs)}
                           folder="micro-bookings/transfers"
                           label="Vehicle / Ferry Photos"
+                        />
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* ── SUB-TAB 5: VISA ASSISTANCE ── */}
+            {serviceSubTab === "visa" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-700">Visa Processing &amp; Assistance</p>
+                    <p className="text-xs text-slate-400">E-Visas, sticker visas, embassy appointments &amp; required document checklist (application ref &amp; vendor cost handled in Ops)</p>
+                  </div>
+                  <button type="button" onClick={() => addService("visa")} className="flex items-center gap-1 px-3 py-1.5 bg-purple-50 text-purple-700 rounded-lg text-xs font-semibold hover:bg-purple-100 cursor-pointer">
+                    <Plus size={14} /> Add Visa Service
+                  </button>
+                </div>
+
+                {visaList.length === 0 ? (
+                  <p className="text-sm text-slate-400 text-center py-6 border-2 border-dashed border-slate-200 rounded-xl">
+                    No visa services added yet. Click &quot;Add Visa Service&quot; to add one.
+                  </p>
+                ) : (
+                  visaList.map(({ row, idx }, vIdx) => {
+                    const d = row.details;
+                    return (
+                      <div key={row.uid} className="border border-purple-200 bg-purple-50/20 rounded-xl p-4 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-purple-700">🛂 Visa Application #{vIdx + 1}</span>
+                          {services.length > 1 && (
+                            <button type="button" onClick={() => removeService(idx)} className="p-1 text-red-400 hover:text-red-600 cursor-pointer">
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                          <div className="sm:col-span-2">
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Destination Country / Embassy</label>
+                            <input
+                              list="visa-countries-list"
+                              type="text"
+                              value={d.country || ""}
+                              onChange={(e) => updateServiceDetail(idx, "country", e.target.value)}
+                              placeholder="e.g. Dubai / UAE, Schengen (France), Vietnam, Singapore"
+                              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                            />
+                            <datalist id="visa-countries-list">
+                              <option value="Dubai / UAE" />
+                              <option value="Vietnam" />
+                              <option value="Singapore" />
+                              <option value="Schengen (Europe)" />
+                              <option value="United Kingdom (UK)" />
+                              <option value="United States (USA)" />
+                              <option value="Thailand / TDAC" />
+                              <option value="Malaysia / MDAC" />
+                              <option value="Indonesia / Bali e-VOA" />
+                              <option value="Japan" />
+                              <option value="Australia" />
+                            </datalist>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Target Submission / Travel Date</label>
+                            <input type="date" value={row.serviceDate} onChange={(e) => updateService(idx, { serviceDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold bg-white" />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Visa Category</label>
+                            <select value={d.visaType || "Tourist E-Visa"} onChange={(e) => updateServiceDetail(idx, "visaType", e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                              <option value="Tourist E-Visa">Tourist E-Visa</option>
+                              <option value="Sticker / Embassy Visa">Sticker / Embassy Visa</option>
+                              <option value="Visa on Arrival Assistance">Visa on Arrival Assistance</option>
+                              <option value="Business Visa">Business Visa</option>
+                              <option value="Transit / Seaman Visa">Transit Visa</option>
+                              <option value="Multiple-Entry Long Stay Visa">Multiple-Entry Long Stay</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Entry Type</label>
+                            <select value={d.entryType || "Single Entry"} onChange={(e) => updateServiceDetail(idx, "entryType", e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                              <option value="Single Entry">Single Entry</option>
+                              <option value="Double Entry">Double Entry</option>
+                              <option value="Multiple Entry">Multiple Entry</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Stay &amp; Validity</label>
+                            <input type="text" value={d.stayValidity || ""} onChange={(e) => updateServiceDetail(idx, "stayValidity", e.target.value)} placeholder="e.g. 30 Days Stay / 90 Days Validity" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Processing Speed</label>
+                            <select value={d.processingTime || "Standard (5–7 Working Days)"} onChange={(e) => updateServiceDetail(idx, "processingTime", e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                              <option value="Standard (5–7 Working Days)">Standard (5–7 Working Days)</option>
+                              <option value="Express (48–72 Hours)">Express (48–72 Hours)</option>
+                              <option value="Super Express / Priority (24 Hours)">Super Express / Priority (24h)</option>
+                              <option value="Embassy Timeline (10–15 Working Days)">Embassy Timeline (10–15 Working Days)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Biometrics / Filing Mode</label>
+                            <select value={d.biometricsMode || "Online E-Visa — No Biometrics"} onChange={(e) => updateServiceDetail(idx, "biometricsMode", e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                              <option value="Online E-Visa — No Biometrics">Online E-Visa — No Biometrics</option>
+                              <option value="VFS / Embassy Appointment Required">VFS / Embassy Appointment Required</option>
+                              <option value="Personal Interview at Consulate">Personal Interview at Consulate</option>
+                              <option value="Passport Courier Submission">Passport Courier Submission</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">VFS / Consulate City (Optional)</label>
+                            <input type="text" value={d.vfsCity || ""} onChange={(e) => updateServiceDetail(idx, "vfsCity", e.target.value)} placeholder="e.g. Mumbai BKC / Pune / Online" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                            <span className="text-xs font-medium text-slate-500">Quick-Add Common Visa Documents:</span>
+                            <div className="flex flex-wrap gap-1">
+                              {[
+                                "6 Months Bank Statement (Stamped)",
+                                "ITR Last 3 Years",
+                                "Employment NOC / Leave Letter",
+                                "Original Passport + Old Passports",
+                                "PAN Card & Aadhaar Copy",
+                              ].map((docLabel) => (
+                                <button
+                                  key={docLabel}
+                                  type="button"
+                                  onClick={() => {
+                                    const curr = Array.isArray(d.checklist) ? d.checklist : [];
+                                    if (!curr.includes(docLabel)) {
+                                      updateServiceDetail(idx, "checklist", [...curr, docLabel]);
+                                    }
+                                  }}
+                                  className="px-2 py-0.5 rounded-full bg-white border border-purple-200 text-[10px] font-semibold text-purple-700 hover:bg-purple-50 cursor-pointer"
+                                >
+                                  + {docLabel}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <ListInput
+                            label="Required Document Checklist"
+                            items={Array.isArray(d.checklist) ? d.checklist : []}
+                            onChange={(pts) => updateServiceDetail(idx, "checklist", pts)}
+                            placeholder="Add required document..."
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-medium text-slate-500 mb-1 block">Embassy / Fee Disclaimer Note</label>
+                          <input type="text" value={d.disclaimer || ""} onChange={(e) => updateServiceDetail(idx, "disclaimer", e.target.value)} placeholder="e.g. Visa approval is at embassy discretion; VFS fees non-refundable" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                        </div>
+
+                        <MultiImageUpload
+                          images={Array.isArray(d.images) ? d.images : []}
+                          onChange={(imgs) => updateServiceDetail(idx, "images", imgs)}
+                          folder="micro-bookings/visa"
+                          label="Sample Visa / Reference Images (Optional)"
+                        />
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* ── SUB-TAB 6: TRAVEL & MEDICAL INSURANCE ── */}
+            {serviceSubTab === "insurance" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-700">Travel &amp; Medical Insurance</p>
+                    <p className="text-xs text-slate-400">Overseas medical, Schengen-compliant, senior citizen &amp; multi-trip policies (policy number &amp; vendor cost handled in Ops)</p>
+                  </div>
+                  <button type="button" onClick={() => addService("insurance")} className="flex items-center gap-1 px-3 py-1.5 bg-teal-50 text-teal-700 rounded-lg text-xs font-semibold hover:bg-teal-100 cursor-pointer">
+                    <Plus size={14} /> Add Insurance Policy
+                  </button>
+                </div>
+
+                {insuranceList.length === 0 ? (
+                  <p className="text-sm text-slate-400 text-center py-6 border-2 border-dashed border-slate-200 rounded-xl">
+                    No travel insurance added yet. Click &quot;Add Insurance Policy&quot; to add one.
+                  </p>
+                ) : (
+                  insuranceList.map(({ row, idx }, iIdx) => {
+                    const d = row.details;
+                    return (
+                      <div key={row.uid} className="border border-teal-200 bg-teal-50/20 rounded-xl p-4 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-teal-700">🛡️ Travel Insurance #{iIdx + 1}</span>
+                          {services.length > 1 && (
+                            <button type="button" onClick={() => removeService(idx)} className="p-1 text-red-400 hover:text-red-600 cursor-pointer">
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                          <div className="sm:col-span-2">
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Insurance Provider</label>
+                            <input
+                              list="insurance-providers-list"
+                              type="text"
+                              value={d.insurer || ""}
+                              onChange={(e) => updateServiceDetail(idx, "insurer", e.target.value)}
+                              placeholder="e.g. TATA AIG, ICICI Lombard, Bajaj Allianz"
+                              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                            />
+                            <datalist id="insurance-providers-list">
+                              <option value="TATA AIG" />
+                              <option value="ICICI Lombard" />
+                              <option value="Bajaj Allianz" />
+                              <option value="Care Health Insurance" />
+                              <option value="Reliance General Insurance" />
+                              <option value="Digit Insurance" />
+                              <option value="HDFC ERGO" />
+                            </datalist>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Policy Start Date</label>
+                            <input
+                              type="date"
+                              value={d.startDate || row.serviceDate}
+                              onChange={(e) => {
+                                updateService(idx, { serviceDate: e.target.value });
+                                updateServiceDetail(idx, "startDate", e.target.value);
+                              }}
+                              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold bg-white" />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Plan Name / Tier</label>
+                            <input type="text" value={d.planName || ""} onChange={(e) => updateServiceDetail(idx, "planName", e.target.value)} placeholder="e.g. Asia Guard Gold / Schengen Care" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Sum Insured (Coverage)</label>
+                            <select value={d.coverageAmount || "USD 50,000"} onChange={(e) => updateServiceDetail(idx, "coverageAmount", e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                              <option value="USD 50,000">USD 50,000</option>
+                              <option value="USD 100,000">USD 100,000</option>
+                              <option value="USD 250,000">USD 250,000</option>
+                              <option value="USD 500,000">USD 500,000</option>
+                              <option value="EUR 30,000 (Schengen Compliant)">EUR 30,000 (Schengen)</option>
+                              <option value="INR 5,00,000 (Domestic)">INR 5,00,000 (Domestic)</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Policy End Date</label>
+                            <input type="date" value={d.endDate || row.serviceDate} onChange={(e) => updateServiceDetail(idx, "endDate", e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Geographical Region Covered</label>
+                            <select value={d.region || "Worldwide (excl. USA & Canada)"} onChange={(e) => updateServiceDetail(idx, "region", e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                              <option value="Worldwide (excl. USA & Canada)">Worldwide (excl. USA &amp; Canada)</option>
+                              <option value="Worldwide (incl. USA & Canada)">Worldwide (incl. USA &amp; Canada)</option>
+                              <option value="Asia Only (excl. Japan)">Asia Only</option>
+                              <option value="Schengen Countries">Schengen Countries</option>
+                              <option value="Domestic India">Domestic India</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Deductible / Age Note</label>
+                            <input type="text" value={d.deductible || ""} onChange={(e) => updateServiceDetail(idx, "deductible", e.target.value)} placeholder="e.g. USD 100 Deductible / Covers up to 70 yrs" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                          </div>
+                        </div>
+
+                        <ListInput
+                          label="Key Policy Benefits Covered"
+                          items={Array.isArray(d.benefits) ? d.benefits : []}
+                          onChange={(pts) => updateServiceDetail(idx, "benefits", pts)}
+                          placeholder="e.g. Emergency medical evacuation | Flight delay | Baggage loss"
+                        />
+
+                        <div>
+                          <label className="text-xs font-medium text-slate-500 mb-1 block">Policy Note / Terms</label>
+                          <input type="text" value={d.disclaimer || ""} onChange={(e) => updateServiceDetail(idx, "disclaimer", e.target.value)} placeholder="e.g. Pre-existing conditions & adventure sports sub-limits per policy schedule" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                        </div>
+
+                        <MultiImageUpload
+                          images={Array.isArray(d.images) ? d.images : []}
+                          onChange={(imgs) => updateServiceDetail(idx, "images", imgs)}
+                          folder="micro-bookings/insurance"
+                          label="Coverage Summary / Brochure Images (Optional)"
+                        />
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* ── SUB-TAB 7: OTHER TRAVEL AGENCY SERVICES (Forex, eSIM, Passport, Meet & Greet, Attestation) ── */}
+            {serviceSubTab === "other" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-700">Other Agency &amp; Concierge Services</p>
+                    <p className="text-xs text-slate-400">International SIM/eSIM, Forex Cards, Passport Assistance, Airport Meet &amp; Greet, Lounge Passes, Attestation &amp; Custom Facilitation</p>
+                  </div>
+                  <button type="button" onClick={() => addService("other")} className="flex items-center gap-1 px-3 py-1.5 bg-rose-50 text-rose-700 rounded-lg text-xs font-semibold hover:bg-rose-100 cursor-pointer">
+                    <Plus size={14} /> Add Agency Service
+                  </button>
+                </div>
+
+                {otherServicesList.length === 0 ? (
+                  <p className="text-sm text-slate-400 text-center py-6 border-2 border-dashed border-slate-200 rounded-xl">
+                    No concierge / third-party services added yet. Click &quot;Add Agency Service&quot; to add one.
+                  </p>
+                ) : (
+                  otherServicesList.map(({ row, idx }, oIdx) => {
+                    const d = row.details;
+                    return (
+                      <div key={row.uid} className="border border-rose-200 bg-rose-50/15 rounded-xl p-4 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-bold text-rose-700">✨ Agency Service #{oIdx + 1}</span>
+                          {services.length > 1 && (
+                            <button type="button" onClick={() => removeService(idx)} className="p-1 text-red-400 hover:text-red-600 cursor-pointer">
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Service Category</label>
+                            <select
+                              value={d.serviceCategoryLabel || "International SIM / eSIM"}
+                              onChange={(e) => updateServiceDetail(idx, "serviceCategoryLabel", e.target.value)}
+                              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                            >
+                              <option value="International SIM / eSIM">International SIM / eSIM</option>
+                              <option value="Forex Card & Currency">Forex Card &amp; Currency</option>
+                              <option value="Passport Assistance (Fresh/Tatkal)">Passport Assistance (Fresh/Tatkal)</option>
+                              <option value="Airport Meet & Greet / Lounge">Airport Meet &amp; Greet / Lounge</option>
+                              <option value="MEA Attestation / Apostille">MEA Attestation / Apostille</option>
+                              <option value="Cruise / Eurail / JR Pass">Cruise / Eurail / JR Pass</option>
+                              <option value="Custom Concierge Service">Custom Concierge Service</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Service Title / Plan</label>
+                            <input type="text" value={d.serviceName || ""} onChange={(e) => updateServiceDetail(idx, "serviceName", e.target.value)} placeholder="e.g. Airalo 10GB Vietnam eSIM / Marhaba Gold" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Service Date</label>
+                            <input type="date" value={row.serviceDate} onChange={(e) => updateService(idx, { serviceDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold bg-white" />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Provider / Partner</label>
+                            <input type="text" value={d.provider || ""} onChange={(e) => updateServiceDetail(idx, "provider", e.target.value)} placeholder="e.g. Airalo, Matrix, Thomas Cook, Encalm" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Validity / Quota / Terminal</label>
+                            <input type="text" value={d.validity || ""} onChange={(e) => updateServiceDetail(idx, "validity", e.target.value)} placeholder="e.g. 15 Days · 10GB / Load USD 1,500" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Fulfilment / Delivery Mode</label>
+                            <select value={d.fulfilmentMode || "Digital QR / Email Delivery"} onChange={(e) => updateServiceDetail(idx, "fulfilmentMode", e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                              <option value="Digital QR / Email Delivery">Digital QR / Email Delivery</option>
+                              <option value="Doorstep Physical Delivery">Doorstep Physical Delivery</option>
+                              <option value="Airport Counter Pickup">Airport Counter Pickup</option>
+                              <option value="In-Person PSK / VFS Assistance">In-Person Assistance</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <ListInput
+                          label="Deliverables & Service Inclusions"
+                          items={Array.isArray(d.deliverables) ? d.deliverables : []}
+                          onChange={(pts) => updateServiceDetail(idx, "deliverables", pts)}
+                          placeholder="e.g. Zero forex markup | Instant QR activation | Priority immigration escort"
+                        />
+
+                        <div>
+                          <label className="text-xs font-medium text-slate-500 mb-1 block">Instructions / Notes</label>
+                          <input type="text" value={d.notes || ""} onChange={(e) => updateServiceDetail(idx, "notes", e.target.value)} placeholder="e.g. KYC PAN + Passport required prior to Forex card dispatch" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
+                        </div>
+
+                        <MultiImageUpload
+                          images={Array.isArray(d.images) ? d.images : []}
+                          onChange={(imgs) => updateServiceDetail(idx, "images", imgs)}
+                          folder="micro-bookings/services"
+                          label="Service Photos / Lounge / Card Visuals (Optional)"
                         />
                       </div>
                     );

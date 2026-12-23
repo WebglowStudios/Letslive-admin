@@ -37,6 +37,17 @@ function getLogoImg(file = "logo.png"): string {
   return `/${file}`;
 }
 
+function toPdfImageUrl(url?: string): string | undefined {
+  if (!url || typeof url !== "string") return undefined;
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.includes("images.unsplash.com") && !/[?&]fm=/.test(trimmed)) {
+    return `${trimmed}${trimmed.includes("?") ? "&" : "?"}fm=jpg`;
+  }
+  if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed;
+  return getLogoImg(trimmed.replace(/^\//, ""));
+}
+
 function fmtRs(val: number, decimals = false): string {
   return (Number(val) || 0).toLocaleString("en-IN", {
     minimumFractionDigits: decimals ? 2 : 0,
@@ -229,6 +240,33 @@ const MicroQuotationDocument = ({ booking }: { booking: MicroBookingRecord }) =>
           Hi {booking.guestName}, please find the complete details and fare breakdown for your {booking.title} ({paxLabel}):
         </Text>
 
+        {/* Trip Cover & Gallery Images */}
+        {(toPdfImageUrl(booking.heroImage) || (booking.galleryImages && booking.galleryImages.length > 0)) && (
+          <View style={{ marginBottom: 14, gap: 6 }} wrap={false}>
+            {toPdfImageUrl(booking.heroImage) && (
+              <Image
+                src={toPdfImageUrl(booking.heroImage)!}
+                style={{ width: "100%", height: 125, borderRadius: 6, objectFit: "cover" }}
+              />
+            )}
+            {booking.galleryImages && booking.galleryImages.length > 0 && (
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {booking.galleryImages
+                  .map((u) => toPdfImageUrl(u))
+                  .filter(Boolean)
+                  .slice(0, 3)
+                  .map((u, gi) => (
+                    <Image
+                      key={gi}
+                      src={u!}
+                      style={{ flex: 1, height: 64, borderRadius: 5, objectFit: "cover" }}
+                    />
+                  ))}
+              </View>
+            )}
+          </View>
+        )}
+
         {grouped.map((grp) => (
           <View key={grp.optionName}>
             {hasMultipleOptions && (
@@ -299,6 +337,113 @@ const MicroQuotationDocument = ({ booking }: { booking: MicroBookingRecord }) =>
                         </View>
                       )}
                     </>
+                  ) : srv.serviceType === "visa" ? (
+                    <>
+                      <View style={s.bulletRow}>
+                        <Text style={s.bulletDot}>•</Text>
+                        <Text style={s.bulletText}>
+                          <Text style={s.bold}>Visa: </Text>
+                          {d.country || "International"} · {d.visaType || "Visa Assistance"}
+                          {d.entryType ? ` (${d.entryType})` : ""}
+                        </Text>
+                      </View>
+                      {d.stayValidity && (
+                        <View style={s.bulletRow}>
+                          <Text style={s.bulletDot}>•</Text>
+                          <Text style={s.bulletText}>
+                            <Text style={s.bold}>Validity &amp; Stay: </Text>
+                            {d.stayValidity}
+                          </Text>
+                        </View>
+                      )}
+                      {d.processingTime && (
+                        <View style={s.bulletRow}>
+                          <Text style={s.bulletDot}>•</Text>
+                          <Text style={s.bulletText}>
+                            <Text style={s.bold}>Processing: </Text>
+                            {d.processingTime}
+                            {d.biometricsMode ? ` · ${d.biometricsMode}` : ""}
+                          </Text>
+                        </View>
+                      )}
+                      {(d.checklistSummary || d.inclusions) && (
+                        <View style={s.bulletRow}>
+                          <Text style={s.bulletDot}>•</Text>
+                          <Text style={s.bulletText}>
+                            <Text style={s.bold}>Checklist: </Text>
+                            {d.checklistSummary || d.inclusions}
+                          </Text>
+                        </View>
+                      )}
+                    </>
+                  ) : srv.serviceType === "insurance" ? (
+                    <>
+                      <View style={s.bulletRow}>
+                        <Text style={s.bulletDot}>•</Text>
+                        <Text style={s.bulletText}>
+                          <Text style={s.bold}>Insurer &amp; Plan: </Text>
+                          {d.insurer || "Travel Insurance"}
+                          {d.planName ? ` · ${d.planName}` : ""}
+                        </Text>
+                      </View>
+                      {d.coverageAmount && (
+                        <View style={s.bulletRow}>
+                          <Text style={s.bulletDot}>•</Text>
+                          <Text style={s.bulletText}>
+                            <Text style={s.bold}>Coverage: </Text>
+                            {d.coverageAmount}
+                            {d.region ? ` (${d.region})` : ""}
+                          </Text>
+                        </View>
+                      )}
+                      {(d.startDate || d.endDate) && (
+                        <View style={s.bulletRow}>
+                          <Text style={s.bulletDot}>•</Text>
+                          <Text style={s.bulletText}>
+                            <Text style={s.bold}>Policy Period: </Text>
+                            {d.startDate || fmtDateNice(srv.serviceDate)} to {d.endDate || "—"}
+                          </Text>
+                        </View>
+                      )}
+                      {(d.benefitsSummary || d.inclusions) && (
+                        <View style={s.bulletRow}>
+                          <Text style={s.bulletDot}>•</Text>
+                          <Text style={s.bulletText}>
+                            <Text style={s.bold}>Benefits: </Text>
+                            {d.benefitsSummary || d.inclusions}
+                          </Text>
+                        </View>
+                      )}
+                    </>
+                  ) : srv.serviceType === "other" ? (
+                    <>
+                      <View style={s.bulletRow}>
+                        <Text style={s.bulletDot}>•</Text>
+                        <Text style={s.bulletText}>
+                          <Text style={s.bold}>Service: </Text>
+                          {d.serviceCategoryLabel || "Agency Concierge"}
+                          {d.serviceName ? ` · ${d.serviceName}` : ""}
+                        </Text>
+                      </View>
+                      {(d.provider || d.validity) && (
+                        <View style={s.bulletRow}>
+                          <Text style={s.bulletDot}>•</Text>
+                          <Text style={s.bulletText}>
+                            <Text style={s.bold}>Specs: </Text>
+                            {[d.provider, d.validity, d.fulfilmentMode].filter(Boolean).join(" · ")}
+                          </Text>
+                        </View>
+                      )}
+                      {(d.deliverablesSummary || d.inclusions) && (
+                        <View style={s.bulletRow}>
+                          <Text style={s.bulletDot}>•</Text>
+                          <Text style={s.bulletText}>
+                            <Text style={s.bold}>Deliverables: </Text>
+                            {d.deliverablesSummary || d.inclusions}
+                          </Text>
+                        </View>
+                      )}
+                    </>
                   ) : (
                     <>
                       <View style={s.bulletRow}>
@@ -309,18 +454,39 @@ const MicroQuotationDocument = ({ booking }: { booking: MicroBookingRecord }) =>
                         </Text>
                       </View>
                       {Object.entries(d)
-                        .filter(([, v]) => Boolean(v))
+                        .filter(([k, v]) => {
+                          if (typeof v !== "string" && typeof v !== "number") return false;
+                          const str = String(v).trim();
+                          if (!str || /^https?:\/\//i.test(str)) return false;
+                          return !["showRemarkToCustomer", "hasOptions", "microServiceType"].includes(k);
+                        })
                         .slice(0, 4)
                         .map(([k, v]) => (
                           <View style={s.bulletRow} key={k}>
                             <Text style={s.bulletDot}>•</Text>
                             <Text style={s.bulletText}>
                               <Text style={s.bold}>{k.replace(/([A-Z])/g, " $1")}: </Text>
-                              {v}
+                              {String(v)}
                             </Text>
                           </View>
                         ))}
                     </>
+                  )}
+
+                  {srv.images && srv.images.length > 0 && (
+                    <View style={{ flexDirection: "row", gap: 6, marginTop: 6, marginLeft: 8 }}>
+                      {srv.images
+                        .map((u) => toPdfImageUrl(u))
+                        .filter(Boolean)
+                        .slice(0, 3)
+                        .map((u, si) => (
+                          <Image
+                            key={si}
+                            src={u!}
+                            style={{ width: 95, height: 56, borderRadius: 4, objectFit: "cover" }}
+                          />
+                        ))}
+                    </View>
                   )}
 
                   <View style={s.bulletRow}>

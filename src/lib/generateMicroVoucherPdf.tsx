@@ -93,6 +93,17 @@ const getLogoImg = (file = "logo.png") => {
   return `/${file}`;
 };
 
+const toPdfImageUrl = (url?: string): string | undefined => {
+  if (!url || typeof url !== "string") return undefined;
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.includes("images.unsplash.com") && !/[?&]fm=/.test(trimmed)) {
+    return `${trimmed}${trimmed.includes("?") ? "&" : "?"}fm=jpg`;
+  }
+  if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed;
+  return getLogoImg(trimmed.replace(/^\//, ""));
+};
+
 const s = StyleSheet.create({
   page: {
     backgroundColor: C.white,
@@ -218,6 +229,9 @@ const MicroServiceVoucherDocument = ({
   const hotels = scopedServices.filter((x) => x.serviceType === "hotel");
   const transports = scopedServices.filter((x) => x.serviceType === "cab");
   const activities = scopedServices.filter((x) => x.serviceType === "activity");
+  const visas = scopedServices.filter((x) => x.serviceType === "visa");
+  const insurances = scopedServices.filter((x) => x.serviceType === "insurance");
+  const otherServices = scopedServices.filter((x) => x.serviceType === "other");
 
   const docTitle = isSingleSubVoucher ? scopedServices[0].title : booking.title;
   const displayAmount = isSingleSubVoucher ? scopedServices[0].sellingPrice : fin.sellingTotal;
@@ -322,6 +336,21 @@ const MicroServiceVoucherDocument = ({
                   <Text style={s.badgeChipText}>ACTIVITIES ({activities.length})</Text>
                 </View>
               )}
+              {visas.length > 0 && (
+                <View style={s.badgeChip}>
+                  <Text style={s.badgeChipText}>VISA ({visas.length})</Text>
+                </View>
+              )}
+              {insurances.length > 0 && (
+                <View style={s.badgeChip}>
+                  <Text style={s.badgeChipText}>INSURANCE ({insurances.length})</Text>
+                </View>
+              )}
+              {otherServices.length > 0 && (
+                <View style={s.badgeChip}>
+                  <Text style={s.badgeChipText}>SERVICES ({otherServices.length})</Text>
+                </View>
+              )}
             </View>
 
             <View style={s.cardDivider} />
@@ -392,6 +421,33 @@ const MicroServiceVoucherDocument = ({
             </View>
           </View>
         </View>
+
+        {/* TRIP HERO & GALLERY STRIP */}
+        {(toPdfImageUrl(booking.heroImage) || (booking.galleryImages && booking.galleryImages.length > 0)) && (
+          <View style={[s.sectionWrapper, { marginTop: 4 }]} wrap={false}>
+            {toPdfImageUrl(booking.heroImage) && (
+              <Image
+                src={toPdfImageUrl(booking.heroImage)!}
+                style={{ width: "100%", height: 118, borderRadius: 6, objectFit: "cover", marginBottom: 6 }}
+              />
+            )}
+            {booking.galleryImages && booking.galleryImages.length > 0 && (
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {booking.galleryImages
+                  .map((u) => toPdfImageUrl(u))
+                  .filter(Boolean)
+                  .slice(0, 3)
+                  .map((u, gi) => (
+                    <Image
+                      key={gi}
+                      src={u!}
+                      style={{ flex: 1, height: 60, borderRadius: 5, objectFit: "cover" }}
+                    />
+                  ))}
+              </View>
+            )}
+          </View>
+        )}
 
         {/* PASSENGER DETAILS TABLE */}
         {travellers.length > 0 && (
@@ -629,6 +685,21 @@ const MicroServiceVoucherDocument = ({
                 );
               })}
             </View>
+            {hotels.some((h) => h.images && h.images.length > 0) && (
+              <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
+                {hotels
+                  .flatMap((h) => (h.images || []).map((u) => toPdfImageUrl(u)))
+                  .filter(Boolean)
+                  .slice(0, 3)
+                  .map((u, hi) => (
+                    <Image
+                      key={hi}
+                      src={u!}
+                      style={{ flex: 1, height: 62, borderRadius: 5, objectFit: "cover" }}
+                    />
+                  ))}
+              </View>
+            )}
           </View>
         )}
 
@@ -701,6 +772,21 @@ const MicroServiceVoucherDocument = ({
                       </Text>
                     )}
                   </View>
+                  {srv.images && srv.images.length > 0 && (
+                    <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
+                      {srv.images
+                        .map((u) => toPdfImageUrl(u))
+                        .filter(Boolean)
+                        .slice(0, 3)
+                        .map((u, ti) => (
+                          <Image
+                            key={ti}
+                            src={u!}
+                            style={{ width: 96, height: 54, borderRadius: 4, objectFit: "cover" }}
+                          />
+                        ))}
+                    </View>
+                  )}
                 </View>
               );
             })}
@@ -741,6 +827,186 @@ const MicroServiceVoucherDocument = ({
                       <Text style={{ fontFamily: "Helvetica-Bold", color: C.gn2 }}>Inclusions: </Text>
                       {d.inclusions}
                     </Text>
+                  )}
+                  {srv.images && srv.images.length > 0 && (
+                    <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
+                      {srv.images
+                        .map((u) => toPdfImageUrl(u))
+                        .filter(Boolean)
+                        .slice(0, 3)
+                        .map((u, ai) => (
+                          <Image
+                            key={ai}
+                            src={u!}
+                            style={{ width: 96, height: 54, borderRadius: 4, objectFit: "cover" }}
+                          />
+                        ))}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        {/* VISA PROCESSING SECTION */}
+        {visas.length > 0 && (
+          <View style={s.sectionWrapper}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.check} color={C.gn3} size={13} />
+              <Text style={s.sectionTitle}>VISA PROCESSING &amp; DOCUMENTATION</Text>
+            </View>
+            {visas.map((srv) => {
+              const d = srv.details || {};
+              const checklistText = d.checklistSummary || d.inclusions || "";
+              return (
+                <View style={[s.serviceCard, { borderLeftColor: "#7e22ce" }]} key={srv.id} wrap={false}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.gn, flex: 1 }}>
+                      {d.country || "International"} · {d.visaType || srv.title}
+                    </Text>
+                    <View style={s.badgeChip}>
+                      <Text style={s.badgeChipText}>REF: {srv.referenceCode}</Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
+                    {d.entryType && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>ENTRY: </Text>{d.entryType}
+                      </Text>
+                    )}
+                    {d.stayValidity && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>VALIDITY: </Text>{d.stayValidity}
+                      </Text>
+                    )}
+                    {d.processingTime && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>PROCESSING: </Text>{d.processingTime}
+                      </Text>
+                    )}
+                  </View>
+                  {checklistText ? (
+                    <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 4, lineHeight: 1.35 }}>
+                      <Text style={{ fontFamily: "Helvetica-Bold", color: C.gn2 }}>Checklist: </Text>{checklistText}
+                    </Text>
+                  ) : null}
+                  {srv.images && srv.images.length > 0 && (
+                    <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
+                      {srv.images.map((u) => toPdfImageUrl(u)).filter(Boolean).slice(0, 3).map((u, vi) => (
+                        <Image key={vi} src={u!} style={{ width: 96, height: 54, borderRadius: 4, objectFit: "cover" }} />
+                      ))}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        {/* TRAVEL INSURANCE SECTION */}
+        {insurances.length > 0 && (
+          <View style={s.sectionWrapper}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.check} color={C.gn3} size={13} />
+              <Text style={s.sectionTitle}>TRAVEL &amp; MEDICAL INSURANCE</Text>
+            </View>
+            {insurances.map((srv) => {
+              const d = srv.details || {};
+              const benefitsText = d.benefitsSummary || d.inclusions || "";
+              return (
+                <View style={[s.serviceCard, { borderLeftColor: "#0f766e" }]} key={srv.id} wrap={false}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.gn, flex: 1 }}>
+                      {d.insurer || "Travel Insurance"} {d.planName ? `· ${d.planName}` : ""}
+                    </Text>
+                    <View style={s.badgeChip}>
+                      <Text style={s.badgeChipText}>POLICY REF: {srv.referenceCode}</Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
+                    {d.coverageAmount && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>SUM INSURED: </Text>{d.coverageAmount}
+                      </Text>
+                    )}
+                    {d.region && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>REGION: </Text>{d.region}
+                      </Text>
+                    )}
+                    {(d.startDate || d.endDate) && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>PERIOD: </Text>{d.startDate || formatDateSafe(srv.serviceDate)} to {d.endDate || "—"}
+                      </Text>
+                    )}
+                  </View>
+                  {benefitsText ? (
+                    <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 4, lineHeight: 1.35 }}>
+                      <Text style={{ fontFamily: "Helvetica-Bold", color: C.gn2 }}>Benefits: </Text>{benefitsText}
+                    </Text>
+                  ) : null}
+                  {srv.images && srv.images.length > 0 && (
+                    <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
+                      {srv.images.map((u) => toPdfImageUrl(u)).filter(Boolean).slice(0, 3).map((u, ii) => (
+                        <Image key={ii} src={u!} style={{ width: 96, height: 54, borderRadius: 4, objectFit: "cover" }} />
+                      ))}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        {/* OTHER AGENCY SERVICES SECTION */}
+        {otherServices.length > 0 && (
+          <View style={s.sectionWrapper}>
+            <View style={s.sectionHeader}>
+              <Icon d={ICONS.check} color={C.cu} size={13} />
+              <Text style={s.sectionTitle}>PASSPORT, FOREX, eSIM &amp; AGENCY SERVICES</Text>
+            </View>
+            {otherServices.map((srv) => {
+              const d = srv.details || {};
+              const delivText = d.deliverablesSummary || d.inclusions || "";
+              return (
+                <View style={[s.serviceCard, { borderLeftColor: "#be123c" }]} key={srv.id} wrap={false}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.gn, flex: 1 }}>
+                      {d.serviceName || srv.title}
+                    </Text>
+                    <View style={s.badgeChip}>
+                      <Text style={s.badgeChipText}>REF: {srv.referenceCode}</Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4 }}>
+                    {d.serviceCategoryLabel && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>CATEGORY: </Text>{d.serviceCategoryLabel}
+                      </Text>
+                    )}
+                    {d.provider && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>PARTNER: </Text>{d.provider}
+                      </Text>
+                    )}
+                    {d.validity && (
+                      <Text style={{ fontSize: 7.5, color: C.ink2 }}>
+                        <Text style={{ fontFamily: "Helvetica-Bold", color: C.ink3 }}>SPEC: </Text>{d.validity}
+                      </Text>
+                    )}
+                  </View>
+                  {delivText ? (
+                    <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 4, lineHeight: 1.35 }}>
+                      <Text style={{ fontFamily: "Helvetica-Bold", color: C.gn2 }}>Deliverables: </Text>{delivText}
+                    </Text>
+                  ) : null}
+                  {srv.images && srv.images.length > 0 && (
+                    <View style={{ flexDirection: "row", gap: 6, marginTop: 6 }}>
+                      {srv.images.map((u) => toPdfImageUrl(u)).filter(Boolean).slice(0, 3).map((u, oi) => (
+                        <Image key={oi} src={u!} style={{ width: 96, height: 54, borderRadius: 4, objectFit: "cover" }} />
+                      ))}
+                    </View>
                   )}
                 </View>
               );

@@ -833,8 +833,14 @@ export function buildTaxInvoiceFromOperation(
     });
   }
 
-  // 3. Sightseeing, Activities & Ground Transfers
-  const actSelling = (activities || []).reduce((s, a) => {
+  // 3. Sightseeing, Activities & Ground Transfers (exclude micro visa/insurance/other concierge rows handled in sections 4-6)
+  const getActCategory = (a: any) => String(a?.serviceCategory || a?.details?.microServiceType || "activity").toLowerCase();
+  const sightseeingActivities = (activities || []).filter((a) => !["visa", "insurance", "other"].includes(getActCategory(a)));
+  const visaActivities = (activities || []).filter((a) => getActCategory(a) === "visa");
+  const insuranceActivities = (activities || []).filter((a) => getActCategory(a) === "insurance");
+  const otherAgencyActivities = (activities || []).filter((a) => getActCategory(a) === "other");
+
+  const actSelling = sightseeingActivities.reduce((s, a) => {
     const transferSelling = (a.transfers || []).reduce((ts: number, tr: any) => ts + (tr.hasPricing ? Number(tr.sellingPrice) || 0 : 0), 0);
     return s + (Number(a.sellingPrice) || 0) + transferSelling;
   }, 0);
@@ -849,7 +855,7 @@ export function buildTaxInvoiceFromOperation(
     .reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const landAmount = actSelling + roadSelling > 0 ? actSelling + roadSelling : Math.max(pkgLandTotal, landPaymentBilled);
 
-  if (mode === "fully_itemized" && ((activities && activities.length > 0) || roadTransports.length > 0)) {
+  if (mode === "fully_itemized" && (sightseeingActivities.length > 0 || roadTransports.length > 0)) {
     roadTransports.forEach((t: any, idx: number) => {
       const amt = Number(t.sellingPrice) || 0;
       const legsTxt = (t.legs || []).map((l: any) => [l.from, l.to].filter(Boolean).join(" → ")).filter(Boolean);
@@ -866,7 +872,7 @@ export function buildTaxInvoiceFromOperation(
         taxMode: amt > 0 ? "inclusive" : "none",
       });
     });
-    (activities || []).forEach((a: any, idx: number) => {
+    sightseeingActivities.forEach((a: any, idx: number) => {
       const transferSelling = (a.transfers || []).reduce((ts: number, tr: any) => ts + (tr.hasPricing ? Number(tr.sellingPrice) || 0 : 0), 0);
       const amt = (Number(a.sellingPrice) || 0) + transferSelling;
       lines.push({
@@ -884,11 +890,11 @@ export function buildTaxInvoiceFromOperation(
     });
   } else {
     const actSpecs: string[] = [];
-    (activities || []).slice(0, 6).forEach((a: any, i: number) => {
+    sightseeingActivities.slice(0, 6).forEach((a: any, i: number) => {
       if (a.title) actSpecs.push(`${a.tripDay || `Day ${i + 1}`}: ${a.title}`);
     });
-    if ((activities || []).length > 6) {
-      actSpecs.push(`+ ${activities.length - 6} more itinerary day(s) & sightseeing`);
+    if (sightseeingActivities.length > 6) {
+      actSpecs.push(`+ ${sightseeingActivities.length - 6} more itinerary day(s) & sightseeing`);
     }
     roadTransports.forEach((t: any) => {
       const legsTxt = (t.legs || []).map((l: any) => [l.from, l.to].filter(Boolean).join(" → ")).filter(Boolean).join(", ");
@@ -912,20 +918,24 @@ export function buildTaxInvoiceFromOperation(
   }
 
   // 4. Visa
+  const visaItemsSelling = visaActivities.reduce((s, a) => s + (Number(a.sellingPrice) || 0), 0);
   const visaPaymentBilled = (customerPayments || [])
     .filter((p) => p.category === "visa" || (p.milestone || "").toLowerCase().includes("visa"))
     .reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const pkgVisaTotal =
     (op?.customPricing?.visaPrice !== undefined ? Number(op.customPricing.visaPrice) : Number(pkg?.visaPrice) || 0) *
     (priceUnit === "group" ? 1 : mult);
-  const visaAmount = Math.max(pkgVisaTotal, visaPaymentBilled, Number(op?.visaCost) || 0);
+  const visaAmount = visaItemsSelling > 0 ? visaItemsSelling : Math.max(pkgVisaTotal, visaPaymentBilled, Number(op?.visaCost) || 0);
 
   if (visaAmount > 0) {
+    const visaSpecs = visaActivities.length > 0
+      ? visaActivities.map((va: any) => [va.details?.country, va.details?.visaType, va.details?.entryType, va.details?.processingTime].filter(Boolean).join(" · ") || va.title)
+      : [`For ${pax} traveller(s)`, op?.visaPaymentStatus ? `Status: ${String(op.visaPaymentStatus).toUpperCase()}` : ""].filter(Boolean);
     lines.push({
       id: "line-visa",
       category: "visa",
-      title: "Visa Processing & Assistance",
-      specs: [`For ${pax} traveller(s)`, op?.visaPaymentStatus ? `Status: ${String(op.visaPaymentStatus).toUpperCase()}` : ""].filter(Boolean),
+      title: visaActivities[0]?.title || "Visa Processing & Assistance",
+      specs: visaSpecs,
       hsnSac: CATEGORY_HSN_SAC_DEFAULTS.visa.code,
       qty: pax,
       qtyUnit: "Pax",
@@ -951,16 +961,21 @@ export function buildTaxInvoiceFromOperation(
   }
 
   // 5. Travel Insurance
-  const insAmount =
-    op?.customPricing?.insurancePrice !== undefined
+  const insItemsSelling = insuranceActivities.reduce((s, a) => s + (Number(a.sellingPrice) || 0), 0);
+  const insAmount = insItemsSelling > 0
+    ? insItemsSelling
+    : op?.customPricing?.insurancePrice !== undefined
       ? Number(op.customPricing.insurancePrice)
       : Number(op?.insuranceCost) || 0;
   if (insAmount > 0) {
+    const insSpecs = insuranceActivities.length > 0
+      ? insuranceActivities.map((ia: any) => [ia.details?.insurer, ia.details?.planName, ia.details?.coverageAmount, ia.details?.region].filter(Boolean).join(" · ") || ia.title)
+      : [`Coverage for ${pax} traveller(s)`];
     lines.push({
       id: "line-insurance",
       category: "insurance",
-      title: "Travel & Medical Insurance",
-      specs: [`Coverage for ${pax} traveller(s)`],
+      title: insuranceActivities[0]?.title || "Travel & Medical Insurance",
+      specs: insSpecs,
       hsnSac: CATEGORY_HSN_SAC_DEFAULTS.insurance.code,
       qty: pax,
       qtyUnit: "Pax",
@@ -984,6 +999,24 @@ export function buildTaxInvoiceFromOperation(
       excludedReason: "Excluded unless added separately",
     });
   }
+
+  // 5b. Other Third-Party Agency Services (Forex / eSIM / Passport / Lounge / Attestation)
+  otherAgencyActivities.forEach((oa: any, idx: number) => {
+    const amt = Number(oa.sellingPrice) || 0;
+    const oaSpecs = [oa.details?.serviceCategoryLabel, oa.details?.provider, oa.details?.validity, oa.details?.fulfilmentMode].filter(Boolean);
+    lines.push({
+      id: `line-agency-${oa._id || idx}`,
+      category: "misc",
+      title: oa.title || "Travel Agency Service",
+      specs: oaSpecs.length > 0 ? oaSpecs : ["Ancillary agency facilitation"],
+      hsnSac: oa.hsnSac || CATEGORY_HSN_SAC_DEFAULTS.misc.code,
+      qty: Number(oa.qty) || pax,
+      qtyUnit: oa.qtyUnit || "Pax",
+      sellingAmount: amt,
+      gstRate: typeof oa.gstRate === "number" ? oa.gstRate : (amt > 0 ? 18 : 0),
+      taxMode: oa.taxMode || (amt > 0 ? "inclusive" : "none"),
+    });
+  });
 
   // 6. Miscellaneous Charges / Expenses
   (op?.miscCharges || []).forEach((mc: any, idx: number) => {

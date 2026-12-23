@@ -54,7 +54,10 @@ const SERVICE_FILTERS = [
   { id: "train", label: "🚂 Train" },
   { id: "activity", label: "🎯 Activity" },
   { id: "cab", label: "🚗 Cab / Ferry / Bus" },
-  { id: "combo", label: "✨ Combo" },
+  { id: "visa", label: "🛂 Visa" },
+  { id: "insurance", label: "🛡️ Insurance" },
+  { id: "other", label: "✨ Forex / eSIM / Other" },
+  { id: "combo", label: "🔀 Combo" },
 ];
 
 const STATUS_BADGE: Record<string, string> = {

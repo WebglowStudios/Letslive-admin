@@ -55,6 +55,12 @@ export function ServiceIcon({ type, size = 16 }: { type: MicroServiceType; size?
       return <TrainFront size={size} />;
     case "cab":
       return <Car size={size} />;
+    case "visa":
+      return <FileText size={size} />;
+    case "insurance":
+      return <ShieldCheck size={size} />;
+    case "other":
+      return <Sparkles size={size} />;
   }
 }
 
@@ -113,6 +119,9 @@ export function MicroVoucherPreviewCard({
   const hotels = resolved.filter((s) => s.serviceType === "hotel");
   const transports = resolved.filter((s) => s.serviceType === "cab");
   const activities = resolved.filter((s) => s.serviceType === "activity");
+  const visas = resolved.filter((s) => s.serviceType === "visa");
+  const insurances = resolved.filter((s) => s.serviceType === "insurance");
+  const otherServices = resolved.filter((s) => s.serviceType === "other");
 
   const adults = travellers.filter((t) => t.type === "adult").length;
   const children = travellers.filter((t) => t.type === "child").length;
@@ -323,6 +332,26 @@ export function MicroVoucherPreviewCard({
           </div>
         </div>
 
+        {/* TRIP HERO & GALLERY PHOTOS */}
+        {(booking.heroImage || (booking.galleryImages && booking.galleryImages.length > 0)) && (
+          <div className="space-y-2.5">
+            {booking.heroImage && (
+              <div className="h-44 sm:h-52 w-full rounded-xl overflow-hidden border" style={{ borderColor: "#d4ecf0" }}>
+                <img src={booking.heroImage} alt={booking.title} className="w-full h-full object-cover" />
+              </div>
+            )}
+            {booking.galleryImages && booking.galleryImages.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {booking.galleryImages.slice(0, 4).map((imgUrl, gi) => (
+                  <div key={gi} className="h-24 rounded-lg overflow-hidden border" style={{ borderColor: "#d4ecf0" }}>
+                    <img src={imgUrl} alt={`Gallery ${gi + 1}`} className="w-full h-full object-cover" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* PASSENGER & GUEST ROSTER TABLE */}
         {travellers.length > 0 && (
           <div>
@@ -524,6 +553,18 @@ export function MicroVoucherPreviewCard({
                 </tbody>
               </table>
             </div>
+            {hotels.some((h) => h.images && h.images.length > 0) && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
+                {hotels
+                  .flatMap((h) => (h.images || []).map((img) => ({ img, alt: h.title })))
+                  .slice(0, 4)
+                  .map((item, idx) => (
+                    <div key={idx} className="h-24 rounded-lg overflow-hidden border" style={{ borderColor: "#d4ecf0" }}>
+                      <img src={item.img} alt={item.alt} className="w-full h-full object-cover" />
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -618,6 +659,15 @@ export function MicroVoucherPreviewCard({
                         </span>
                       )}
                     </div>
+                    {srv.images && srv.images.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
+                        {srv.images.slice(0, 4).map((imgUrl, ti) => (
+                          <div key={ti} className="h-20 rounded-lg overflow-hidden border" style={{ borderColor: "#d4ecf0" }}>
+                            <img src={imgUrl} alt={srv.title} className="w-full h-full object-cover" />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -670,6 +720,183 @@ export function MicroVoucherPreviewCard({
                       <p className="text-[11px] mt-1.5" style={{ color: "#4a7a85" }}>
                         <strong style={{ color: "#007a96" }}>Inclusions:</strong> {d.inclusions}
                       </p>
+                    )}
+                    {srv.images && srv.images.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
+                        {srv.images.slice(0, 4).map((imgUrl, ai) => (
+                          <div key={ai} className="h-20 rounded-lg overflow-hidden border" style={{ borderColor: "#d4ecf0" }}>
+                            <img src={imgUrl} alt={d.activityName || srv.title} className="w-full h-full object-cover" />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* VISA PROCESSING SECTION */}
+        {visas.length > 0 && (
+          <div>
+            <div className="flex items-center gap-2 pb-1.5 mb-2.5" style={{ borderBottom: "1px solid #d4ecf0" }}>
+              <FileText size={15} style={{ color: "#7e22ce" }} />
+              <h5 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: "#004d5e" }}>
+                VISA PROCESSING &amp; DOCUMENTATION
+              </h5>
+            </div>
+            <div className="space-y-3">
+              {visas.map((srv) => {
+                const d = srv.details || {};
+                const checklistArr = Array.isArray((d as any).checklist)
+                  ? ((d as any).checklist as string[])
+                  : d.checklistSummary
+                    ? String(d.checklistSummary).split(" · ").filter(Boolean)
+                    : [];
+                return (
+                  <div key={srv.id} className="rounded-lg p-3.5 bg-white" style={{ border: "1px solid #e9d5ff", borderLeft: "4px solid #7e22ce" }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-bold" style={{ color: "#004d5e" }}>
+                        {d.country || "International"} · {d.visaType || srv.title}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase" style={{ backgroundColor: "#faf5ff", color: "#6b21a8" }}>
+                        REF: {srv.referenceCode}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] mt-1.5" style={{ color: "#1a3a42" }}>
+                      {d.entryType && <span><strong style={{ color: "#4a7a85" }}>ENTRY:</strong> {d.entryType}</span>}
+                      {d.stayValidity && <span><strong style={{ color: "#4a7a85" }}>VALIDITY:</strong> {d.stayValidity}</span>}
+                      {d.processingTime && <span><strong style={{ color: "#4a7a85" }}>PROCESSING:</strong> {d.processingTime}</span>}
+                      {d.biometricsMode && <span><strong style={{ color: "#4a7a85" }}>FILING:</strong> {d.biometricsMode}{d.vfsCity ? ` (${d.vfsCity})` : ""}</span>}
+                    </div>
+                    {checklistArr.length > 0 && (
+                      <div className="mt-2 pt-2 border-t border-slate-100">
+                        <p className="text-[10px] font-bold uppercase text-purple-700 mb-1">Required Checklist</p>
+                        <ul className="list-disc pl-4 space-y-0.5 text-[11px]" style={{ color: "#4a7a85" }}>
+                          {checklistArr.map((docItem, ci) => <li key={ci}>{docItem}</li>)}
+                        </ul>
+                      </div>
+                    )}
+                    {srv.images && srv.images.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
+                        {srv.images.slice(0, 4).map((imgUrl, vi) => (
+                          <div key={vi} className="h-20 rounded-lg overflow-hidden border" style={{ borderColor: "#e9d5ff" }}>
+                            <img src={imgUrl} alt={srv.title} className="w-full h-full object-cover" />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TRAVEL INSURANCE SECTION */}
+        {insurances.length > 0 && (
+          <div>
+            <div className="flex items-center gap-2 pb-1.5 mb-2.5" style={{ borderBottom: "1px solid #d4ecf0" }}>
+              <ShieldCheck size={15} style={{ color: "#0f766e" }} />
+              <h5 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: "#004d5e" }}>
+                TRAVEL &amp; MEDICAL INSURANCE
+              </h5>
+            </div>
+            <div className="space-y-3">
+              {insurances.map((srv) => {
+                const d = srv.details || {};
+                const benefitsArr = Array.isArray((d as any).benefits)
+                  ? ((d as any).benefits as string[])
+                  : d.benefitsSummary
+                    ? String(d.benefitsSummary).split(" · ").filter(Boolean)
+                    : [];
+                return (
+                  <div key={srv.id} className="rounded-lg p-3.5 bg-white" style={{ border: "1px solid #99f6e4", borderLeft: "4px solid #0f766e" }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-bold" style={{ color: "#004d5e" }}>
+                        {d.insurer || "Travel Insurance"} {d.planName ? `· ${d.planName}` : ""}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase" style={{ backgroundColor: "#f0fdfa", color: "#0f766e" }}>
+                        POLICY REF: {srv.referenceCode}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] mt-1.5" style={{ color: "#1a3a42" }}>
+                      {d.coverageAmount && <span><strong style={{ color: "#4a7a85" }}>SUM INSURED:</strong> {d.coverageAmount}</span>}
+                      {d.region && <span><strong style={{ color: "#4a7a85" }}>REGION:</strong> {d.region}</span>}
+                      {(d.startDate || d.endDate) && <span><strong style={{ color: "#4a7a85" }}>PERIOD:</strong> {d.startDate || formatDate(srv.serviceDate)} → {d.endDate || "—"}</span>}
+                      {d.deductible && <span><strong style={{ color: "#4a7a85" }}>DEDUCTIBLE:</strong> {d.deductible}</span>}
+                    </div>
+                    {benefitsArr.length > 0 && (
+                      <div className="mt-2 pt-2 border-t border-slate-100">
+                        <p className="text-[10px] font-bold uppercase text-teal-700 mb-1">Covered Benefits</p>
+                        <ul className="list-disc pl-4 space-y-0.5 text-[11px]" style={{ color: "#4a7a85" }}>
+                          {benefitsArr.map((bItem, bi) => <li key={bi}>{bItem}</li>)}
+                        </ul>
+                      </div>
+                    )}
+                    {srv.images && srv.images.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
+                        {srv.images.slice(0, 4).map((imgUrl, ii) => (
+                          <div key={ii} className="h-20 rounded-lg overflow-hidden border" style={{ borderColor: "#99f6e4" }}>
+                            <img src={imgUrl} alt={srv.title} className="w-full h-full object-cover" />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* OTHER AGENCY SERVICES SECTION */}
+        {otherServices.length > 0 && (
+          <div>
+            <div className="flex items-center gap-2 pb-1.5 mb-2.5" style={{ borderBottom: "1px solid #d4ecf0" }}>
+              <Sparkles size={15} style={{ color: "#be123c" }} />
+              <h5 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: "#004d5e" }}>
+                PASSPORT, FOREX, eSIM &amp; AGENCY SERVICES
+              </h5>
+            </div>
+            <div className="space-y-3">
+              {otherServices.map((srv) => {
+                const d = srv.details || {};
+                const deliverablesArr = Array.isArray((d as any).deliverables)
+                  ? ((d as any).deliverables as string[])
+                  : d.deliverablesSummary
+                    ? String(d.deliverablesSummary).split(" · ").filter(Boolean)
+                    : [];
+                return (
+                  <div key={srv.id} className="rounded-lg p-3.5 bg-white" style={{ border: "1px solid #fecdd3", borderLeft: "4px solid #be123c" }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-bold" style={{ color: "#004d5e" }}>
+                        {d.serviceName || srv.title}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded text-[10px] font-mono font-bold uppercase" style={{ backgroundColor: "#fff1f2", color: "#be123c" }}>
+                        REF: {srv.referenceCode}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] mt-1.5" style={{ color: "#1a3a42" }}>
+                      {d.serviceCategoryLabel && <span><strong style={{ color: "#4a7a85" }}>CATEGORY:</strong> {d.serviceCategoryLabel}</span>}
+                      {d.provider && <span><strong style={{ color: "#4a7a85" }}>PARTNER:</strong> {d.provider}</span>}
+                      {d.validity && <span><strong style={{ color: "#4a7a85" }}>VALIDITY / SPEC:</strong> {d.validity}</span>}
+                      {d.fulfilmentMode && <span><strong style={{ color: "#4a7a85" }}>DELIVERY:</strong> {d.fulfilmentMode}</span>}
+                    </div>
+                    {deliverablesArr.length > 0 && (
+                      <ul className="list-disc pl-4 space-y-0.5 text-[11px] mt-2" style={{ color: "#4a7a85" }}>
+                        {deliverablesArr.map((delItem, di) => <li key={di}>{delItem}</li>)}
+                      </ul>
+                    )}
+                    {srv.images && srv.images.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
+                        {srv.images.slice(0, 4).map((imgUrl, oi) => (
+                          <div key={oi} className="h-20 rounded-lg overflow-hidden border" style={{ borderColor: "#fecdd3" }}>
+                            <img src={imgUrl} alt={srv.title} className="w-full h-full object-cover" />
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
                 );

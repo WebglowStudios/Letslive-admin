@@ -88,6 +88,30 @@ export function MicroQuotationCard({ booking }: { booking: MicroBookingRecord })
       </div>
 
       <div className="p-6 space-y-5">
+        {/* Hero Cover & Gallery Strip */}
+        {(booking.heroImage || (booking.galleryImages && booking.galleryImages.length > 0)) && (
+          <div className="space-y-2.5">
+            {booking.heroImage && (
+              <div className="relative h-48 sm:h-56 w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                <img
+                  src={booking.heroImage}
+                  alt={booking.title}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+            {booking.galleryImages && booking.galleryImages.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {booking.galleryImages.slice(0, 4).map((imgUrl, gi) => (
+                  <div key={gi} className="h-24 rounded-lg overflow-hidden border border-slate-200 bg-slate-100">
+                    <img src={imgUrl} alt={`Gallery ${gi + 1}`} className="w-full h-full object-cover" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Intro Greeting */}
         <p className="text-sm text-slate-700 leading-relaxed">
           Hi <strong>{booking.guestName}</strong>, please find the complete details and fare breakdown for your{" "}
@@ -235,19 +259,147 @@ export function MicroQuotationCard({ booking }: { booking: MicroBookingRecord })
                             </div>
                           )}
                         </>
-                      ) : (
-                        <div className="bg-white rounded-lg border border-slate-200/80 p-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
-                          <span className="col-span-full font-bold text-[#004d5e]">
-                            {SERVICE_CONFIG[srv.serviceType].label}
-                          </span>
-                          {Object.entries(d)
-                            .filter(([, v]) => Boolean(v))
-                            .map(([k, v]) => (
-                              <div key={k}>
-                                <span className="text-slate-400 capitalize">{k.replace(/([A-Z])/g, " $1")}: </span>
-                                <span className="font-medium text-slate-800">{v}</span>
+                      ) : srv.serviceType === "visa" ? (
+                        <div className="space-y-2.5">
+                          <div className="bg-white rounded-lg border border-purple-200 p-3.5 space-y-2 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold text-purple-800">
+                                🛂 {d.country || "Visa"} · {d.visaType || "Visa Assistance"}
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {d.entryType && <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold text-[11px]">{d.entryType}</span>}
+                                {d.processingTime && <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold text-[11px]">{d.processingTime}</span>}
                               </div>
-                            ))}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-700">
+                              {d.stayValidity && <div><span className="text-slate-400">Validity &amp; Stay: </span><strong>{d.stayValidity}</strong></div>}
+                              {d.biometricsMode && <div><span className="text-slate-400">Filing Mode: </span><strong>{d.biometricsMode}{d.vfsCity ? ` (${d.vfsCity})` : ""}</strong></div>}
+                            </div>
+                            {Array.isArray((d as any).checklist) && (d as any).checklist.length > 0 && (
+                              <div className="pt-2 border-t border-slate-100">
+                                <span className="text-[10px] font-bold uppercase text-purple-700 block mb-1">Required Documents</span>
+                                <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-600">
+                                  {(d as any).checklist.map((docItem: string, ci: number) => <li key={ci}>{docItem}</li>)}
+                                </ul>
+                              </div>
+                            )}
+                            {d.disclaimer && <p className="text-[10px] text-amber-700 bg-amber-50/70 rounded px-2 py-1">{d.disclaimer}</p>}
+                          </div>
+                          {srv.images && srv.images.length > 0 && (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                              {srv.images.slice(0, 3).map((imgUrl, si) => (
+                                <div key={si} className="h-24 rounded-lg overflow-hidden border border-slate-200 bg-slate-100">
+                                  <img src={imgUrl} alt={srv.title} className="w-full h-full object-cover" />
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ) : srv.serviceType === "insurance" ? (
+                        <div className="space-y-2.5">
+                          <div className="bg-white rounded-lg border border-teal-200 p-3.5 space-y-2 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold text-teal-800">
+                                🛡️ {d.insurer || "Travel Insurance"} {d.planName ? `· ${d.planName}` : ""}
+                              </span>
+                              {d.coverageAmount && (
+                                <span className="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-800 font-bold text-[11px]">
+                                  Cover: {d.coverageAmount}
+                                </span>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-700">
+                              {d.region && <div><span className="text-slate-400">Region: </span><strong>{d.region}</strong></div>}
+                              {(d.startDate || d.endDate) && <div><span className="text-slate-400">Policy Dates: </span><strong>{d.startDate || formatDate(srv.serviceDate)} → {d.endDate || "—"}</strong></div>}
+                              {d.deductible && <div><span className="text-slate-400">Deductible: </span><strong>{d.deductible}</strong></div>}
+                            </div>
+                            {Array.isArray((d as any).benefits) && (d as any).benefits.length > 0 && (
+                              <div className="pt-2 border-t border-slate-100">
+                                <span className="text-[10px] font-bold uppercase text-teal-700 block mb-1">Key Policy Benefits</span>
+                                <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-600">
+                                  {(d as any).benefits.map((bItem: string, bi: number) => <li key={bi}>{bItem}</li>)}
+                                </ul>
+                              </div>
+                            )}
+                            {d.disclaimer && <p className="text-[10px] text-slate-500">{d.disclaimer}</p>}
+                          </div>
+                          {srv.images && srv.images.length > 0 && (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                              {srv.images.slice(0, 3).map((imgUrl, si) => (
+                                <div key={si} className="h-24 rounded-lg overflow-hidden border border-slate-200 bg-slate-100">
+                                  <img src={imgUrl} alt={srv.title} className="w-full h-full object-cover" />
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ) : srv.serviceType === "other" ? (
+                        <div className="space-y-2.5">
+                          <div className="bg-white rounded-lg border border-rose-200 p-3.5 space-y-2 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold text-rose-800">
+                                ✨ {d.serviceName || d.serviceCategoryLabel || srv.title}
+                              </span>
+                              {d.serviceCategoryLabel && (
+                                <span className="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-[11px]">
+                                  {d.serviceCategoryLabel}
+                                </span>
+                              )}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-700">
+                              {d.provider && <div><span className="text-slate-400">Partner: </span><strong>{d.provider}</strong></div>}
+                              {d.validity && <div><span className="text-slate-400">Validity / Spec: </span><strong>{d.validity}</strong></div>}
+                              {d.fulfilmentMode && <div><span className="text-slate-400">Delivery: </span><strong>{d.fulfilmentMode}</strong></div>}
+                            </div>
+                            {Array.isArray((d as any).deliverables) && (d as any).deliverables.length > 0 && (
+                              <div className="pt-2 border-t border-slate-100">
+                                <span className="text-[10px] font-bold uppercase text-rose-700 block mb-1">Deliverables</span>
+                                <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-600">
+                                  {(d as any).deliverables.map((delItem: string, di: number) => <li key={di}>{delItem}</li>)}
+                                </ul>
+                              </div>
+                            )}
+                            {d.notes && <p className="text-[11px] text-slate-500">{d.notes}</p>}
+                          </div>
+                          {srv.images && srv.images.length > 0 && (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                              {srv.images.slice(0, 3).map((imgUrl, si) => (
+                                <div key={si} className="h-24 rounded-lg overflow-hidden border border-slate-200 bg-slate-100">
+                                  <img src={imgUrl} alt={srv.title} className="w-full h-full object-cover" />
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5">
+                          <div className="bg-white rounded-lg border border-slate-200/80 p-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                            <span className="col-span-full font-bold text-[#004d5e]">
+                              {SERVICE_CONFIG[srv.serviceType].label}
+                            </span>
+                            {Object.entries(d)
+                              .filter(([k, v]) => {
+                                if (typeof v !== "string" && typeof v !== "number") return false;
+                                const str = String(v).trim();
+                                if (!str || /^https?:\/\//i.test(str)) return false;
+                                return !["showRemarkToCustomer", "hasOptions", "microServiceType"].includes(k);
+                              })
+                              .map(([k, v]) => (
+                                <div key={k}>
+                                  <span className="text-slate-400 capitalize">{k.replace(/([A-Z])/g, " $1")}: </span>
+                                  <span className="font-medium text-slate-800">{String(v)}</span>
+                                </div>
+                              ))}
+                          </div>
+                          {srv.images && srv.images.length > 0 && (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                              {srv.images.slice(0, 3).map((imgUrl, si) => (
+                                <div key={si} className="h-24 rounded-lg overflow-hidden border border-slate-200 bg-slate-100">
+                                  <img src={imgUrl} alt={srv.title} className="w-full h-full object-cover" />
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

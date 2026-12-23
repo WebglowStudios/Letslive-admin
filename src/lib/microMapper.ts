@@ -14,6 +14,26 @@ import { HSN_SAC_DEFAULTS, SERVICE_CONFIG } from "@/components/micro-bookings/mo
  * MicroVoucherPreviewCard, generateMicroQuotationPdf, generateMicroVoucherPdf, and
  * generateMicroInvoicePdf.
  */
+function collectImages(...sources: unknown[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (val: unknown) => {
+    if (typeof val !== "string") return;
+    const clean = val.trim();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+  for (const src of sources) {
+    if (Array.isArray(src)) {
+      src.forEach(push);
+    } else {
+      push(src);
+    }
+  }
+  return out;
+}
+
 export function operationToMicroRecord(params: {
   op: any;
   transports?: any[];
@@ -115,6 +135,7 @@ export function operationToMicroRecord(params: {
       gstRate,
       taxMode: mapTaxMode(tr.taxMode, gstRate),
       logoUrl: tr.logoUrl,
+      images: collectImages((tr.details as any)?.images),
       optionGroup: tr.optionGroup || "Primary Itinerary",
       details,
     });
@@ -161,20 +182,33 @@ export function operationToMicroRecord(params: {
       qtyUnit: acc.qtyUnit || def.unit,
       gstRate,
       taxMode: mapTaxMode(acc.taxMode, gstRate),
+      images: collectImages((acc.details as any)?.images),
       optionGroup: acc.optionGroup || "Primary Itinerary",
       details,
     });
   });
 
   activities.forEach((act: any, idx: number) => {
-    const def = HSN_SAC_DEFAULTS.activity;
+    const rawCat = String(act.serviceCategory || (act.details as any)?.microServiceType || "activity").toLowerCase();
+    const actType: MicroServiceType =
+      rawCat === "visa" ? "visa" : rawCat === "insurance" ? "insurance" : rawCat === "other" ? "other" : "activity";
+    const def = HSN_SAC_DEFAULTS[actType];
     const details: Record<string, string> = { ...(act.details || {}) };
-    if (!details.activityName && act.title) details.activityName = act.title;
+    if (actType === "activity" && !details.activityName && act.title) details.activityName = act.title;
+    if (Array.isArray((details as any).checklist) && !details.checklistSummary) {
+      details.checklistSummary = (details as any).checklist.join(" · ");
+    }
+    if (Array.isArray((details as any).benefits) && !details.benefitsSummary) {
+      details.benefitsSummary = (details as any).benefits.join(" · ");
+    }
+    if (Array.isArray((details as any).deliverables) && !details.deliverablesSummary) {
+      details.deliverablesSummary = (details as any).deliverables.join(" · ");
+    }
     if (Array.isArray((details as any).inclusionsList) && !details.inclusions) {
       details.inclusions = (details as any).inclusionsList.join(" · ");
     }
     if (!details.inclusions && act.description) details.inclusions = act.description;
-    if (!details.timeSlot && act.duration) details.timeSlot = act.duration;
+    if (!details.timeSlot && act.duration && actType === "activity") details.timeSlot = act.duration;
     if (!details.date && act.date) details.date = String(act.date).split("T")[0];
 
     const serviceDate =
@@ -183,12 +217,21 @@ export function operationToMicroRecord(params: {
       (op?.travelDates?.start ? String(op.travelDates.start).split("T")[0] : "");
     const gstRate = typeof act.gstRate === "number" ? act.gstRate : def.defaultGstRate;
 
+    const fallbackLabel =
+      actType === "visa"
+        ? "Visa Assistance"
+        : actType === "insurance"
+          ? "Travel Insurance"
+          : actType === "other"
+            ? "Agency Concierge Service"
+            : "Activity / Pass";
+
     services.push({
       id: act._id || `ACT-${idx + 1}`,
-      serviceType: "activity",
-      title: act.title || "Activity / Pass",
+      serviceType: actType,
+      title: act.title || fallbackLabel,
       serviceDate,
-      vendorName: act.vendorName || "Activity Operator",
+      vendorName: act.vendorName || (actType === "activity" ? "Activity Operator" : "Agency Partner"),
       sellingPrice: Number(act.sellingPrice) || 0,
       vendorCost: Number(act.vendorCost) || 0,
       vendorPaid: Number(act.paidAmount) || (act.paymentStatus === "paid" ? Number(act.vendorCost) || 0 : 0),
@@ -198,6 +241,12 @@ export function operationToMicroRecord(params: {
       qtyUnit: act.qtyUnit || def.unit,
       gstRate,
       taxMode: mapTaxMode(act.taxMode, gstRate),
+      images: collectImages(
+        (act.details as any)?.images,
+        Array.isArray((act.details as any)?.activityItems)
+          ? (act.details as any).activityItems.flatMap((it: any) => [it?.image, ...(Array.isArray(it?.images) ? it.images : [])])
+          : []
+      ),
       optionGroup: act.optionGroup || "Primary Itinerary",
       details,
     });
@@ -267,6 +316,8 @@ export function operationToMicroRecord(params: {
       pendingPay?.paymentLink ||
       `${websiteBase}/micro-booking/${op?._id}${op?.publicToken ? `?token=${op.publicToken}` : ""}`,
     createdAt: op?.createdAt || new Date().toISOString(),
+    heroImage: meta.heroImage || "",
+    galleryImages: collectImages(meta.galleryImages),
     details: firstService?.details || {},
     services,
     customerPayments: mappedPayments,
