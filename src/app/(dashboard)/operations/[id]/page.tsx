@@ -88,8 +88,8 @@ interface Activity {
   linkedBooking?: string;
   transfers?: ActivityTransfer[];
 }
-interface CPayment { _id: string; milestone: string; category?: 'all' | 'flight' | 'hotel' | 'land' | 'visa' | 'insurance' | 'misc'; amount: number; paidAmount: number; dueDate: string; paidDate: string; status: string; financeStatus: string; paymentLinkEnabled: boolean; paymentLink: string; paymentMode: string; transactionId: string; remarks?: string; _isManual?: boolean; booking?: any; }
-interface OpData { _id: string; operationId: string; operationCategory?: "package" | "micro"; microServiceTypes?: string[]; publicToken?: string; microMeta?: { bookingMode?: string; title?: string; isInternational?: boolean; panCard?: string; sourceEnquiryId?: string; travellers?: any[]; notes?: string; placeOfSupply?: string; customerGstin?: string; billingAddress?: string }; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; flightManualOverride?: boolean; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; paymentHistory?: { amount: number; method: string; transactionId?: string; date: string; status: string }[]; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
+interface CPayment { _id: string; milestone: string; category?: 'all' | 'flight' | 'hotel' | 'land' | 'visa' | 'insurance' | 'misc'; amount: number; paidAmount: number; dueDate: string; paidDate: string; status: string; financeStatus: string; paymentLinkEnabled: boolean; paymentLink: string; paymentMode: string; transactionId: string; remarks?: string; _isManual?: boolean; booking?: any; createdAt?: string; updatedAt?: string; }
+interface OpData { _id: string; operationId: string; operationCategory?: "package" | "micro"; microServiceTypes?: string[]; publicToken?: string; microMeta?: { bookingMode?: string; title?: string; isInternational?: boolean; panCard?: string; sourceEnquiryId?: string; travellers?: any[]; notes?: string; placeOfSupply?: string; customerGstin?: string; billingAddress?: string }; paymentHistory?: { amount: number; method: string; transactionId?: string; date: string; status: string; milestone?: string }[]; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; flightManualOverride?: boolean; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; paymentHistory?: { amount: number; method: string; transactionId?: string; date: string; status: string }[]; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
 
 const getWebsiteBaseUrl = (_brand?: string, _bookingId?: string, _operationId?: string) => {
   const envUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
@@ -1962,11 +1962,10 @@ export default function OperationDetailPage() {
   const pkgFlightPrice = rawFlight * (priceUnit === 'group' ? 1 : unitMultiplier);
   const flightMilestoneAmount = customerPayments.filter(isFlightPayment).reduce((s, p) => s + (p.amount || 0), 0);
   const isFlightManualOverride = Boolean(op.customPricing?.flightManualOverride);
-  const flightBilled = isFlightManualOverride
+  const resolvedFlightBase = Math.max(pkgFlightPrice, flightSellingFromItems);
+  let flightBilled = isFlightManualOverride
     ? pkgFlightPrice
-    : flightMilestoneAmount > 0
-      ? Math.max(pkgFlightPrice, flightMilestoneAmount)
-      : (pkgFlightPrice > 0 ? pkgFlightPrice : flightSellingFromItems);
+    : Math.max(resolvedFlightBase, flightMilestoneAmount);
 
   // 2. Visa Billed
   const rawVisa = op.customPricing?.visaPrice !== undefined
@@ -2003,6 +2002,25 @@ export default function OperationDetailPage() {
     ? op.customPricing.landPrice
     : ((pkgData?.landCost || 0) + (pkgData?.activityAndTransportPrice || 0));
   let landBilled = actSellingFromItems > 0 ? actSellingFromItems : (rawLand * (priceUnit === 'group' ? 1 : unitMultiplier));
+
+  const hasHotelOrLandPayment = customerPayments.some((p) => isHotelPayment(p) || isLandPayment(p));
+  const pkgHasNonTransportIncluded = Boolean(
+    pkgData && (pkgData.hotelsIncluded || (pkgData as any).transfersIncluded || (pkgData as any).activitiesIncluded)
+  );
+  const microHasNonTransport = Boolean(
+    (op.microServiceTypes || []).some((t) => ['hotel', 'activity', 'visa', 'insurance', 'other'].includes(t))
+  );
+  const isTransportOnlyBooking =
+    transports.length > 0 &&
+    accommodations.length === 0 &&
+    activities.length === 0 &&
+    rawHotel === 0 &&
+    rawLand === 0 &&
+    !hasHotelOrLandPayment &&
+    (op.operationCategory === 'micro' ? !microHasNonTransport : !pkgHasNonTransportIncluded);
+  if (!isFlightManualOverride && isTransportOnlyBooking && opSelling > 0) {
+    flightBilled = Math.max(flightBilled, Math.max(0, opSelling - visaBilled - insuranceBilled - miscBilled));
+  }
 
   // Fixed external costs (Flights, Visa, Insurance, Misc)
   const fixedExternal = flightBilled + visaBilled + insuranceBilled + miscBilled;
@@ -2717,8 +2735,8 @@ export default function OperationDetailPage() {
                       <div className="bg-slate-50 p-2 rounded-lg border border-slate-100">
                         <p className="text-[10px] text-slate-500 flex items-center gap-1 font-medium"><span>{transportEmoji}</span> {transportTerm} Charge</p>
                         <p className="font-bold text-slate-800 mt-0.5">{formatCurrency(flightBilled)}</p>
-                        <p className={`text-[10px] font-semibold mt-0.5 ${flightPaid >= flightBilled && flightBilled > 0 ? "text-emerald-600" : "text-amber-600"}`}>
-                          Paid: {formatCurrency(flightPaid)}
+                        <p className={`text-[10px] font-semibold mt-0.5 ${(flightPaid + flightPoolCovered) >= flightBilled && flightBilled > 0 ? "text-emerald-600" : "text-amber-600"}`}>
+                          Paid: {formatCurrency(flightPaid + flightPoolCovered)}
                         </p>
                       </div>
                       {isMergedHotelLand ? (
@@ -3648,8 +3666,8 @@ export default function OperationDetailPage() {
                                     className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
                                   />
                                 </div>
-                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="06:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:15 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Hrs)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="06:30" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Hrs)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="21:15" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
                               </>
                             )}
                             {t.type === "train" && (
@@ -3684,8 +3702,8 @@ export default function OperationDetailPage() {
                                     className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
                                   />
                                 </div>
-                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="06:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:15 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Hrs)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="06:30" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Hrs)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="21:15" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
                               </>
                             )}
                             {t.type === "bus" && (
@@ -3720,8 +3738,8 @@ export default function OperationDetailPage() {
                                     className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
                                   />
                                 </div>
-                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="11:00 PM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="05:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Hrs)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="23:00" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Hrs)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="05:30" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
                                 <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Bus Reg No. / Plate</label><input type="text" value={leg.vehicleNumber || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], vehicleNumber: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="e.g. 29B-12345" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
                                 <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Operator Contact</label><input type="text" value={leg.driverContact || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], driverContact: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="Hotline / Phone" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
                                 <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Duration</label><input type="text" value={leg.duration || ""} onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], duration: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="e.g. 6.5 hrs" className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
@@ -3759,8 +3777,8 @@ export default function OperationDetailPage() {
                                     className="w-full px-2 py-1.5 border border-emerald-300 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white font-bold text-emerald-700"
                                   />
                                 </div>
-                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Optional)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="08:00 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
-                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Optional)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:30 AM" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Departure (Hrs)</label><TimePicker value={leg.departureTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], departureTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="08:00" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
+                                <div><label className="text-[8px] text-slate-400 uppercase block mb-1">Arrival (Hrs)</label><TimePicker value={leg.arrivalTime || ""} onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], arrivalTime: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }} placeholder="09:30" className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white" /></div>
                               </>
                             )}
                             {(t.type === "flight" || t.type === "train" || t.type === "bus" || t.type === "ferry" || t.type === "cruise") && (
@@ -4806,7 +4824,7 @@ export default function OperationDetailPage() {
                             {/* Timings & Driver Details */}
                             <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                               <div>
-                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Departure Time</label>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Departure (Hrs)</label>
                                 <TimePicker
                                   value={tr.departureTime || ""}
                                   onChange={(v) => {
@@ -4816,12 +4834,12 @@ export default function OperationDetailPage() {
                                     u[idx] = { ...u[idx], transfers: currentTransfers };
                                     setActivities(u);
                                   }}
-                                  placeholder="e.g. 10:00 AM"
+                                  placeholder="10:00"
                                   className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
                                 />
                               </div>
                               <div>
-                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Arrival Time</label>
+                                <label className="text-[9px] text-slate-400 uppercase block mb-1">Arrival (Hrs)</label>
                                 <TimePicker
                                   value={tr.arrivalTime || ""}
                                   onChange={(v) => {
@@ -4831,7 +4849,7 @@ export default function OperationDetailPage() {
                                     u[idx] = { ...u[idx], transfers: currentTransfers };
                                     setActivities(u);
                                   }}
-                                  placeholder="e.g. 11:30 AM"
+                                  placeholder="11:30"
                                   className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
                                 />
                               </div>
@@ -5795,7 +5813,14 @@ export default function OperationDetailPage() {
                                   </td>
                                   {renderQuotedCell("flight", flightBilled, "Flights / Trains / Bus")}
                                   <td className="py-2.5 text-right font-bold text-emerald-600">
-                                    {flightPaid > 0 ? (
+                                    {flightPaid > 0 && flightPoolCovered > 0 ? (
+                                      <div className="flex flex-col items-end">
+                                        <span>{formatCurrency(flightPaid + flightPoolCovered)}</span>
+                                        <span className="text-[9px] font-medium text-emerald-700 bg-emerald-50 px-1 rounded">
+                                          incl. {formatCurrency(flightPoolCovered)} via Pool
+                                        </span>
+                                      </div>
+                                    ) : flightPaid > 0 ? (
                                       <span>{formatCurrency(flightPaid)}</span>
                                     ) : flightPoolCovered > 0 ? (
                                       <div className="flex flex-col items-end">
@@ -6333,7 +6358,7 @@ export default function OperationDetailPage() {
             })()}
             {customerPayments.length === 0 && <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-400">No payments yet.</div>}
 
-            {/* Booking Payment History (Read-only mirror from linked Booking(s) with exact dates) */}
+            {/* Booking / Micro Booking Payment History (With exact dates, unaffected by advance allocations) */}
             {(() => {
               const linkedBookings: any[] = [];
               const seenIds = new Set<string>();
@@ -6343,7 +6368,7 @@ export default function OperationDetailPage() {
                 linkedBookings.push(b);
               });
 
-              const historyRows = linkedBookings
+              const bookingHistoryRows = linkedBookings
                 .flatMap((b: any, bIdx: number) => {
                   const custName =
                     b?.primaryTraveller?.firstName
@@ -6356,18 +6381,66 @@ export default function OperationDetailPage() {
                     customerName: custName,
                     _key: `${b._id}-${idx}`,
                   }));
-                })
-                .sort((a: any, b: any) => {
-                  const da = a.date ? new Date(a.date).getTime() : 0;
-                  const db = b.date ? new Date(b.date).getTime() : 0;
-                  return db - da;
                 });
 
+              const opPaymentHistoryRows = (op.paymentHistory || []).map((h: any, idx: number) => ({
+                ...h,
+                bookingCode: op.operationId,
+                customerName: op.customer?.name || op.customers?.[0]?.name || "Customer",
+                _key: `op-hist-${idx}`,
+              }));
+
+              let historyRows = [...bookingHistoryRows];
+
+              if (linkedBookings.length === 0) {
+                const recordedSum = opPaymentHistoryRows.reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
+                const paidCpSum = customerPayments.reduce((s: number, p: any) => s + getPaidVal(p), 0);
+                const recordedTxIds = new Set(
+                  opPaymentHistoryRows
+                    .map((r: any) => String(r.transactionId || "").trim())
+                    .filter(Boolean)
+                );
+
+                // Backfill legacy paid installments (recorded before op.paymentHistory existed)
+                const fallbackCpRows =
+                  opPaymentHistoryRows.length === 0 || paidCpSum - recordedSum > 1
+                    ? customerPayments
+                        .filter((p: any) => {
+                          const pVal = getPaidVal(p);
+                          if (pVal <= 0) return false;
+                          const tx = String(p.transactionId || "").trim();
+                          if (tx && recordedTxIds.has(tx)) return false;
+                          return opPaymentHistoryRows.length === 0 || paidCpSum - recordedSum > 1;
+                        })
+                        .map((p: any, idx: number) => ({
+                          amount: getPaidVal(p),
+                          method: p.paymentMode || "Payment",
+                          transactionId: p.transactionId || "",
+                          date: p.paidDate || p.updatedAt || p.createdAt || "",
+                          status: (p.status || "").toLowerCase() === "partial" ? "partial" : "paid",
+                          milestone: p.milestone || "",
+                          bookingCode: op.operationId,
+                          customerName: op.customer?.name || op.customers?.[0]?.name || "Customer",
+                          _key: `cp-hist-${p._id || idx}`,
+                        }))
+                    : [];
+
+                historyRows = [...opPaymentHistoryRows, ...fallbackCpRows];
+              }
+
+              historyRows.sort((a: any, b: any) => {
+                const da = a.date ? new Date(a.date).getTime() : 0;
+                const db = b.date ? new Date(b.date).getTime() : 0;
+                return db - da;
+              });
+
               const historyTotal = historyRows
-                .filter((r: any) => !r.status || r.status.toLowerCase() === "success" || r.status.toLowerCase() === "paid")
+                .filter((r: any) => !r.status || ["success", "paid", "partial"].includes(r.status.toLowerCase()))
                 .reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
 
-              if (linkedBookings.length === 0) return null;
+              if (linkedBookings.length === 0 && op.operationCategory !== "micro" && historyRows.length === 0) {
+                return null;
+              }
 
               return (
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 mt-4 shadow-xs">
@@ -6378,7 +6451,9 @@ export default function OperationDetailPage() {
                         Booking Payment History (With Dates)
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        Exact transaction log synced from linked Booking{linkedBookings.length > 1 ? "s" : ""} — unaffected by advance allocations.
+                        {linkedBookings.length > 0
+                          ? `Exact transaction log synced from linked Booking${linkedBookings.length > 1 ? "s" : ""} — unaffected by advance allocations.`
+                          : `Exact transaction log for ${op.operationCategory === "micro" ? "Micro Booking" : "Operation"} ${op.operationId} — unaffected by advance allocations.`}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
@@ -6387,16 +6462,22 @@ export default function OperationDetailPage() {
                           {historyRows.length} {historyRows.length === 1 ? "Entry" : "Entries"} · {formatCurrency(historyTotal)}
                         </span>
                       )}
-                      {linkedBookings.map((b: any) => (
-                        <Link
-                          key={b._id}
-                          href={`/bookings/${b._id}`}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-lg transition-colors"
-                        >
-                          <span>{b.bookingId || "View Booking"}</span>
-                          <ExternalLink size={11} />
-                        </Link>
-                      ))}
+                      {linkedBookings.length > 0 ? (
+                        linkedBookings.map((b: any) => (
+                          <Link
+                            key={b._id}
+                            href={`/bookings/${b._id}`}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-lg transition-colors"
+                          >
+                            <span>{b.bookingId || "View Booking"}</span>
+                            <ExternalLink size={11} />
+                          </Link>
+                        ))
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-lg">
+                          {op.operationId}
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -6410,6 +6491,11 @@ export default function OperationDetailPage() {
                               {linkedBookings.length > 1 && (
                                 <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded">
                                   {p.customerName} ({p.bookingCode})
+                                </span>
+                              )}
+                              {linkedBookings.length === 0 && p.milestone && (
+                                <span className="text-[10px] font-semibold text-cyan-700 bg-cyan-50 border border-cyan-100 px-1.5 py-0.5 rounded">
+                                  {p.milestone}
                                 </span>
                               )}
                             </div>

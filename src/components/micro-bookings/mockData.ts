@@ -1190,10 +1190,11 @@ export function getTravellersList(b: MicroBookingRecord): MicroTraveller[] {
 
 export function computeMicroFinancials(b: MicroBookingRecord) {
   const services = getServicesList(b);
+  const sumServicesSelling = services.reduce((s, item) => s + (Number(item.sellingPrice) || 0), 0);
   const sellingTotal =
     services.length > 1
-      ? services.reduce((s, item) => s + (Number(item.sellingPrice) || 0), 0)
-      : b.sellingPrice;
+      ? (sumServicesSelling > 0 ? sumServicesSelling : (Number(b.sellingPrice) || 0))
+      : (Number(b.sellingPrice) || sumServicesSelling);
   const vendorCostTotal =
     services.length > 1
       ? services.reduce((s, item) => s + (Number(item.vendorCost) || 0), 0)

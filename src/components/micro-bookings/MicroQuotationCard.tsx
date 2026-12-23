@@ -174,12 +174,22 @@ export function MicroQuotationCard({ booking }: { booking: MicroBookingRecord })
                       </div>
 
                       <div className="text-right">
-                        <div className="text-sm font-extrabold text-[#004d5e]">
-                          {formatCurrency(srv.sellingPrice)}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          ₹{fmtPerPax(srv.sellingPrice, paxCount)} per person
-                        </div>
+                        {(() => {
+                          const displayItemPrice =
+                            Number(srv.sellingPrice) > 0
+                              ? Number(srv.sellingPrice)
+                              : (grp.items.length === 1 && !hasMultipleOptions ? fin.sellingTotal : 0);
+                          return (
+                            <>
+                              <div className="text-sm font-extrabold text-[#004d5e]">
+                                {formatCurrency(displayItemPrice)}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                ₹{fmtPerPax(displayItemPrice, paxCount)} per person
+                              </div>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
 

@@ -318,7 +318,10 @@ export function operationToMicroRecord(params: {
     salesperson: op?.salesperson ? `${op.salesperson.firstName || ""} ${op.salesperson.lastName || ""}`.trim() : "",
     opsAssignee: op?.assignedTo ? `${op.assignedTo.firstName || ""} ${op.assignedTo.lastName || ""}`.trim() : "",
     vendorName: uniqueVendors.length > 1 ? `Multiple Vendors (${uniqueVendors.length})` : (uniqueVendors[0] || "Direct Vendor"),
-    sellingPrice: Number(op?.sellingPrice) || services.reduce((s, x) => s + x.sellingPrice, 0),
+    sellingPrice:
+      services.reduce((s, x) => s + x.sellingPrice, 0) ||
+      Number(op?.sellingPrice) ||
+      customerPayments.reduce((s, cp: any) => s + (Number(cp.amount) || 0), 0),
     vendorCost: Number(op?.totalVendorCost) || services.reduce((s, x) => s + x.vendorCost, 0),
     vendorPaid: services.reduce((s, x) => s + (x.vendorPaid || 0), 0),
     paymentLink:

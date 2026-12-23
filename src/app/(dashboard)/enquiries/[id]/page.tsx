@@ -2707,6 +2707,8 @@ export default function EnquiryDetailPage() {
 
   const classifyMicroBooking = (m: any): NormalizedEnquiryBooking => {
     const isCancelled = m.status === "cancelled";
+    const isPendingFinance = !isCancelled && m.status === "planning" && Boolean(m.microMeta?.pendingFinanceApproval);
+    const isAwaitingPayment = !isCancelled && m.status === "planning" && m.microMeta?.bookingMode === "booking" && !isPendingFinance;
     const isConfirmed = !isCancelled && m.status !== "planning" && m.microMeta?.bookingMode !== "quote";
     let cardBg = "bg-indigo-50/60 border-indigo-200";
     let titleColor = "text-indigo-800";
@@ -2720,6 +2722,18 @@ export default function EnquiryDetailPage() {
       titleText = "Micro Booking Cancelled";
       badgeBg = "bg-slate-200 text-slate-700 border-slate-300";
       badgeText = "Cancelled";
+    } else if (isPendingFinance) {
+      cardBg = "bg-amber-50 border-amber-200";
+      titleColor = "text-amber-800";
+      titleText = "Micro Pending Finance Approval";
+      badgeBg = "bg-amber-200 text-amber-800 border-amber-300";
+      badgeText = "Pending Approval";
+    } else if (isAwaitingPayment) {
+      cardBg = "bg-amber-50/70 border-amber-200";
+      titleColor = "text-amber-800";
+      titleText = "Micro Awaiting Payment";
+      badgeBg = "bg-amber-100 text-amber-800 border-amber-300";
+      badgeText = "Payment Pending";
     } else if (isConfirmed) {
       cardBg = "bg-emerald-50 border-emerald-200";
       titleColor = "text-emerald-700";

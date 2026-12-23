@@ -32,7 +32,14 @@ interface OperationApproval {
   milestone: string;
   amount: number;
   financeDetails?: FinanceDetails;
-  operation: { _id: string; operationId: string; customer: { name: string } };
+  operation: {
+    _id: string;
+    operationId: string;
+    operationCategory?: "package" | "micro";
+    sellingPrice?: number;
+    customer: { name: string };
+    microMeta?: { title?: string; bookingMode?: string };
+  };
   requestedBy?: { firstName: string; lastName: string };
   updatedAt: string;
 }
@@ -182,14 +189,29 @@ export default function FinanceApprovalsPage() {
                     <div className="absolute top-0 left-0 w-1 h-full bg-amber-400" />
                     <div className="flex justify-between items-start mb-4">
                       <div>
-                        <Link href={`/operations/${o.operation?._id}`} className="text-sm font-bold text-cyan-600 hover:underline">
-                          {o.operation?.operationId}
-                        </Link>
-                        <p className="text-xs text-slate-500">{o.operation?.customer?.name} - {o.milestone}</p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Link href={`/operations/${o.operation?._id}`} className="text-sm font-bold text-cyan-600 hover:underline">
+                            {o.operation?.operationId}
+                          </Link>
+                          {o.operation?.operationCategory === "micro" && (
+                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              Micro Booking
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {o.operation?.customer?.name} · {o.milestone}
+                          {o.operation?.microMeta?.title ? ` · ${o.operation.microMeta.title}` : ""}
+                        </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs text-slate-400">Requested Amount</p>
-                        <p className="font-bold text-slate-800">{formatCurrency(o.financeDetails?.paidAmount || o.amount)}</p>
+                        <p className="text-xs text-slate-400">Payment to Approve</p>
+                        <p className="font-bold text-emerald-600 text-base">{formatCurrency(o.financeDetails?.paidAmount || o.amount)}</p>
+                        {o.operation?.sellingPrice ? (
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            Total Value: {formatCurrency(o.operation.sellingPrice)}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
 

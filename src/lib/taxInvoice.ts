@@ -146,6 +146,37 @@ function formatShortDate(d?: string | Date): string {
   }
 }
 
+/** Formats flight leg details with explicit From, To, Flight Number, and PNR labels for Tax Invoice descriptions. */
+function formatFlightInvoiceSpec(opts: {
+  from?: string;
+  to?: string;
+  airline?: string;
+  flightNumber?: string;
+  pnr?: string;
+  date?: string | Date;
+}): string {
+  const from = String(opts.from || "").trim();
+  const to = String(opts.to || "").trim();
+  const airline = String(opts.airline || "").trim();
+  const flightNumber = String(opts.flightNumber || "").trim();
+  const pnr = String(opts.pnr || "").trim();
+  const dateLabel = opts.date ? formatShortDate(opts.date) : "";
+
+  return [
+    from ? `From: ${from}` : "",
+    to ? `To: ${to}` : "",
+    flightNumber
+      ? `Flight No: ${flightNumber}${airline ? ` (${airline})` : ""}`
+      : airline
+      ? `Airline: ${airline}`
+      : "",
+    pnr ? `PNR: ${pnr}` : "",
+    dateLabel,
+  ]
+    .filter(Boolean)
+    .join(" | ");
+}
+
 export function computeAdminTaxSummary(data: AdminTaxInvoiceData): ComputedAdminTaxSummary {
   const placeOfSupply = data.placeOfSupply || COMPANY_BILLING_INFO.defaultPlaceOfSupply;
   const isInterState = !placeOfSupply.includes(`(${COMPANY_BILLING_INFO.homeStateCode})`);
@@ -542,13 +573,27 @@ export function buildTaxInvoiceFromOperation(
   if (mode === "fully_itemized") {
     flightTransports.forEach((t: any, idx: number) => {
       const legs = Array.isArray(t.legs) ? t.legs : [];
-      const specs = legs.map((leg: any) => {
-        const route = [leg.from, leg.to].filter(Boolean).join(" → ");
-        const meta = [leg.airline || t.airline || t.title, leg.flightNumber || t.flightNumber, leg.pnr || t.pnr ? `PNR: ${leg.pnr || t.pnr}` : "", leg.date ? formatShortDate(leg.date) : ""]
-          .filter(Boolean)
-          .join(" | ");
-        return `${route}${route && meta ? " — " : ""}${meta}`;
-      }).filter(Boolean);
+      const specs = legs
+        .map((leg: any) =>
+          formatFlightInvoiceSpec({
+            from: leg.from,
+            to: leg.to,
+            airline: leg.airline || t.airline,
+            flightNumber: leg.flightNumber || t.flightNumber,
+            pnr: leg.pnr || t.pnr || t.referenceCode,
+            date: leg.date || t.serviceDate,
+          })
+        )
+        .filter(Boolean);
+      if (specs.length === 0) {
+        const fallbackSpec = formatFlightInvoiceSpec({
+          airline: t.airline || (!t.flightNumber ? t.title : ""),
+          flightNumber: t.flightNumber,
+          pnr: t.pnr || t.referenceCode,
+          date: t.serviceDate,
+        });
+        if (fallbackSpec) specs.push(fallbackSpec);
+      }
       const amt = Number(t.sellingPrice) || (idx === 0 && flightItemsSelling === 0 ? flightAmount : 0);
       lines.push({
         id: `line-flight-${t._id || idx}`,
@@ -565,7 +610,18 @@ export function buildTaxInvoiceFromOperation(
     });
     if (flightTransports.length === 0 && (flightAmount > 0 || pkg?.flightsIncluded === false || pkg?.flights?.length > 0)) {
       const specs = Array.isArray(pkg?.flights)
-        ? pkg.flights.map((f: any) => [f.from, f.to].filter(Boolean).join(" → ")).filter(Boolean)
+        ? pkg.flights
+            .map((f: any) =>
+              formatFlightInvoiceSpec({
+                from: f.from,
+                to: f.to,
+                airline: f.airline,
+                flightNumber: f.flightNumber || f.flightNo,
+                pnr: f.pnr,
+                date: f.date,
+              })
+            )
+            .filter(Boolean)
         : [];
       lines.push({
         id: "line-flights",
@@ -585,19 +641,40 @@ export function buildTaxInvoiceFromOperation(
   } else if (flightTransports.length > 0 || flightAmount > 0 || pkg?.flights?.length > 0) {
     const specs: string[] = [];
     flightTransports.forEach((t) => {
-      (t.legs || []).forEach((leg: any) => {
-        const route = [leg.from, leg.to].filter(Boolean).join(" → ");
-        const meta = [leg.airline || t.airline || t.title, leg.flightNumber || t.flightNumber, leg.pnr || t.pnr ? `PNR: ${leg.pnr || t.pnr}` : "", leg.date ? formatShortDate(leg.date) : ""]
-          .filter(Boolean)
-          .join(" | ");
-        if (route || meta) specs.push(`${route}${route && meta ? " — " : ""}${meta}`);
-      });
+      const legs = Array.isArray(t.legs) ? t.legs : [];
+      if (legs.length > 0) {
+        legs.forEach((leg: any) => {
+          const line = formatFlightInvoiceSpec({
+            from: leg.from,
+            to: leg.to,
+            airline: leg.airline || t.airline,
+            flightNumber: leg.flightNumber || t.flightNumber,
+            pnr: leg.pnr || t.pnr || t.referenceCode,
+            date: leg.date || t.serviceDate,
+          });
+          if (line) specs.push(line);
+        });
+      } else {
+        const line = formatFlightInvoiceSpec({
+          airline: t.airline || (!t.flightNumber ? t.title : ""),
+          flightNumber: t.flightNumber,
+          pnr: t.pnr || t.referenceCode,
+          date: t.serviceDate,
+        });
+        if (line) specs.push(line);
+      }
     });
     if (specs.length === 0 && Array.isArray(pkg?.flights)) {
       pkg.flights.forEach((f: any) => {
-        const route = [f.from, f.to].filter(Boolean).join(" → ");
-        const meta = [f.airline, f.flightNumber || f.flightNo].filter(Boolean).join(" ");
-        if (route || meta) specs.push(`${route}${route && meta ? " — " : ""}${meta}`);
+        const line = formatFlightInvoiceSpec({
+          from: f.from,
+          to: f.to,
+          airline: f.airline,
+          flightNumber: f.flightNumber || f.flightNo,
+          pnr: f.pnr,
+          date: f.date,
+        });
+        if (line) specs.push(line);
       });
     }
     lines.push({
@@ -1148,12 +1225,27 @@ export function buildTaxInvoiceFromBooking(
   const visaPrice = (Number(pkg?.visaPrice) || 0) * (priceUnit === "group" ? 1 : mult);
 
   if (flightPrice > 0 || pkg?.flightsIncluded === false) {
+    const pkgFlightSpecs =
+      Array.isArray(pkg?.flights) && pkg.flights.length > 0
+        ? pkg.flights
+            .map((f: any) =>
+              formatFlightInvoiceSpec({
+                from: f.from,
+                to: f.to,
+                airline: f.airline,
+                flightNumber: f.flightNumber || f.flightNo,
+                pnr: f.pnr,
+                date: f.date,
+              })
+            )
+            .filter(Boolean)
+        : [];
     lines.push({
       id: "line-bkg-flight",
       category: "flight",
       title: "Airfare / Flight Tickets",
-      specs: Array.isArray(pkg?.flights) && pkg.flights.length > 0
-        ? pkg.flights.map((f: any) => [f.from, f.to].filter(Boolean).join(" → ")).filter(Boolean)
+      specs: pkgFlightSpecs.length > 0
+        ? pkgFlightSpecs
         : [pkg?.flightsIncluded === false ? "Not included in package" : "As per booking"],
       hsnSac: CATEGORY_HSN_SAC_DEFAULTS.flight.code,
       qty: pax,

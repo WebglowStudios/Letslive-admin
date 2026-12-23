@@ -489,13 +489,21 @@ const MicroQuotationDocument = ({ booking }: { booking: MicroBookingRecord }) =>
                     </View>
                   )}
 
-                  <View style={s.bulletRow}>
-                    <Text style={s.bulletDot}>•</Text>
-                    <Text style={s.bulletText}>
-                      <Text style={s.bold}>Fare ({paxLabel}): </Text>
-                      Rs. {fmtRs(srv.sellingPrice)} (Rs. {fmtPerPaxRs(srv.sellingPrice, paxCount)} per person)
-                    </Text>
-                  </View>
+                  {(() => {
+                    const displayItemPrice =
+                      Number(srv.sellingPrice) > 0
+                        ? Number(srv.sellingPrice)
+                        : (grp.items.length === 1 && !hasMultipleOptions ? fin.sellingTotal : 0);
+                    return (
+                      <View style={s.bulletRow}>
+                        <Text style={s.bulletDot}>•</Text>
+                        <Text style={s.bulletText}>
+                          <Text style={s.bold}>Fare ({paxLabel}): </Text>
+                          Rs. {fmtRs(displayItemPrice)} (Rs. {fmtPerPaxRs(displayItemPrice, paxCount)} per person)
+                        </Text>
+                      </View>
+                    );
+                  })()}
                 </View>
               );
             })}

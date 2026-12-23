@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
+import { buildMicroClientPayUrl, buildMicroWhatsAppUrl } from "@/lib/clientPayLink";
 import ListInput from "@/components/ui/ListInput";
 import DayActivitiesInput, { DayActivityItem } from "@/components/ui/DayActivitiesInput";
 import ImageUpload, { MultiImageUpload } from "@/components/ui/ImageUpload";
@@ -223,7 +224,7 @@ function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
   };
 }
 
-type MicroFormTab = "client" | "basic" | "media" | "services" | "content";
+type MicroFormTab = "client" | "basic" | "media" | "services" | "content" | "payment";
 type ServiceSubTab = "flights" | "stay" | "activity" | "transfers" | "visa" | "insurance" | "other";
 
 function resolveSubTabForType(type: MicroServiceType): ServiceSubTab {
@@ -272,6 +273,23 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const [inclusions, setInclusions] = useState<string[]>([]);
   const [exclusions, setExclusions] = useState<string[]>([]);
   const [policies, setPolicies] = useState<string[]>([]);
+
+  // Payment & Finance Approval state (required when creating a Confirmed Booking)
+  const [collectionMethod, setCollectionMethod] = useState<"offline" | "online_link">("offline");
+  const [initialPaid, setInitialPaid] = useState("");
+  const [paymentMode, setPaymentMode] = useState("upi");
+  const [transactionId, setTransactionId] = useState("");
+  const [paymentRemarks, setPaymentRemarks] = useState("");
+  const [onlinePaymentAmount, setOnlinePaymentAmount] = useState("");
+  const [createdResult, setCreatedResult] = useState<{
+    opId: string;
+    operationCode: string;
+    publicToken?: string;
+    collectionMethod: "offline" | "online_link";
+    paidSubmitted: number;
+    requestedOnline: number;
+    totalSelling: number;
+  } | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -828,16 +846,80 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         return;
       }
 
+      if (bookingMode === "booking") {
+        if (collectionMethod === "offline") {
+          const paidVal = Number(initialPaid) || 0;
+          if (paidVal <= 0) {
+            setActiveTab("payment");
+            setSubmitError("Confirmed Micro Bookings require payment details. Enter the amount collected from the client (> ₹0) to send for Finance Approval, or switch to 'Send Client Pay Link'.");
+            setSubmitting(false);
+            return;
+          }
+          if (paidVal > totalSelling && totalSelling > 0) {
+            setActiveTab("payment");
+            setSubmitError("Paid amount cannot exceed total Micro Booking value.");
+            setSubmitting(false);
+            return;
+          }
+          if (paymentMode !== "cash" && !transactionId.trim()) {
+            setActiveTab("payment");
+            setSubmitError("Please enter the Transaction / UTR reference for Finance verification.");
+            setSubmitting(false);
+            return;
+          }
+        } else {
+          const reqAmt = onlinePaymentAmount ? Number(onlinePaymentAmount) : totalSelling;
+          if (reqAmt <= 0) {
+            setActiveTab("payment");
+            setSubmitError("Please enter a valid online payment amount (> ₹0).");
+            setSubmitting(false);
+            return;
+          }
+          if (reqAmt > totalSelling && totalSelling > 0) {
+            setActiveTab("payment");
+            setSubmitError("Requested online payment amount cannot exceed total Micro Booking value.");
+            setSubmitting(false);
+            return;
+          }
+        }
+      }
+
+      const paidValToSubmit = bookingMode === "booking" && collectionMethod === "offline" ? (Number(initialPaid) || 0) : 0;
+      const reqOnlineToSubmit = bookingMode === "booking" && collectionMethod === "online_link"
+        ? (onlinePaymentAmount ? Number(onlinePaymentAmount) : totalSelling)
+        : 0;
+
       const res = await api.post("/operations/micro", {
         ...payload,
-        initialPaid: 0,
+        initialPaid: paidValToSubmit,
+        collectionMethod: bookingMode === "booking" ? collectionMethod : undefined,
+        paymentMode: bookingMode === "booking" && collectionMethod === "offline" ? paymentMode : "Razorpay Link",
+        transactionId: bookingMode === "booking" && collectionMethod === "offline" ? transactionId.trim() : undefined,
+        paymentRemarks: bookingMode === "booking" && collectionMethod === "offline" ? paymentRemarks.trim() : undefined,
+        onlinePaymentAmount: bookingMode === "booking" && collectionMethod === "online_link" ? reqOnlineToSubmit : undefined,
         sourceEnquiryId: sourceEnquiryId || undefined,
       });
 
-      const createdOpId = res?.data?.operation?._id;
+      const createdOp = res?.data?.operation;
+      const createdOpId = createdOp?._id;
       if (!createdOpId) {
         throw new Error("Micro booking created but no operation ID returned.");
       }
+
+      if (bookingMode === "booking") {
+        setCreatedResult({
+          opId: createdOpId,
+          operationCode: createdOp.operationId || "",
+          publicToken: createdOp.publicToken,
+          collectionMethod,
+          paidSubmitted: paidValToSubmit,
+          requestedOnline: reqOnlineToSubmit,
+          totalSelling,
+        });
+        setSubmitting(false);
+        return;
+      }
+
       router.push("/micro-bookings");
     } catch (err: any) {
       setSubmitError(err?.message || "Failed to save micro quote/booking.");
@@ -851,8 +933,11 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     { id: "media", label: "Media" },
     { id: "services", label: "Service Details" },
     { id: "content", label: "Inclusions & Policies" },
+    ...(!isEdit && bookingMode === "booking" ? [{ id: "payment" as MicroFormTab, label: "Payment & Finance" }] : []),
   ];
-  const tabOrder: MicroFormTab[] = ["client", "basic", "media", "services", "content"];
+  const tabOrder: MicroFormTab[] = !isEdit && bookingMode === "booking"
+    ? ["client", "basic", "media", "services", "content", "payment"]
+    : ["client", "basic", "media", "services", "content"];
   const currentTabIdx = tabOrder.indexOf(activeTab);
 
   const flightsList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "flight" || row.serviceType === "train");
@@ -912,7 +997,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           <div className="flex gap-1 bg-slate-100 p-1 rounded-xl">
             <button
               type="button"
-              onClick={() => setBookingMode("quote")}
+              onClick={() => {
+                setBookingMode("quote");
+                if (activeTab === "payment") setActiveTab("content");
+              }}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${bookingMode === "quote" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
                 }`}
             >
@@ -2584,7 +2672,236 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           </div>
         )}
 
+        {/* ── TAB 6: PAYMENT & FINANCE APPROVAL (Required for Confirmed Micro Bookings) ── */}
+        {!isEdit && bookingMode === "booking" && activeTab === "payment" && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-4 bg-amber-50 border border-amber-200 rounded-xl">
+              <div>
+                <p className="text-xs font-bold text-amber-900">
+                  Finance &amp; Payment Verification Required
+                </p>
+                <p className="text-[11px] text-amber-800 mt-0.5">
+                  Confirmed Micro Bookings stay in <strong>Planning</strong> until Finance approves offline payment or the client completes online Razorpay payment.
+                </p>
+              </div>
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white border border-amber-300 text-amber-800">
+                Total: {formatCurrency(totalSelling)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setCollectionMethod("offline")}
+                className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  collectionMethod === "offline"
+                    ? "bg-white text-emerald-700 shadow-xs"
+                    : "text-slate-600 hover:text-slate-800"
+                }`}
+              >
+                Offline Payment Received (Finance Approval)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCollectionMethod("online_link")}
+                className={`px-4 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  collectionMethod === "online_link"
+                    ? "bg-white text-cyan-700 shadow-xs"
+                    : "text-slate-600 hover:text-slate-800"
+                }`}
+              >
+                Send Client Pay Link (Online Payment)
+              </button>
+            </div>
+
+            {collectionMethod === "offline" ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                      Amount Paid by Client (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={totalSelling || undefined}
+                      value={initialPaid}
+                      onChange={(e) => setInitialPaid(e.target.value)}
+                      placeholder={`e.g. ${totalSelling}`}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                      Payment Mode *
+                    </label>
+                    <select
+                      value={paymentMode}
+                      onChange={(e) => setPaymentMode(e.target.value)}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    >
+                      <option value="upi">UPI</option>
+                      <option value="bank_transfer">Bank Transfer / IMPS</option>
+                      <option value="neft">NEFT</option>
+                      <option value="rtgs">RTGS</option>
+                      <option value="card">Card / POS</option>
+                      <option value="cash">Cash</option>
+                      <option value="cheque">Cheque</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                      Transaction / UTR Reference {paymentMode === "cash" ? "(optional)" : "*"}
+                    </label>
+                    <input
+                      type="text"
+                      value={transactionId}
+                      onChange={(e) => setTransactionId(e.target.value)}
+                      placeholder={paymentMode === "cash" ? "Receipt # (optional)" : "e.g. UTR / UPI Ref No."}
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">Remarks (optional)</label>
+                    <input
+                      type="text"
+                      value={paymentRemarks}
+                      onChange={(e) => setPaymentRemarks(e.target.value)}
+                      placeholder="e.g. Advance received via SBI UPI"
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Total Micro Booking Value:</span>
+                    <span className="font-bold text-slate-800">{formatCurrency(totalSelling)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Submitted for Finance Approval:</span>
+                    <span className="font-bold text-emerald-700">{formatCurrency(Number(initialPaid) || 0)}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-slate-200">
+                    <span className="font-medium text-slate-600">Remaining Balance (Ops Pay Link):</span>
+                    <span className="font-bold text-slate-900">
+                      {formatCurrency(Math.max(0, totalSelling - (Number(initialPaid) || 0)))}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="p-3.5 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900">
+                  Client receives the branded micro-booking checkout link to pay online via Razorpay. Once paid, the Micro Booking confirms and converts the Enquiry automatically.
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                    Amount to Request Online Now (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={totalSelling || undefined}
+                    value={onlinePaymentAmount}
+                    onChange={(e) => setOnlinePaymentAmount(e.target.value)}
+                    placeholder={`Leave blank to request full ${formatCurrency(totalSelling)}`}
+                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                  />
+                </div>
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Total Micro Booking Value:</span>
+                    <span className="font-bold text-slate-800">{formatCurrency(totalSelling)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Payable via Link Now:</span>
+                    <span className="font-bold text-cyan-700">
+                      {formatCurrency(onlinePaymentAmount ? Number(onlinePaymentAmount) : totalSelling)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {createdResult && (
+          <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold text-emerald-900">
+                  {createdResult.collectionMethod === "offline"
+                    ? `Micro Booking #${createdResult.operationCode} Sent to Finance Approval`
+                    : `Micro Booking #${createdResult.operationCode} Created — Pay Link Ready`}
+                </p>
+                <p className="text-xs text-emerald-800 mt-0.5">
+                  {createdResult.collectionMethod === "offline"
+                    ? `Payment of ${formatCurrency(createdResult.paidSubmitted)} submitted for Finance verification. Booking will confirm once approved.`
+                    : `Client pay link generated for ${formatCurrency(createdResult.requestedOnline)} (Total ${formatCurrency(createdResult.totalSelling)}).`}
+                </p>
+              </div>
+            </div>
+            {(() => {
+              const payUrl = buildMicroClientPayUrl(createdResult.opId, createdResult.publicToken);
+              const waUrl = buildMicroWhatsAppUrl({
+                customerName: travellers[0]?.name || "Guest",
+                phone: guestPhone,
+                title: bookingTitle || "Micro Booking",
+                operationCode: createdResult.operationCode,
+                amount: createdResult.collectionMethod === "online_link" ? createdResult.requestedOnline : createdResult.totalSelling,
+                url: payUrl,
+                isQuote: false,
+              });
+              return (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(payUrl).catch(() => {});
+                      alert("Client payment link copied!");
+                    }}
+                    className="px-3 py-2 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-xs font-bold hover:bg-emerald-100"
+                  >
+                    Copy Client Link
+                  </button>
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-2 rounded-xl bg-green-600 text-white text-xs font-bold hover:bg-green-700"
+                  >
+                    Send on WhatsApp
+                  </a>
+                  {createdResult.collectionMethod === "offline" && (
+                    <Link
+                      href="/finance-approvals"
+                      className="px-3 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700"
+                    >
+                      Open Finance Approvals →
+                    </Link>
+                  )}
+                  <Link
+                    href={`/operations/${createdResult.opId}`}
+                    className="px-3 py-2 rounded-xl bg-cyan-600 text-white text-xs font-bold hover:bg-cyan-700"
+                  >
+                    Open in Ops →
+                  </Link>
+                  <Link
+                    href={sourceEnquiryId ? `/enquiries/${sourceEnquiryId}` : "/micro-bookings"}
+                    className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                  >
+                    Done
+                  </Link>
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
         {/* Footer Actions */}
+        {!createdResult && (
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100">
           <div className="flex items-center gap-2">
             {currentTabIdx > 0 && (
@@ -2630,6 +2947,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             </button>
           </div>
         </div>
+        )}
       </form>
     </div>
   );
