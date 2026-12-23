@@ -1897,11 +1897,47 @@ function EnquiriesContent() {
                           <span className="font-mono text-[11px] font-bold text-cyan-800 bg-cyan-50 border border-cyan-200/80 px-1.5 py-0.5 rounded shadow-2xs">
                             {e.enquiryId || `ENQ-${String(e._id).slice(-6).toUpperCase()}`}
                           </span>
-                          {e.status === "converted" && e.unifiedBookingId && (
-                            <span className="font-mono text-[11px] font-bold text-purple-800 bg-purple-50 border border-purple-200/80 px-1.5 py-0.5 rounded shadow-2xs flex items-center gap-1" title="Unified Booking ID">
-                              <span>🎫 {e.unifiedBookingId}</span>
-                            </span>
-                          )}
+                          {(() => {
+                            const codes: string[] = [];
+                            const seen = new Set<string>();
+                            for (const b of e.linkedBookings || []) {
+                              if (b.bookingStatus === "cancelled") continue;
+                              const code = b.bookingId || String(b._id).slice(-6).toUpperCase();
+                              if (!seen.has(code)) {
+                                seen.add(code);
+                                codes.push(code);
+                              }
+                            }
+                            for (const m of e.linkedMicroOperations || []) {
+                              if (m.status === "cancelled" || m.status === "planning" || m.microMeta?.bookingMode === "quote") continue;
+                              if (m.operationId && !seen.has(m.operationId)) {
+                                seen.add(m.operationId);
+                                codes.push(m.operationId);
+                              }
+                            }
+                            if (codes.length === 0 && e.status === "converted" && e.unifiedBookingId) {
+                              codes.push(e.unifiedBookingId);
+                            }
+                            if (codes.length === 0) return null;
+                            return (
+                              <>
+                                {codes.length > 1 && (
+                                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shadow-2xs">
+                                    {codes.length} Bookings
+                                  </span>
+                                )}
+                                {codes.map((code) => (
+                                  <span
+                                    key={code}
+                                    className="font-mono text-[11px] font-bold text-purple-800 bg-purple-50 border border-purple-200/80 px-1.5 py-0.5 rounded shadow-2xs flex items-center gap-1"
+                                    title="Linked Booking ID"
+                                  >
+                                    <span>🎫 {code}</span>
+                                  </span>
+                                ))}
+                              </>
+                            );
+                          })()}
                           <p className={`text-sm font-bold ${e.status === "closed" ? "text-red-950" : "text-slate-800"}`}>
                             {e.firstName} {e.lastName || ""}
                           </p>

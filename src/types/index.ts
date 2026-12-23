@@ -138,6 +138,26 @@ export interface EnquiryTimelineEvent {
   meta?: Record<string, any>;
 }
 
+export interface LinkedBookingSummary {
+  _id: string;
+  bookingId: string;
+  package?: { _id: string; name: string; slug?: string; customDestinationText?: string } | string;
+  destination?: { _id: string; name: string } | string;
+  enquiry?: string;
+  travelDate?: string;
+  returnDate?: string;
+  totalAmount: number;
+  paidAmount?: number;
+  bookingStatus?: string;
+  paymentStatus?: string;
+  paymentFinanceStatus?: string;
+  paymentLinkToken?: string;
+  paymentLinkAmount?: number;
+  bookingSource?: string;
+  operation?: { _id: string; operationId: string; status?: string } | null;
+  createdAt?: string;
+}
+
 export interface Enquiry {
   _id: string;
   type: "general" | "booking" | "support" | "callback" | "group-quote";
@@ -198,7 +218,9 @@ export interface Enquiry {
   lostReason?: string;
   lostReasonOtherText?: string;
   conversionValue?: number;
-  bookingRef?: { _id?: string; bookingId: string; totalAmount: number; bookingStatus?: string; paymentFinanceStatus?: string; paymentStatus?: string } | string;
+  bookingRef?: { _id?: string; bookingId: string; totalAmount: number; paidAmount?: number; bookingStatus?: string; paymentFinanceStatus?: string; paymentStatus?: string; paymentLinkToken?: string; paymentLinkAmount?: number } | string;
+  linkedBookings?: LinkedBookingSummary[];
+  customerBookings?: LinkedBookingSummary[];
   travellerCount?: number;
   adultCount?: number;
   childCount?: number;
@@ -221,6 +243,7 @@ export interface Enquiry {
     publicToken?: string;
     createdAt?: string;
   }>;
+  customerMicroOperations?: Enquiry["linkedMicroOperations"];
   callLog: CallLogEntry[];
   lastContactedAt?: string;
   createdAt: string;

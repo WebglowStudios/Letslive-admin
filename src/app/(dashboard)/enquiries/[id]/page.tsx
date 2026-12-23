@@ -1355,11 +1355,25 @@ function OfflineBookingModal({
           {/* ── Section 1: Customer Account ── */}
           <div>
             <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">1. Customer Account</p>
-            {(enquiry as any).bookingRef && typeof (enquiry as any).bookingRef === 'object' && (enquiry as any).bookingRef.bookingStatus === 'pending' && (
-              <div className="mb-3 p-3 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900">
-                Note: Booking <strong>#{(enquiry as any).bookingRef.bookingId}</strong> is already pending payment on this enquiry. Submitting below will replace the pending booking reference with a new one.
-              </div>
-            )}
+            {(() => {
+              const matchedPending = (enquiry.linkedBookings || []).find((b) => {
+                const bPkgId = typeof b.package === "object" ? b.package?._id : b.package;
+                return bPkgId === form.packageId && b.bookingStatus === "pending";
+              }) || (
+                !enquiry.linkedBookings?.length &&
+                (enquiry as any).bookingRef &&
+                typeof (enquiry as any).bookingRef === "object" &&
+                (enquiry as any).bookingRef.bookingStatus === "pending"
+                  ? (enquiry as any).bookingRef
+                  : null
+              );
+              if (!matchedPending) return null;
+              return (
+                <div className="mb-3 p-3 bg-cyan-50 border border-cyan-200 rounded-xl text-xs text-cyan-900">
+                  Note: Booking <strong>#{matchedPending.bookingId}</strong> is already pending payment for this itinerary.
+                </div>
+              );
+            })()}
             <div className="flex gap-2">
               <input
                 type="email"
@@ -2580,6 +2594,189 @@ export default function EnquiryDetailPage() {
   });
   const fullName = `${enquiry.firstName} ${enquiry.lastName || ""}`.trim();
 
+  type NormalizedEnquiryBooking = {
+    key: string;
+    kind: "package" | "micro";
+    id: string;
+    code: string;
+    href: string;
+    opHref?: string;
+    opCode?: string;
+    title: string;
+    packageId?: string;
+    totalAmount: number;
+    paidAmount: number;
+    bookingStatus?: string;
+    paymentStatus?: string;
+    paymentFinanceStatus?: string;
+    paymentLinkToken?: string;
+    paymentLinkAmount?: number;
+    createdAt?: string;
+    isCancelled: boolean;
+    isConfirmed: boolean;
+    cardBg: string;
+    titleColor: string;
+    titleText: string;
+    badgeBg: string;
+    badgeText: string;
+  };
+
+  const classifyPackageBooking = (b: any): NormalizedEnquiryBooking => {
+    const isPendingFinance = b.paymentFinanceStatus === "pending_approval";
+    const isRejected = b.paymentFinanceStatus === "rejected";
+    const isCancelled = b.bookingStatus === "cancelled";
+    const isConfirmed =
+      !isCancelled &&
+      (b.bookingStatus === "confirmed" ||
+        b.bookingStatus === "staff-confirmed" ||
+        b.bookingStatus === "vendor-confirmed" ||
+        b.bookingStatus === "completed" ||
+        b.bookingStatus === "in-progress" ||
+        b.paymentStatus === "paid" ||
+        b.paymentStatus === "partial");
+
+    let cardBg = "bg-amber-50/70 border-amber-200";
+    let titleColor = "text-amber-800";
+    let titleText = "Booking Awaiting Payment";
+    let badgeBg = "bg-amber-100 text-amber-800 border-amber-300";
+    let badgeText = "Payment Pending";
+
+    if (isPendingFinance) {
+      cardBg = "bg-amber-50 border-amber-200";
+      titleColor = "text-amber-800";
+      titleText = "Pending Finance Approval";
+      badgeBg = "bg-amber-200 text-amber-800 border-amber-300";
+      badgeText = "Pending Approval";
+    } else if (isRejected) {
+      cardBg = "bg-rose-50 border-rose-200";
+      titleColor = "text-rose-700";
+      titleText = "Payment Disapproved";
+      badgeBg = "bg-rose-100 text-rose-700 border-rose-300";
+      badgeText = "Disapproved";
+    } else if (isCancelled) {
+      cardBg = "bg-slate-50 border-slate-200";
+      titleColor = "text-slate-600";
+      titleText = "Booking Cancelled";
+      badgeBg = "bg-slate-200 text-slate-700 border-slate-300";
+      badgeText = "Cancelled";
+    } else if (isConfirmed) {
+      cardBg = "bg-emerald-50 border-emerald-200";
+      titleColor = "text-emerald-700";
+      titleText = "Package Booking";
+      badgeBg = "bg-emerald-100 text-emerald-800 border-emerald-300";
+      badgeText =
+        b.bookingStatus === "completed"
+          ? "Completed"
+          : b.bookingStatus === "vendor-confirmed"
+            ? "Vendor Confirmed"
+            : "Confirmed";
+    }
+
+    const pkgObj = typeof b.package === "object" ? b.package : null;
+    const destObj = typeof b.destination === "object" ? b.destination : null;
+    const pkgId = pkgObj?._id || (typeof b.package === "string" ? b.package : undefined);
+    const title = pkgObj?.name || destObj?.name || (typeof b.destination === "string" ? b.destination : "") || "Package Booking";
+
+    return {
+      key: `pkg-${b._id || b.bookingId}`,
+      kind: "package",
+      id: String(b._id || b.bookingId),
+      code: b.bookingId || String(b._id).slice(-6).toUpperCase(),
+      href: `/bookings/${b._id || b.bookingId}`,
+      opHref: b.operation?._id ? `/operations/${b.operation._id}` : undefined,
+      opCode: b.operation?.operationId,
+      title,
+      packageId: pkgId ? String(pkgId) : undefined,
+      totalAmount: Number(b.totalAmount) || 0,
+      paidAmount: Number(b.paidAmount) || 0,
+      bookingStatus: b.bookingStatus,
+      paymentStatus: b.paymentStatus,
+      paymentFinanceStatus: b.paymentFinanceStatus,
+      paymentLinkToken: b.paymentLinkToken,
+      paymentLinkAmount: b.paymentLinkAmount,
+      createdAt: b.createdAt,
+      isCancelled,
+      isConfirmed,
+      cardBg,
+      titleColor,
+      titleText,
+      badgeBg,
+      badgeText,
+    };
+  };
+
+  const classifyMicroBooking = (m: any): NormalizedEnquiryBooking => {
+    const isCancelled = m.status === "cancelled";
+    const isConfirmed = !isCancelled && m.status !== "planning" && m.microMeta?.bookingMode !== "quote";
+    let cardBg = "bg-indigo-50/60 border-indigo-200";
+    let titleColor = "text-indigo-800";
+    let titleText = "Micro Booking";
+    let badgeBg = "bg-indigo-100 text-indigo-800 border-indigo-300";
+    let badgeText = m.status === "completed" ? "Completed" : m.status === "booked" ? "Confirmed" : String(m.status || "Booked");
+
+    if (isCancelled) {
+      cardBg = "bg-slate-50 border-slate-200";
+      titleColor = "text-slate-600";
+      titleText = "Micro Booking Cancelled";
+      badgeBg = "bg-slate-200 text-slate-700 border-slate-300";
+      badgeText = "Cancelled";
+    } else if (isConfirmed) {
+      cardBg = "bg-emerald-50 border-emerald-200";
+      titleColor = "text-emerald-700";
+      badgeBg = "bg-emerald-100 text-emerald-800 border-emerald-300";
+    }
+
+    return {
+      key: `micro-${m._id}`,
+      kind: "micro",
+      id: String(m._id),
+      code: m.operationId,
+      href: `/micro-bookings/ops/${m._id}`,
+      opHref: `/operations/${m._id}`,
+      opCode: m.operationId,
+      title: m.microMeta?.title || m.destination || "Micro Booking",
+      totalAmount: Number(m.sellingPrice) || 0,
+      paidAmount: 0,
+      bookingStatus: m.status,
+      createdAt: m.createdAt,
+      isCancelled,
+      isConfirmed,
+      cardBg,
+      titleColor,
+      titleText,
+      badgeBg,
+      badgeText,
+    };
+  };
+
+  const pkgSourceList: any[] = Array.isArray(enquiry.linkedBookings) && enquiry.linkedBookings.length > 0
+    ? [...enquiry.linkedBookings]
+    : [];
+  if (enquiry.bookingRef && typeof enquiry.bookingRef === "object") {
+    const refId = String(enquiry.bookingRef._id || enquiry.bookingRef.bookingId);
+    if (!pkgSourceList.some((b) => String(b._id || b.bookingId) === refId)) {
+      pkgSourceList.push(enquiry.bookingRef);
+    }
+  }
+
+  const confirmedMicroList = (enquiry.linkedMicroOperations || []).filter(
+    (m) => m.status !== "planning" && m.microMeta?.bookingMode !== "quote"
+  );
+
+  const unifiedBookings: NormalizedEnquiryBooking[] = [
+    ...pkgSourceList.map(classifyPackageBooking),
+    ...confirmedMicroList.map(classifyMicroBooking),
+  ].sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
+
+  const activeUnifiedBookings = unifiedBookings.filter((b) => !b.isCancelled);
+  const confirmedUnifiedBookings = unifiedBookings.filter((b) => b.isConfirmed);
+  const customerOtherBookings: NormalizedEnquiryBooking[] = [
+    ...((enquiry.customerBookings || []).map(classifyPackageBooking)),
+    ...((enquiry.customerMicroOperations || [])
+      .filter((m) => m.status !== "planning" && m.microMeta?.bookingMode !== "quote")
+      .map(classifyMicroBooking)),
+  ].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+
   async function handleDelete() {
     if (window.confirm("Are you sure you want to permanently delete this enquiry? This action cannot be undone and will permanently remove this lead from the CRM.")) {
       try {
@@ -2732,10 +2929,30 @@ export default function EnquiryDetailPage() {
             <span className="font-mono text-xs font-bold text-cyan-800 bg-cyan-50 border border-cyan-200 px-2 py-0.5 rounded shadow-2xs">
               {enquiry.enquiryId || `ENQ-${String(enquiry._id).slice(-6).toUpperCase()}`}
             </span>
-            {enquiry.status === "converted" && enquiry.unifiedBookingId && (
-              <span className="font-mono text-xs font-bold text-purple-800 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded shadow-2xs flex items-center gap-1" title="Master Unified Booking ID">
-                🎫 Unified Trip ID: {enquiry.unifiedBookingId}
-              </span>
+            {activeUnifiedBookings.length > 0 ? (
+              <>
+                {confirmedUnifiedBookings.length > 1 && (
+                  <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded shadow-2xs">
+                    {confirmedUnifiedBookings.length} Confirmed Bookings
+                  </span>
+                )}
+                {activeUnifiedBookings.map((b) => (
+                  <Link
+                    key={b.key}
+                    href={b.href}
+                    className="font-mono text-xs font-bold text-purple-800 bg-purple-50 hover:bg-purple-100 border border-purple-200 px-2 py-0.5 rounded shadow-2xs flex items-center gap-1 transition-colors"
+                    title={`${b.title} (${b.badgeText})`}
+                  >
+                    🎫 {b.code}
+                  </Link>
+                ))}
+              </>
+            ) : (
+              enquiry.status === "converted" && enquiry.unifiedBookingId && (
+                <span className="font-mono text-xs font-bold text-purple-800 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded shadow-2xs flex items-center gap-1" title="Master Unified Booking ID">
+                  🎫 Unified Trip ID: {enquiry.unifiedBookingId}
+                </span>
+              )
             )}
             <span className="text-sm text-slate-700 font-semibold">{fullName}</span>
             <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${STATUS_COLORS[enquiry.status] || ""}`}>
@@ -3038,14 +3255,28 @@ export default function EnquiryDetailPage() {
                           <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
                             Linked Itineraries ({enquiry.linkedItineraries.length})
                           </p>
-                          {enquiry.linkedItineraries.map((pkg) => (
+                          {enquiry.linkedItineraries.map((pkg) => {
+                            const matchedBooking = activeUnifiedBookings.find(
+                              (b) => b.kind === "package" && b.packageId === String(pkg._id)
+                            );
+                            return (
                             <div key={pkg._id} className="flex flex-col gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl hover:border-slate-300 transition-colors">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex items-start gap-1.5 min-w-0">
                                   <Package size={14} className="shrink-0 text-cyan-600 mt-0.5" />
-                                  <p className="text-xs font-semibold text-slate-800 leading-snug line-clamp-2" title={pkg.name}>
-                                    {pkg.name}
-                                  </p>
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-slate-800 leading-snug line-clamp-2" title={pkg.name}>
+                                      {pkg.name}
+                                    </p>
+                                    {matchedBooking && (
+                                      <Link
+                                        href={matchedBooking.href}
+                                        className="inline-flex items-center gap-1 mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded hover:bg-emerald-100"
+                                      >
+                                        <CheckCircle size={10} /> Booked #{matchedBooking.code} ({matchedBooking.badgeText})
+                                      </Link>
+                                    )}
+                                  </div>
                                 </div>
                                 {pkg.price ? (
                                   <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 shrink-0 whitespace-nowrap">
@@ -3054,7 +3285,16 @@ export default function EnquiryDetailPage() {
                                 ) : null}
                               </div>
 
-                              {/* Primary Action: Book Offline */}
+                              {/* Primary Action: View existing booking or Book Offline */}
+                              {matchedBooking ? (
+                                <Link
+                                  href={matchedBooking.href}
+                                  className="w-full flex items-center justify-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white py-1.5 px-3 rounded-lg font-bold shadow-xs transition-colors"
+                                >
+                                  <CheckCircle size={13} />
+                                  <span>View Booking #{matchedBooking.code}</span>
+                                </Link>
+                              ) : (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -3072,6 +3312,7 @@ export default function EnquiryDetailPage() {
                                 <Banknote size={13} className="text-emerald-600" />
                                 <span>Book Offline</span>
                               </button>
+                              )}
 
                               {/* Secondary Actions Toolbar */}
                               <div className="flex flex-wrap gap-1.5 pt-1.5 border-t border-slate-200/60">
@@ -3125,7 +3366,8 @@ export default function EnquiryDetailPage() {
                                 </button>
                               </div>
                             </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       ) : enquiry.packageName && (
                         <div className="flex flex-col gap-2 mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
@@ -3395,63 +3637,83 @@ export default function EnquiryDetailPage() {
               )}
             </div>
 
-            {/* Booking ref */}
-            {enquiry.bookingRef && typeof enquiry.bookingRef === "object" && (() => {
-              const bRef = enquiry.bookingRef;
-              const isPendingFinance = bRef.paymentFinanceStatus === 'pending_approval';
-              const isRejected = bRef.paymentFinanceStatus === 'rejected';
-              const isConfirmed = bRef.bookingStatus === 'confirmed' || bRef.bookingStatus === 'staff-confirmed' || bRef.paymentStatus === 'paid' || bRef.paymentStatus === 'partial';
-              const isCancelled = bRef.bookingStatus === 'cancelled';
-
-              let cardBg = 'bg-amber-50/70 border-amber-200';
-              let titleColor = 'text-amber-800';
-              let titleText = 'Booking Awaiting Payment';
-              let badgeBg = 'bg-amber-100 text-amber-800 border-amber-300';
-              let badgeText = 'Payment Pending';
-
-              if (isPendingFinance) {
-                cardBg = 'bg-amber-50 border-amber-200';
-                titleColor = 'text-amber-800';
-                titleText = 'Booking Pending Finance Approval';
-                badgeBg = 'bg-amber-200 text-amber-800 border-amber-300';
-                badgeText = 'Pending Approval';
-              } else if (isRejected) {
-                cardBg = 'bg-rose-50 border-rose-200';
-                titleColor = 'text-rose-700';
-                titleText = 'Booking Payment Disapproved';
-                badgeBg = 'bg-rose-100 text-rose-700 border-rose-300';
-                badgeText = 'Disapproved';
-              } else if (isCancelled) {
-                cardBg = 'bg-slate-50 border-slate-200';
-                titleColor = 'text-slate-600';
-                titleText = 'Booking Cancelled';
-                badgeBg = 'bg-slate-200 text-slate-700 border-slate-300';
-                badgeText = 'Cancelled';
-              } else if (isConfirmed) {
-                cardBg = 'bg-emerald-50 border-emerald-200';
-                titleColor = 'text-emerald-700';
-                titleText = 'Converted Booking';
-                badgeBg = 'bg-emerald-100 text-emerald-800 border-emerald-300';
-                badgeText = 'Confirmed';
-              }
-
-              return (
-                <div className={`rounded-2xl border p-4 ${cardBg}`}>
-                  <div className="flex items-center justify-between mb-1">
-                    <p className={`text-xs font-semibold ${titleColor}`}>
-                      {titleText}
-                    </p>
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${badgeBg}`}>
-                      {badgeText}
+            {/* All Bookings on this Enquiry */}
+            {unifiedBookings.length > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    Bookings ({unifiedBookings.length})
+                  </p>
+                  {activeUnifiedBookings.length > 1 && (
+                    <span className="text-[11px] font-bold text-emerald-700">
+                      Total: {formatCurrency(activeUnifiedBookings.reduce((sum, b) => sum + b.totalAmount, 0))}
                     </span>
-                  </div>
-                  <Link href={`/bookings/${bRef._id || bRef.bookingId}`} className="text-sm font-bold text-slate-800 hover:text-cyan-600 hover:underline block">
-                    {bRef.bookingId}
-                  </Link>
-                  <p className="text-xs text-slate-500 mt-0.5">{formatCurrency(bRef.totalAmount)}</p>
+                  )}
                 </div>
-              );
-            })()}
+                <div className="space-y-2">
+                  {unifiedBookings.map((b) => (
+                    <div key={b.key} className={`rounded-xl border p-3 ${b.cardBg}`}>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <p className={`text-[11px] font-semibold ${b.titleColor}`}>
+                          {b.titleText}
+                        </p>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${b.badgeBg}`}>
+                          {b.badgeText}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <Link href={b.href} className="text-sm font-bold text-slate-800 hover:text-cyan-600 hover:underline font-mono">
+                          {b.code}
+                        </Link>
+                        {b.opHref && (
+                          <Link href={b.opHref} className="text-[10px] font-bold text-cyan-700 hover:underline shrink-0">
+                            Ops →
+                          </Link>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-600 line-clamp-1 mt-0.5" title={b.title}>{b.title}</p>
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
+                        <span className="font-semibold text-slate-700">{formatCurrency(b.totalAmount)}</span>
+                        {b.kind === "package" && b.paidAmount > 0 && (
+                          <span className="text-emerald-700 font-medium">
+                            Paid: {formatCurrency(b.paidAmount)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Customer's Other Bookings (across other enquiries / direct) */}
+            {customerOtherBookings.length > 0 && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                  Other Customer Bookings ({customerOtherBookings.length})
+                </p>
+                <div className="space-y-1.5">
+                  {customerOtherBookings.map((b) => (
+                    <Link
+                      key={`other-${b.key}`}
+                      href={b.href}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold font-mono text-slate-800">{b.code}</p>
+                        <p className="text-[11px] text-slate-500 line-clamp-1">{b.title}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-xs font-bold text-slate-700">{formatCurrency(b.totalAmount)}</p>
+                        <span className={`inline-block text-[9px] font-bold px-1.5 py-0.2 rounded border ${b.badgeBg}`}>
+                          {b.badgeText}
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* ─── CENTER: Timeline / Activity Feed ─────────────────────────── */}
@@ -3814,115 +4076,123 @@ export default function EnquiryDetailPage() {
                 <Send size={16} /> Send Booking Link
               </button>
 
-              {/* Ready-to-pay client link banner if a pending booking already has a token */}
-              {(() => {
-                const br = (enquiry as any).bookingRef;
-                if (!br || typeof br !== 'object' || !br._id || !br.paymentLinkToken || br.paymentStatus === 'paid' || br.bookingStatus === 'cancelled') return null;
-                const dueAmt = Math.max(0, (Number(br.totalAmount) || 0) - (Number(br.paidAmount) || 0));
-                if (dueAmt <= 0 || br.paymentFinanceStatus === 'pending_approval') return null;
-                const reqAmt = br.paymentLinkAmount && br.paymentLinkAmount > 0 && br.paymentLinkAmount <= dueAmt
-                  ? br.paymentLinkAmount
-                  : dueAmt;
-                const payUrl = buildClientPayBookingUrl(br._id, br.paymentLinkToken);
-                const waUrl = buildClientPayWhatsAppUrl({
-                  customerName: fullName,
-                  phone: enquiry.phone,
-                  packageName: enquiry.packageName || 'Holiday Package',
-                  bookingCode: br.bookingId,
-                  amount: reqAmt,
-                  url: payUrl,
-                });
-                return (
-                  <div className="p-3 bg-cyan-50 border border-cyan-200 rounded-xl space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-cyan-900">
-                        Client Pay Link Ready {br.bookingId ? `(#${br.bookingId})` : ''}
-                      </span>
-                      <span className="text-[11px] font-extrabold text-cyan-800">
-                        ₹{reqAmt.toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(payUrl).catch(() => {});
-                          alert("Client payment link copied!");
-                        }}
-                        className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 bg-white border border-cyan-300 text-cyan-800 rounded-lg text-[11px] font-semibold hover:bg-cyan-100"
-                      >
-                        <Copy size={11} /> Copy Link
-                      </button>
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 bg-green-600 text-white rounded-lg text-[11px] font-semibold hover:bg-green-700"
-                      >
-                        <MessageCircle size={11} /> WhatsApp
-                      </a>
-                    </div>
-                    <Link
-                      href={`/bookings/${br._id}`}
-                      className="block text-center text-[11px] font-semibold text-cyan-700 hover:underline pt-0.5"
-                    >
-                      Open Booking Details →
-                    </Link>
-                  </div>
-                );
-              })()}
-
-              {/* Fill Booking Info / Offline Booking / Pay Link — block duplicates if booking is already committed */}
-              {(() => {
-                const br = (enquiry as any).bookingRef;
-                const hasCommittedBooking = Boolean(
-                  enquiry.status === 'converted' ||
-                  (br && typeof br === 'object' && br.bookingStatus !== 'cancelled' && (
-                    br.bookingStatus !== 'pending' ||
-                    (Number(br.paidAmount) || 0) > 0 ||
-                    br.paymentFinanceStatus === 'pending_approval'
-                  ))
-                );
-                if (hasCommittedBooking && br && typeof br === 'object' && br._id) {
+              {/* Ready-to-pay client link banners for any pending booking with an active token */}
+              {activeUnifiedBookings
+                .filter((b) => {
+                  if (b.kind !== "package" || !b.paymentLinkToken || b.paymentStatus === "paid" || b.isCancelled) return false;
+                  const dueAmt = Math.max(0, b.totalAmount - b.paidAmount);
+                  return dueAmt > 0 && b.paymentFinanceStatus !== "pending_approval";
+                })
+                .map((b) => {
+                  const dueAmt = Math.max(0, b.totalAmount - b.paidAmount);
+                  const reqAmt =
+                    b.paymentLinkAmount && b.paymentLinkAmount > 0 && b.paymentLinkAmount <= dueAmt
+                      ? b.paymentLinkAmount
+                      : dueAmt;
+                  const payUrl = buildClientPayBookingUrl(b.id, b.paymentLinkToken!);
+                  const waUrl = buildClientPayWhatsAppUrl({
+                    customerName: fullName,
+                    phone: enquiry.phone,
+                    packageName: b.title || enquiry.packageName || "Holiday Package",
+                    bookingCode: b.code,
+                    amount: reqAmt,
+                    url: payUrl,
+                  });
                   return (
-                    <Link
-                      href={`/bookings/${br._id}`}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-3 border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-semibold hover:bg-emerald-100 transition-colors"
-                    >
-                      <CheckCircle size={16} /> View Booking #{br.bookingId || ''} →
-                    </Link>
+                    <div key={`paylink-${b.key}`} className="p-3 bg-cyan-50 border border-cyan-200 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-cyan-900">
+                          Client Pay Link Ready (#{b.code})
+                        </span>
+                        <span className="text-[11px] font-extrabold text-cyan-800">
+                          ₹{reqAmt.toLocaleString("en-IN")}
+                        </span>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(payUrl).catch(() => {});
+                            alert("Client payment link copied!");
+                          }}
+                          className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 bg-white border border-cyan-300 text-cyan-800 rounded-lg text-[11px] font-semibold hover:bg-cyan-100"
+                        >
+                          <Copy size={11} /> Copy Link
+                        </button>
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 bg-green-600 text-white rounded-lg text-[11px] font-semibold hover:bg-green-700"
+                        >
+                          <MessageCircle size={11} /> WhatsApp
+                        </a>
+                      </div>
+                      <Link
+                        href={b.href}
+                        className="block text-center text-[11px] font-semibold text-cyan-700 hover:underline pt-0.5"
+                      >
+                        Open Booking Details →
+                      </Link>
+                    </div>
                   );
-                }
-                return (
-                  <button
-                    onClick={() => {
-                      let selectedPackage: { _id: string; name: string; isInternational?: boolean; price?: number } | null = null;
-                      if (enquiry.linkedItineraries && enquiry.linkedItineraries.length > 0) {
-                        const firstLinked = enquiry.linkedItineraries[0];
-                        selectedPackage = { 
-                          _id: firstLinked._id, 
-                          name: firstLinked.name, 
-                          price: firstLinked.price,
-                          isInternational: (firstLinked as any).isInternational 
-                        };
-                      } else if (enquiry.package && typeof enquiry.package === 'object') {
-                        selectedPackage = { 
-                          _id: (enquiry.package as any)._id, 
-                          name: (enquiry.package as any).name || enquiry.packageName || 'Package', 
-                          price: (enquiry.package as any).price,
-                          isInternational: (enquiry.package as any).isInternational 
-                        };
-                      }
-                      setOfflinePrefilledPackage(selectedPackage);
-                      setShowOfflineModal(true);
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-3 border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-semibold hover:bg-emerald-100 transition-colors text-left"
-                  >
-                    <Banknote size={16} className="shrink-0" />
-                    <span>Fill Booking &amp; Send Pay Link</span>
-                  </button>
-                );
-              })()}
+                })}
+
+              {/* Quick links for active bookings + create offline / pay-link booking button */}
+              {activeUnifiedBookings.length > 0 && (
+                <div className="space-y-1.5">
+                  {activeUnifiedBookings.map((b) => (
+                    <Link
+                      key={`action-${b.key}`}
+                      href={b.href}
+                      className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-xl text-xs font-semibold hover:bg-emerald-100 transition-colors"
+                    >
+                      <span className="flex items-center gap-1.5 truncate">
+                        <CheckCircle size={14} className="shrink-0" />
+                        <span className="truncate">View {b.code}</span>
+                      </span>
+                      <span className="text-[10px] font-bold shrink-0">{b.badgeText} →</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              <button
+                onClick={() => {
+                  const bookedPkgIds = new Set(
+                    activeUnifiedBookings.filter((b) => b.kind === "package" && b.packageId).map((b) => b.packageId)
+                  );
+                  let selectedPackage: { _id: string; name: string; isInternational?: boolean; price?: number } | null = null;
+                  if (enquiry.linkedItineraries && enquiry.linkedItineraries.length > 0) {
+                    const nextUnbooked =
+                      enquiry.linkedItineraries.find((it) => !bookedPkgIds.has(String(it._id))) ||
+                      enquiry.linkedItineraries[0];
+                    selectedPackage = {
+                      _id: nextUnbooked._id,
+                      name: nextUnbooked.name,
+                      price: nextUnbooked.price,
+                      isInternational: (nextUnbooked as any).isInternational,
+                    };
+                  } else if (enquiry.package && typeof enquiry.package === "object") {
+                    selectedPackage = {
+                      _id: (enquiry.package as any)._id,
+                      name: (enquiry.package as any).name || enquiry.packageName || "Package",
+                      price: (enquiry.package as any).price,
+                      isInternational: (enquiry.package as any).isInternational,
+                    };
+                  }
+                  setOfflinePrefilledPackage(selectedPackage);
+                  setShowOfflineModal(true);
+                }}
+                className="w-full flex items-center gap-3 px-4 py-3 border border-emerald-200 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-semibold hover:bg-emerald-100 transition-colors text-left"
+              >
+                <Banknote size={16} className="shrink-0" />
+                <span>
+                  {activeUnifiedBookings.length > 0
+                    ? "Create Another Booking / Pay Link"
+                    : "Fill Booking & Send Pay Link"}
+                </span>
+              </button>
 
               {/* Convert to Booking */}
               {enquiry.status !== "converted" && enquiry.status !== "closed" && (
