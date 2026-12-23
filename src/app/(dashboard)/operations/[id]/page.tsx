@@ -89,7 +89,7 @@ interface Activity {
   transfers?: ActivityTransfer[];
 }
 interface CPayment { _id: string; milestone: string; category?: 'all' | 'flight' | 'hotel' | 'land' | 'visa' | 'insurance' | 'misc'; amount: number; paidAmount: number; dueDate: string; paidDate: string; status: string; financeStatus: string; paymentLinkEnabled: boolean; paymentLink: string; paymentMode: string; transactionId: string; remarks?: string; _isManual?: boolean; booking?: any; }
-interface OpData { _id: string; operationId: string; operationCategory?: "package" | "micro"; microServiceTypes?: string[]; publicToken?: string; microMeta?: { bookingMode?: string; title?: string; sourceEnquiryId?: string; travellers?: any[]; notes?: string; placeOfSupply?: string; customerGstin?: string; billingAddress?: string }; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; flightManualOverride?: boolean; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; paymentHistory?: { amount: number; method: string; transactionId?: string; date: string; status: string }[]; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
+interface OpData { _id: string; operationId: string; operationCategory?: "package" | "micro"; microServiceTypes?: string[]; publicToken?: string; microMeta?: { bookingMode?: string; title?: string; isInternational?: boolean; panCard?: string; sourceEnquiryId?: string; travellers?: any[]; notes?: string; placeOfSupply?: string; customerGstin?: string; billingAddress?: string }; departureId?: string; priceUnit?: string; customPricing?: { flightPrice?: number; flightManualOverride?: boolean; hotelPrice?: number; landPrice?: number; visaPrice?: number; insurancePrice?: number; }; advanceAllotments?: { flight?: number; hotel?: number; land?: number; visa?: number; insurance?: number; misc?: number; }; booking?: { _id: string; bookingId: string; brand?: string; paymentStatus: string; totalAmount?: number; paidAmount?: number; paymentHistory?: { amount: number; method: string; transactionId?: string; date: string; status: string }[]; dateChangeHistory?: { oldDate: string; newDate: string; reason: string; changedAt: string }[]; selectedHotelOptions?: any[]; hotelUpgradeTotal?: number; package?: { _id: string; name: string; slug: string; price?: number; isCustom: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; travellers?: { adults?: number; children?: number; infants?: number }; travellersDetails?: any[]; primaryTraveller?: { firstName: string; lastName: string; email: string; phone: string; panCard: string; passportNumber?: string; passportExpiry?: string; issuingCountry?: string; dob?: string; gender?: string; age?: number } }; bookings?: any[]; package?: { _id: string; name: string; slug: string; price?: number; isCustom?: boolean; description?: string; itinerary?: any[]; stays?: any[]; adultCount?: number; childCount?: number; priceUnit?: string; isInternational?: boolean; visaIncluded?: boolean; flightsIncluded?: boolean; trainsIncluded?: boolean; hideTrainInfo?: boolean; flightPrice?: number; landCost?: number; hotelPrice?: number; activityPrice?: number; transferPrice?: number; activityAndTransportPrice?: number; mergeHotelAndActivity?: boolean; flights?: any[]; }; customer: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }; customers: { name: string; email: string; phone: string; pax: number; adults?: number; children?: number }[]; destination: string; travelDates: { start: string; end: string }; assignedTo?: { _id?: string; firstName: string; lastName: string }; salesperson?: { _id?: string; firstName: string; lastName: string }; sellingPrice: number; totalVendorCost: number; visaCost?: number; visaPaymentStatus?: "pending" | "partial" | "paid"; visaPaidAmount?: number; insuranceCost?: number; insurancePaymentStatus?: "pending" | "partial" | "paid"; insurancePaidAmount?: number; miscCharges?: { label: string; amount: number; isVendorCost: boolean }[]; miscTotal?: number; grossProfit: number; profitPercentage: number; incentiveAmount?: number; status: string; }
 
 const getWebsiteBaseUrl = (_brand?: string, _bookingId?: string, _operationId?: string) => {
   const envUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
@@ -1110,6 +1110,66 @@ export default function OperationDetailPage() {
     }
     setSavingPassenger(true);
     try {
+      const calculatedAge =
+        editPassengerData.age !== "" && !isNaN(Number(editPassengerData.age))
+          ? Number(editPassengerData.age)
+          : calculateAgeFromDob(editPassengerData.dob);
+
+      if (editPassengerData.bookingId === "__micro__") {
+        const currentMicroList = Array.isArray(op?.microMeta?.travellers) ? [...op!.microMeta!.travellers!] : [];
+        const idx = editPassengerData.detailsIndex;
+        if (idx < 0 || idx >= currentMicroList.length) {
+          alert("Passenger index not found");
+          return;
+        }
+        const passportNum = editPassengerData.passportNumber?.trim().toUpperCase() || undefined;
+        const panVal = editPassengerData.panCard?.trim().toUpperCase() || undefined;
+        currentMicroList[idx] = {
+          ...currentMicroList[idx],
+          name: editPassengerData.name.trim(),
+          type: editPassengerData.type || "adult",
+          gender: editPassengerData.gender || undefined,
+          dob: editPassengerData.dob || undefined,
+          age: calculatedAge !== undefined ? calculatedAge : undefined,
+          email: editPassengerData.email?.trim() || undefined,
+          phone: editPassengerData.phone?.trim() || undefined,
+          passportNumber: passportNum,
+          idNumber: passportNum,
+          passportExpiry: editPassengerData.passportExpiry || undefined,
+          issuingCountry: editPassengerData.issuingCountry?.trim() || undefined,
+          panCard: panVal,
+        };
+        const adultsCnt = Math.max(1, currentMicroList.filter((t: any) => t.type !== "child" && t.type !== "infant").length);
+        const childrenCnt = currentMicroList.filter((t: any) => t.type === "child").length;
+        const nextMicroMeta: any = {
+          ...(op?.microMeta || {}),
+          travellers: currentMicroList,
+          ...(idx === 0 && panVal !== undefined ? { panCard: panVal } : {}),
+        };
+        const microPatch: any = { microMeta: nextMicroMeta };
+        if (idx === 0) {
+          microPatch.customer = {
+            ...(op?.customer || {}),
+            name: currentMicroList[0].name,
+            email: currentMicroList[0].email ?? op?.customer?.email ?? "",
+            phone: currentMicroList[0].phone ?? op?.customer?.phone ?? "",
+            pax: currentMicroList.length,
+            adults: adultsCnt,
+            children: childrenCnt,
+          };
+          if (Array.isArray(op?.customers) && op!.customers.length > 0) {
+            const nextCustomers = [...op!.customers];
+            nextCustomers[0] = { ...nextCustomers[0], ...microPatch.customer };
+            microPatch.customers = nextCustomers;
+          }
+        }
+        await api.put(`/operations/${id}`, microPatch);
+        setEditPassengerModalOpen(false);
+        setEditPassengerData(null);
+        fetchAll();
+        return;
+      }
+
       const targetBooking =
         op?.bookings?.find((b: any) => b._id === editPassengerData.bookingId) || op?.booking;
       if (!targetBooking) {
@@ -1122,11 +1182,6 @@ export default function OperationDetailPage() {
         alert("Passenger index not found");
         return;
       }
-
-      const calculatedAge =
-        editPassengerData.age !== "" && !isNaN(Number(editPassengerData.age))
-          ? Number(editPassengerData.age)
-          : calculateAgeFromDob(editPassengerData.dob);
 
       updatedTravellers[idx] = {
         ...updatedTravellers[idx],
@@ -1503,6 +1558,21 @@ export default function OperationDetailPage() {
         });
       }
 
+      if (voucherTravellersDetails.length === 0 && Array.isArray(op?.microMeta?.travellers) && op!.microMeta!.travellers!.length > 0) {
+        op!.microMeta!.travellers!.forEach((t: any) => {
+          voucherTravellersDetails.push({
+            name: t.name,
+            type: t.type || "adult",
+            gender: t.gender,
+            dob: t.dob,
+            age: t.age,
+            phone: t.phone,
+            email: t.email,
+            passportNumber: t.passportNumber || t.idNumber,
+          });
+        });
+      }
+
       // Multi-layer fallback for Lead Guest Name & Travellers (prioritize updated primaryTraveller / customers[0] over stale legacy snapshot)
       const leadCust = (op?.customers && op.customers.length > 0 && op.customers[0]?.name?.trim())
         ? op.customers[0]
@@ -1569,7 +1639,7 @@ export default function OperationDetailPage() {
         paymentStatus: voucherPaymentStatus,
         totalAmount: voucherTotalAmount,
         paidAmount: voucherPaidAmount,
-        isInternational: op?.package?.isInternational ?? bkg?.package?.isInternational ?? pkgDataFull?.isInternational,
+        isInternational: op?.package?.isInternational ?? bkg?.package?.isInternational ?? pkgDataFull?.isInternational ?? op?.microMeta?.isInternational,
         visaIncluded: op?.package?.visaIncluded ?? bkg?.package?.visaIncluded ?? pkgDataFull?.visaIncluded,
         flightsIncluded: (op?.package?.flightsIncluded ?? bkg?.package?.flightsIncluded ?? pkgDataFull?.flightsIncluded) || pdfFlights.length > 0,
         trainsIncluded: (op?.package?.trainsIncluded ?? bkg?.package?.trainsIncluded ?? pkgDataFull?.trainsIncluded) || pdfTrains.length > 0,
@@ -1708,9 +1778,51 @@ export default function OperationDetailPage() {
         null
       );
 
-    if (modeToUse === "existing" && !targetBookingId) return alert("No booking linked to this operation. Cannot add passenger.");
+    if (modeToUse === "existing" && !targetBookingId && op?.operationCategory !== "micro") return alert("No booking linked to this operation. Cannot add passenger.");
     if (isGroupTour && modeToUse === "existing" && !linkedBookingId) return alert("Please select which booking group to add this passenger to.");
     if (modeToUse === "new" && !newPassengerEmail) return alert("Email is required for new bookings.");
+
+    if (!targetBookingId && op?.operationCategory === "micro") {
+      setAddingPassenger(true);
+      try {
+        const currentList = Array.isArray(op?.microMeta?.travellers) ? [...op.microMeta!.travellers!] : [];
+        const calcAge = newPassenger.age ? Number(newPassenger.age) : calculateAgeFromDob(newPassenger.dob);
+        const passportNum = newPassenger.passportNumber?.trim().toUpperCase() || undefined;
+        const nextList = [
+          ...currentList,
+          {
+            id: `T-${Date.now()}`,
+            name: newPassenger.name.trim(),
+            type: newPassenger.type || "adult",
+            ...(newPassenger.gender ? { gender: newPassenger.gender } : {}),
+            ...(newPassenger.dob ? { dob: newPassenger.dob } : {}),
+            ...(calcAge !== undefined ? { age: calcAge } : {}),
+            ...(newPassenger.passportNumber ? { passportNumber: passportNum, idNumber: passportNum } : {}),
+            ...(newPassenger.passportExpiry ? { passportExpiry: newPassenger.passportExpiry } : {}),
+            ...(newPassenger.issuingCountry ? { issuingCountry: newPassenger.issuingCountry.trim() } : {}),
+            ...(newPassenger.panCard ? { panCard: newPassenger.panCard.trim().toUpperCase() } : {}),
+          },
+        ];
+        const adultsCnt = Math.max(1, nextList.filter((t: any) => t.type !== "child" && t.type !== "infant").length);
+        const childrenCnt = nextList.filter((t: any) => t.type === "child").length;
+        const nextCustomers = Array.isArray(op.customers) && op.customers.length > 0
+          ? op.customers.map((c: any, idx: number) => idx === 0 ? { ...c, pax: nextList.length, adults: adultsCnt, children: childrenCnt } : c)
+          : undefined;
+        await api.put(`/operations/${id}`, {
+          microMeta: { ...(op.microMeta || {}), travellers: nextList },
+          customer: { ...(op.customer || {}), pax: nextList.length, adults: adultsCnt, children: childrenCnt },
+          ...(nextCustomers ? { customers: nextCustomers } : {}),
+        });
+        setPassengerModalOpen(false);
+        setNewPassenger({ name: "", age: "", dob: "", gender: "", type: "adult", passportNumber: "", passportExpiry: "", issuingCountry: "", panCard: "" });
+        fetchAll();
+      } catch (err: any) {
+        alert(err.response?.data?.message || "Failed to add guest");
+      } finally {
+        setAddingPassenger(false);
+      }
+      return;
+    }
 
     setAddingPassenger(true);
     try {
@@ -1753,6 +1865,18 @@ export default function OperationDetailPage() {
   const handleRemovePassenger = async (bookingId: string, index: number) => {
     if (!confirm("Remove this passenger?")) return;
     try {
+      if (bookingId === "__micro__") {
+        const currentList = Array.isArray(op?.microMeta?.travellers) ? [...op!.microMeta!.travellers!] : [];
+        currentList.splice(index, 1);
+        const adultsCnt = Math.max(1, currentList.filter((t: any) => t.type !== "child" && t.type !== "infant").length);
+        const childrenCnt = currentList.filter((t: any) => t.type === "child").length;
+        await api.put(`/operations/${id}`, {
+          microMeta: { ...(op?.microMeta || {}), travellers: currentList },
+          customer: { ...(op?.customer || {}), pax: Math.max(1, currentList.length), adults: adultsCnt, children: childrenCnt },
+        });
+        fetchAll();
+        return;
+      }
       const targetBooking = op?.bookings?.find((b: any) => b._id === bookingId) || op?.booking;
       if (!targetBooking) return;
       const updatedTravellers = [...(targetBooking.travellersDetails || [])];
@@ -2324,7 +2448,7 @@ export default function OperationDetailPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
               <div className="bg-white rounded-xl border border-slate-200 p-5 relative group">
-                {(op.booking || (op.bookings && op.bookings.length > 0)) && (() => {
+                {(op.booking || (op.bookings && op.bookings.length > 0) || op.operationCategory === "micro") && (() => {
                   const singleB = op.bookings && op.bookings.length > 0 ? op.bookings[0] : op.booking as any;
                   if (!singleB || (op.bookings && op.bookings.length > 1)) return null;
                   const prefill = (singleB as any).primaryTraveller || {
@@ -2656,7 +2780,7 @@ export default function OperationDetailPage() {
               </div>
             </div>
 
-            {(op.booking || (op.bookings && op.bookings.length > 0)) && (
+            {(op.booking || (op.bookings && op.bookings.length > 0) || op.operationCategory === "micro") && (
               <div className="bg-white rounded-xl border border-slate-200 p-5 mt-4">
                 <div className="flex justify-between items-center mb-4">
                   <div>
@@ -2881,6 +3005,47 @@ export default function OperationDetailPage() {
                                   ? undefined
                                   : () => handleRemovePassenger(singleBooking._id, detailsIdx)
                               }
+                            />
+                          );
+                        })}
+                      </div>
+                    );
+                  }
+                  // MICRO OPERATION: render travellers from op.microMeta.travellers
+                  if (op.operationCategory === "micro") {
+                    const microList = Array.isArray(op.microMeta?.travellers) && op.microMeta!.travellers!.length > 0
+                      ? op.microMeta!.travellers!
+                      : (op.customer?.name ? [{
+                          name: op.customer.name,
+                          email: op.customer.email,
+                          phone: op.customer.phone,
+                          type: "adult",
+                          panCard: op.microMeta?.panCard,
+                        }] : []);
+                    if (microList.length === 0) {
+                      return (
+                        <div className="text-center py-4 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                          <p className="text-xs text-slate-500">No passenger details added yet.</p>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {microList.map((t: any, idx: number) => {
+                          const normalized = {
+                            ...t,
+                            _isPrimary: idx === 0,
+                            email: t.email || (idx === 0 ? op.customer?.email : undefined),
+                            phone: t.phone || (idx === 0 ? op.customer?.phone : undefined),
+                            panCard: t.panCard || (idx === 0 ? op.microMeta?.panCard : undefined),
+                            passportNumber: t.passportNumber || t.idNumber,
+                          };
+                          return (
+                            <PassengerCard
+                              key={t.id || idx}
+                              t={normalized}
+                              onEdit={() => openEditPassengerModal("__micro__", idx, normalized)}
+                              onRemove={idx > 0 ? () => handleRemovePassenger("__micro__", idx) : undefined}
                             />
                           );
                         })}

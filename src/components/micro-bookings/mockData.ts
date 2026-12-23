@@ -20,8 +20,15 @@ export interface MicroTraveller {
   id: string;
   name: string;
   type: "adult" | "child" | "infant";
+  gender?: "male" | "female" | "other" | "";
+  dob?: string;
   age?: number;
   phone?: string;
+  email?: string;
+  panCard?: string;
+  passportNumber?: string;
+  passportExpiry?: string;
+  issuingCountry?: string;
   idNumber?: string;
 }
 

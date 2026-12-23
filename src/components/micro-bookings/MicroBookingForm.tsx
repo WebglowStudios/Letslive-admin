@@ -75,6 +75,26 @@ interface DraftServiceRow {
   details: Record<string, any>;
 }
 
+function calculateAgeFromDob(dobStr?: string): number | undefined {
+  if (!dobStr) return undefined;
+  const birthDate = new Date(dobStr);
+  if (isNaN(birthDate.getTime())) return undefined;
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const m = today.getMonth() - birthDate.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) age--;
+  return age >= 0 ? age : undefined;
+}
+
+type MicroPriceUnit = "person" | "group" | "couple" | "family";
+
+function getPriceMultiplier(unit: MicroPriceUnit, pax: number): number {
+  const safePax = Math.max(1, pax);
+  if (unit === "person") return safePax;
+  if (unit === "couple") return Math.max(1, Math.ceil(safePax / 2));
+  return 1;
+}
+
 function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
   const defaultSell: Record<MicroServiceType, string> = {
     flight: "21500",
@@ -235,8 +255,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
 
   // Client & Basic
   const [bookingTitle, setBookingTitle] = useState("");
+  const [priceUnit, setPriceUnit] = useState<MicroPriceUnit>("person");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
+  const [isInternational, setIsInternational] = useState(false);
+  const [leadPanCard, setLeadPanCard] = useState("");
+  const [showOptionalDocs, setShowOptionalDocs] = useState<Record<string, boolean>>({});
   const [salespersonId, setSalespersonId] = useState("");
   const [salesStaff, setSalesStaff] = useState<{ _id: string; firstName: string; lastName: string }[]>([]);
   const [notes, setNotes] = useState("");
@@ -281,11 +305,33 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       }
       setOperationCode(op.operationId || "");
       const meta = op.microMeta || {};
+      const loadedPriceUnit: MicroPriceUnit = ["person", "couple", "group", "family"].includes(
+        String(meta.priceUnit || op.priceUnit || "")
+      )
+        ? ((meta.priceUnit || op.priceUnit) as MicroPriceUnit)
+        : "group";
+      setPriceUnit(loadedPriceUnit);
+      const loadedPax = Math.max(
+        1,
+        Array.isArray(meta.travellers) && meta.travellers.length > 0
+          ? meta.travellers.length
+          : Number(op.customers?.[0]?.pax || op.customer?.pax || 1)
+      );
+      const loadedMult = getPriceMultiplier(loadedPriceUnit, loadedPax);
+      const toEditablePrice = (totalVal: any, det: any) => {
+        if (det?.unitSellingPrice !== undefined && det?.unitSellingPrice !== null && det?.unitSellingPrice !== "") {
+          return String(det.unitSellingPrice);
+        }
+        const rawNum = Number(totalVal) || 0;
+        return String(loadedMult > 1 ? Math.round(rawNum / loadedMult) : rawNum);
+      };
       setBookingMode(meta.bookingMode === "booking" ? "booking" : "quote");
       setBookingTitle(meta.title || op.destination || "");
       const lead = op.customers?.[0] || op.customer || {};
       setGuestPhone(lead.phone || "");
       setGuestEmail(lead.email || "");
+      setIsInternational(Boolean(meta.isInternational));
+      setLeadPanCard(meta.panCard || meta.travellers?.[0]?.panCard || "");
       if (op.salesperson?._id) setSalespersonId(op.salesperson._id);
       setNotes(op.notes || meta.notes || "");
 
@@ -302,12 +348,20 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             id: t.id || `T-${idx + 1}`,
             name: t.name || "",
             type: t.type === "child" || t.type === "infant" ? t.type : "adult",
+            gender: t.gender === "male" || t.gender === "female" || t.gender === "other" ? t.gender : "",
+            dob: t.dob ? String(t.dob).split("T")[0] : "",
             age: t.age,
-            phone: t.phone,
+            phone: t.phone || "",
+            email: t.email || "",
+            panCard: t.panCard || "",
+            passportNumber: t.passportNumber || t.idNumber || "",
+            passportExpiry: t.passportExpiry ? String(t.passportExpiry).split("T")[0] : "",
+            issuingCountry: t.issuingCountry || "",
+            idNumber: t.idNumber || t.passportNumber || "",
           }))
         );
       } else if (lead.name) {
-        setTravellers([{ id: "T-1", name: lead.name, type: "adult", phone: lead.phone }]);
+        setTravellers([{ id: "T-1", name: lead.name, type: "adult", gender: "", dob: "", phone: lead.phone || "", email: lead.email || "" }]);
       }
 
       const loadedRows: DraftServiceRow[] = [];
@@ -339,7 +393,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             existingId: tr._id,
             serviceType: "cab",
             serviceDate: cabStartDate,
-            sellingPrice: String(tr.sellingPrice ?? 0),
+            sellingPrice: toEditablePrice(tr.sellingPrice, det),
             logoUrl: tr.logoUrl || "",
             optionGroup: tr.optionGroup || "Primary Itinerary",
             details: {
@@ -361,7 +415,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             existingId: tr._id,
             serviceType: sType,
             serviceDate: (tr.serviceDate || leg.date || op.travelDates?.start || "").toString().split("T")[0] || "",
-            sellingPrice: String(tr.sellingPrice ?? 0),
+            sellingPrice: toEditablePrice(tr.sellingPrice, det),
             logoUrl: tr.logoUrl || "",
             optionGroup: tr.optionGroup || "Primary Itinerary",
             details: {
@@ -386,7 +440,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           existingId: acc._id,
           serviceType: "hotel",
           serviceDate: (acc.serviceDate || acc.checkIn || op.travelDates?.start || "").toString().split("T")[0] || "",
-          sellingPrice: String(acc.sellingPrice ?? 0),
+          sellingPrice: toEditablePrice(acc.sellingPrice, det),
           logoUrl: "",
           optionGroup: acc.optionGroup || "Primary Itinerary",
           details: {
@@ -417,7 +471,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           existingId: act._id,
           serviceType: actSvcType,
           serviceDate: (act.serviceDate || act.date || op.travelDates?.start || "").toString().split("T")[0] || "",
-          sellingPrice: String(act.sellingPrice ?? 0),
+          sellingPrice: toEditablePrice(act.sellingPrice, det),
           logoUrl: "",
           optionGroup: act.optionGroup || "Primary Itinerary",
           details:
@@ -505,20 +559,25 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       setGuestEmail(match.email || "");
       if (match.assignedTo?._id) setSalespersonId(match.assignedTo._id);
       setNotes(match.message || "");
+      if (match.package?.isInternational) setIsInternational(true);
       const adults = Math.max(1, Number(match.adultCount || match.travellerCount || 1));
       const children = Math.max(0, Number(match.childCount || 0));
       setTravellers([
-        { id: "T-1", name: fullName, type: "adult", age: 32, phone: match.phone },
+        { id: "T-1", name: fullName, type: "adult", gender: "", dob: "", age: 32, phone: match.phone || "", email: match.email || "" },
         ...Array.from({ length: Math.max(0, adults - 1) }, (_, idx) => ({
           id: `T-A-${idx + 2}`,
           name: "",
           type: "adult" as const,
+          gender: "" as const,
+          dob: "",
           age: 30,
         })),
         ...Array.from({ length: children }, (_, idx) => ({
           id: `T-C-${idx + 1}`,
           name: "",
           type: "child" as const,
+          gender: "" as const,
+          dob: "",
           age: 9,
         })),
       ]);
@@ -536,10 +595,40 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     }).catch(() => { });
   }, [isEdit]);
 
-  const totalSelling = services.reduce((s, r) => s + (Number(r.sellingPrice) || 0), 0);
+  const priceMultiplier = getPriceMultiplier(priceUnit, travellers.length);
+  const priceFieldLabel =
+    priceUnit === "person"
+      ? "Price / Person (₹)"
+      : priceUnit === "couple"
+        ? "Price / Couple (₹)"
+        : priceUnit === "family"
+          ? "Price / Family (₹)"
+          : "Total Group Price (₹)";
+  const renderPriceBreakdown = (rawPrice: string) => {
+    const val = Number(rawPrice) || 0;
+    const total = Math.round(val * priceMultiplier);
+    if (priceMultiplier > 1) {
+      return `× ${priceMultiplier} ${priceUnit === "couple" ? "couple(s)" : "guests"} = ${formatCurrency(total)}`;
+    }
+    return `Group total (${travellers.length} ${travellers.length === 1 ? "guest" : "guests"})`;
+  };
+  const totalSelling = services.reduce(
+    (s, r) => s + Math.round((Number(r.sellingPrice) || 0) * priceMultiplier),
+    0
+  );
 
-  function addTraveller() {
-    setTravellers((prev) => [...prev, { id: `T-${Date.now()}`, name: "", type: "adult", age: 28 }]);
+  function addTraveller(type: "adult" | "child" | "infant" = "adult") {
+    setTravellers((prev) => [
+      ...prev,
+      {
+        id: `T-${Date.now()}`,
+        name: "",
+        type,
+        gender: "",
+        dob: "",
+        age: type === "adult" ? 28 : type === "child" ? 8 : 1,
+      },
+    ]);
   }
 
   function updateTraveller(idx: number, patch: Partial<MicroTraveller>) {
@@ -619,13 +708,25 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     setSubmitting(true);
 
     try {
-      const cleanTravellers: MicroTraveller[] = travellers.map((t, idx) => ({
-        id: t.id,
-        name: t.name.trim() || (idx === 0 ? "Lead Guest" : `Guest ${idx + 1}`),
-        type: t.type,
-        age: t.age,
-        phone: idx === 0 ? guestPhone.trim() : t.phone,
-      }));
+      const cleanTravellers: MicroTraveller[] = travellers.map((t, idx) => {
+        const passportNum = (t.passportNumber || t.idNumber || "").trim().toUpperCase() || undefined;
+        const panVal = (t.panCard || (idx === 0 ? leadPanCard : "")).trim().toUpperCase() || undefined;
+        return {
+          id: t.id,
+          name: t.name.trim() || (idx === 0 ? "Lead Guest" : `Guest ${idx + 1}`),
+          type: t.type,
+          gender: t.gender || undefined,
+          dob: t.dob || undefined,
+          age: t.age,
+          phone: idx === 0 ? guestPhone.trim() : (t.phone?.trim() || undefined),
+          email: idx === 0 ? (guestEmail.trim() || undefined) : (t.email?.trim() || undefined),
+          panCard: panVal,
+          passportNumber: passportNum,
+          passportExpiry: t.passportExpiry || undefined,
+          issuingCountry: t.issuingCountry?.trim() || undefined,
+          idNumber: passportNum,
+        };
+      });
 
       const builtServices = services.map((row) => {
         const d = { ...(row.details || {}) };
@@ -665,12 +766,16 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         }
 
         const def = HSN_SAC_DEFAULTS[row.serviceType];
+        const unitPrice = Number(row.sellingPrice) || 0;
+        const serviceTotalSelling = Math.round(unitPrice * priceMultiplier);
+        d.unitSellingPrice = unitPrice;
+        d.priceUnit = priceUnit;
         return {
           existingId: row.existingId,
           serviceType: row.serviceType,
           title: buildServiceTitle(row.serviceType, d),
           serviceDate: row.serviceDate,
-          sellingPrice: Number(row.sellingPrice) || 0,
+          sellingPrice: serviceTotalSelling,
           logoUrl: row.logoUrl.trim() || undefined,
           optionGroup: row.optionGroup || "Primary Itinerary",
           ...(row.existingId
@@ -698,9 +803,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       const payload = {
         bookingMode,
         bookingTitle: resolvedTitle,
+        priceUnit,
         guestName: lead.name,
         guestPhone: guestPhone.trim() || "+91 98000 00000",
         guestEmail: guestEmail.trim(),
+        isInternational,
+        panCard: leadPanCard.trim().toUpperCase() || undefined,
         travellers: cleanTravellers,
         services: builtServices,
         salespersonId: salespersonId || undefined,
@@ -860,13 +968,33 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         {/* ── TAB 1: CLIENT INFO ── */}
         {activeTab === "client" && (
           <div className="space-y-5">
-            <div className="p-4 bg-cyan-50 border border-cyan-200 rounded-xl">
+            <div className="p-4 bg-cyan-50 border border-cyan-200 rounded-xl flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs font-semibold text-cyan-800">
-                Enter client details and guests for the shareable proposal link.
+                Enter customer &amp; guest details (matches Domestic &amp; International booking fields).
               </p>
+              <div className="inline-flex rounded-lg border border-cyan-200 bg-white p-0.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setIsInternational(false)}
+                  className={`px-3 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                    !isInternational ? "bg-emerald-600 text-white" : "text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  Domestic
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsInternational(true)}
+                  className={`px-3 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                    isInternational ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  International (Passport &amp; PAN)
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">Lead WhatsApp / Phone *</label>
                 <input
@@ -889,6 +1017,21 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                   className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
                 />
               </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Primary PAN Card{" "}
+                  <span className="text-xs font-normal text-slate-400">
+                    {isInternational ? "(TCS / Intl)" : "(optional)"}
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  value={leadPanCard}
+                  onChange={(e) => setLeadPanCard(e.target.value.toUpperCase())}
+                  placeholder="ABCDE1234F"
+                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm uppercase font-mono focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                />
+              </div>
             </div>
 
             <div className="pt-2 border-t border-slate-100 space-y-3">
@@ -897,69 +1040,224 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                   <Users size={15} className="text-cyan-600" />
                   Travellers ({travellers.length} {travellers.length === 1 ? "Guest" : "Guests"})
                 </p>
-                <button
-                  type="button"
-                  onClick={addTraveller}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-50 text-cyan-700 border border-cyan-200 text-xs font-semibold hover:bg-cyan-100 cursor-pointer"
-                >
-                  <Plus size={14} /> Add Traveller
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => addTraveller("adult")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 cursor-pointer"
+                  >
+                    <Plus size={13} /> Adult
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addTraveller("child")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold hover:bg-amber-100 cursor-pointer"
+                  >
+                    <Plus size={13} /> Child (2-11)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addTraveller("infant")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-50 text-cyan-700 border border-cyan-200 text-xs font-semibold hover:bg-cyan-100 cursor-pointer"
+                  >
+                    <Plus size={13} /> Infant (0-2)
+                  </button>
+                </div>
               </div>
 
-              <div className="space-y-2.5">
-                {travellers.map((t, idx) => (
+              <div className="space-y-3">
+                {travellers.map((t, idx) => {
+                  const showDocs = isInternational || Boolean(showOptionalDocs[t.id] || t.passportNumber || t.passportExpiry || t.issuingCountry);
+                  const todayMax = new Date().toISOString().split("T")[0];
+                  return (
                   <div
                     key={t.id}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center p-3 rounded-xl bg-slate-50 border border-slate-200/80"
+                    className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3"
                   >
-                    <div className="sm:col-span-6">
-                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                        {idx === 0 ? "Client / Lead Name *" : `Guest #${idx + 1} Name`}
-                      </label>
-                      <input
-                        type="text"
-                        value={t.name}
-                        onChange={(e) => updateTraveller(idx, { name: e.target.value })}
-                        placeholder={idx === 0 ? "e.g. Rajesh Sharma" : "Full Name"}
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                      />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                          {idx === 0 ? "Client / Lead Guest" : `Guest #${idx + 1}`}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          t.type === "child"
+                            ? "bg-amber-100 text-amber-700"
+                            : t.type === "infant"
+                              ? "bg-cyan-100 text-cyan-700"
+                              : "bg-emerald-100 text-emerald-700"
+                        }`}>
+                          {t.type}
+                        </span>
+                        {t.gender && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-white text-slate-700 border border-slate-200 capitalize">
+                            {t.gender}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {!isInternational && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowOptionalDocs((prev) => ({ ...prev, [t.id]: !showDocs }))
+                            }
+                            className="text-[11px] font-semibold text-cyan-700 hover:underline cursor-pointer"
+                          >
+                            {showDocs ? "Hide Passport / ID" : "+ Passport / ID"}
+                          </button>
+                        )}
+                        {travellers.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeTraveller(idx)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                            title="Remove Guest"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="sm:col-span-3">
-                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Type</label>
-                      <select
-                        value={t.type}
-                        onChange={(e) => updateTraveller(idx, { type: e.target.value as any })}
-                        className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                      >
-                        <option value="adult">Adult</option>
-                        <option value="child">Child</option>
-                        <option value="infant">Infant</option>
-                      </select>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Age</label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={t.age ?? ""}
-                        onChange={(e) => updateTraveller(idx, { age: e.target.value ? Number(e.target.value) : undefined })}
-                        placeholder="Age"
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                      />
-                    </div>
-                    <div className="sm:col-span-1 flex justify-end pt-4 sm:pt-5">
-                      {travellers.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeTraveller(idx)}
-                          className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                      <div className="sm:col-span-4">
+                        <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                          {idx === 0 ? "Full Name *" : "Full Name"}
+                        </label>
+                        <input
+                          type="text"
+                          value={t.name}
+                          onChange={(e) => updateTraveller(idx, { name: e.target.value })}
+                          placeholder={idx === 0 ? "e.g. Rajesh Sharma" : "Full Name"}
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Type</label>
+                        <select
+                          value={t.type}
+                          onChange={(e) => updateTraveller(idx, { type: e.target.value as any })}
+                          className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                         >
-                          <Trash2 size={15} />
-                        </button>
-                      )}
+                          <option value="adult">Adult</option>
+                          <option value="child">Child</option>
+                          <option value="infant">Infant</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Gender</label>
+                        <select
+                          value={t.gender || ""}
+                          onChange={(e) => updateTraveller(idx, { gender: e.target.value as any })}
+                          className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        >
+                          <option value="">-- Select --</option>
+                          <option value="male">Male</option>
+                          <option value="female">Female</option>
+                          <option value="other">Other</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Date of Birth</label>
+                        <input
+                          type="date"
+                          max={todayMax}
+                          value={t.dob || ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const calc = calculateAgeFromDob(val);
+                            let autoType = t.type;
+                            if (calc !== undefined) {
+                              if (calc < 2) autoType = "infant";
+                              else if (calc < 12) autoType = "child";
+                              else autoType = "adult";
+                            }
+                            updateTraveller(idx, {
+                              dob: val,
+                              age: calc !== undefined ? calc : t.age,
+                              type: autoType,
+                            });
+                          }}
+                          className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Age (Yrs)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="120"
+                          value={t.age ?? ""}
+                          onChange={(e) => updateTraveller(idx, { age: e.target.value ? Number(e.target.value) : undefined })}
+                          placeholder="Age"
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        />
+                      </div>
                     </div>
+
+                    {idx > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Phone (optional)</label>
+                          <input
+                            type="text"
+                            value={t.phone || ""}
+                            onChange={(e) => updateTraveller(idx, { phone: e.target.value })}
+                            placeholder="+91 98..."
+                            className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Email (optional)</label>
+                          <input
+                            type="email"
+                            value={t.email || ""}
+                            onChange={(e) => updateTraveller(idx, { email: e.target.value })}
+                            placeholder="guest@email.com"
+                            className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {showDocs && (
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-slate-200/70">
+                        <div className="sm:col-span-4">
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                            Passport Number {isInternational ? "(Intl)" : ""}
+                          </label>
+                          <input
+                            type="text"
+                            value={t.passportNumber || ""}
+                            onChange={(e) => updateTraveller(idx, { passportNumber: e.target.value.toUpperCase(), idNumber: e.target.value.toUpperCase() })}
+                            placeholder="Z1234567"
+                            className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs uppercase font-mono bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                          />
+                        </div>
+                        <div className="sm:col-span-4">
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Passport Expiry</label>
+                          <input
+                            type="date"
+                            value={t.passportExpiry || ""}
+                            onChange={(e) => updateTraveller(idx, { passportExpiry: e.target.value })}
+                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                          />
+                        </div>
+                        <div className="sm:col-span-4">
+                          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Issuing Country</label>
+                          <input
+                            type="text"
+                            value={t.issuingCountry || ""}
+                            onChange={(e) => updateTraveller(idx, { issuingCountry: e.target.value })}
+                            placeholder="e.g. India"
+                            className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -981,7 +1279,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">Salesperson</label>
                 <select
@@ -998,8 +1296,21 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Total Customer Price</label>
-                <div className="px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-slate-50 font-bold text-slate-800 flex items-center justify-between">
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Price Unit</label>
+                <select
+                  value={priceUnit}
+                  onChange={(e) => setPriceUnit(e.target.value as MicroPriceUnit)}
+                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500 font-semibold text-slate-800"
+                >
+                  <option value="person">Per Person</option>
+                  <option value="group">Total Group</option>
+                  <option value="couple">Per Couple</option>
+                  <option value="family">Per Family</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Total Customer Price ({travellers.length} {travellers.length === 1 ? "Guest" : "Guests"})</label>
+                <div className="px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-slate-50 font-bold text-slate-800 flex items-center justify-between gap-2">
                   <span>{formatCurrency(totalSelling)}</span>
                   <span className="text-xs font-medium text-slate-500">
                     ₹{travellers.length > 0 ? Math.round(totalSelling / travellers.length).toLocaleString("en-IN") : totalSelling}/pax
@@ -1065,9 +1376,31 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                   </button>
                 ))}
               </div>
-              <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-full">
-                Total: {formatCurrency(totalSelling)}
-              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setPriceUnit("person")}
+                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                      priceUnit === "person" ? "bg-cyan-600 text-white shadow-2xs" : "text-slate-600 hover:text-slate-800"
+                    }`}
+                  >
+                    Per Person
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPriceUnit("group")}
+                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                      priceUnit === "group" ? "bg-cyan-600 text-white shadow-2xs" : "text-slate-600 hover:text-slate-800"
+                    }`}
+                  >
+                    Total Group
+                  </button>
+                </div>
+                <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-full">
+                  Total ({travellers.length} pax): {formatCurrency(totalSelling)}
+                </span>
+              </div>
             </div>
 
             {/* ── SUB-TAB 1: FLIGHTS / TRAINS (Interactive toggle + TimePicker + Logo + Points) ── */}
@@ -1259,8 +1592,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                             />
                           </div>
                           <div>
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">{priceFieldLabel}</label>
                             <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+                            <p className="text-[10px] text-slate-500 mt-1">{renderPriceBreakdown(row.sellingPrice)}</p>
                           </div>
                         </div>
 
@@ -1274,12 +1608,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                             <input type="text" value={d.to || ""} onChange={(e) => updateServiceDetail(idx, "to", e.target.value)} placeholder={isTrain ? "Goa (MAO)" : "Dubai (DXB T1)"} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                           </div>
                           <div>
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">Departure</label>
-                            <TimePicker value={d.departure || ""} onChange={(v) => updateServiceDetail(idx, "departure", v)} placeholder="06:30 AM" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Departure (Hrs)</label>
+                            <TimePicker value={d.departure || ""} onChange={(v) => updateServiceDetail(idx, "departure", v)} placeholder="06:30" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                           </div>
                           <div>
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">Arrival</label>
-                            <TimePicker value={d.arrival || ""} onChange={(v) => updateServiceDetail(idx, "arrival", v)} placeholder="09:15 AM" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">Arrival (Hrs)</label>
+                            <TimePicker value={d.arrival || ""} onChange={(v) => updateServiceDetail(idx, "arrival", v)} placeholder="21:15" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                           </div>
                         </div>
 
@@ -1360,7 +1694,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           <input type="text" value={d.rating || ""} onChange={(e) => updateServiceDetail(idx, "rating", e.target.value)} placeholder="Rating (5-Star)" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                           <input type="number" min="1" value={d.nights || ""} onChange={(e) => updateServiceDetail(idx, "nights", e.target.value)} placeholder="Nights" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                           <input type="text" value={d.mealPlan || ""} onChange={(e) => updateServiceDetail(idx, "mealPlan", e.target.value)} placeholder="Meal Plan (CP)" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-                          <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} placeholder="Price ₹" className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+                          <div>
+                            <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} placeholder={priceFieldLabel} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+                            <p className="text-[10px] text-slate-500 mt-0.5">{renderPriceBreakdown(row.sellingPrice)}</p>
+                          </div>
                         </div>
 
                         {/* Interactive Room Categories */}
@@ -1572,8 +1909,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                             <input type="date" value={row.serviceDate} onChange={(e) => updateService(idx, { serviceDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                           </div>
                           <div>
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">{priceFieldLabel}</label>
                             <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+                            <p className="text-[10px] text-slate-500 mt-1">{renderPriceBreakdown(row.sellingPrice)}</p>
                           </div>
                         </div>
 
@@ -1701,8 +2039,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                 />
                               </div>
                               <div>
-                                <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                                <label className="text-xs font-medium text-slate-500 mb-1 block">{priceFieldLabel}</label>
                                 <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+                                <p className="text-[10px] text-slate-500 mt-1">{renderPriceBreakdown(row.sellingPrice)}</p>
                               </div>
                             </div>
                           );
@@ -1868,8 +2207,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                             <input type="date" value={row.serviceDate} onChange={(e) => updateService(idx, { serviceDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
                           </div>
                           <div>
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">{priceFieldLabel}</label>
                             <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold bg-white" />
+                            <p className="text-[10px] text-slate-500 mt-1">{renderPriceBreakdown(row.sellingPrice)}</p>
                           </div>
                         </div>
 
@@ -2042,8 +2382,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                             />
                           </div>
                           <div>
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">{priceFieldLabel}</label>
                             <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold bg-white" />
+                            <p className="text-[10px] text-slate-500 mt-1">{renderPriceBreakdown(row.sellingPrice)}</p>
                           </div>
                         </div>
 
@@ -2168,8 +2509,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                             <input type="date" value={row.serviceDate} onChange={(e) => updateService(idx, { serviceDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" />
                           </div>
                           <div>
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">{priceFieldLabel}</label>
                             <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold bg-white" />
+                            <p className="text-[10px] text-slate-500 mt-1">{renderPriceBreakdown(row.sellingPrice)}</p>
                           </div>
                         </div>
 

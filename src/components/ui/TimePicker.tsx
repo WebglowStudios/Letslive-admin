@@ -8,53 +8,83 @@ interface TimePickerProps {
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
+  format?: "24h" | "12h";
 }
 
-const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+const HOURS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+const HOURS_12 = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
 const PERIODS = ["AM", "PM"] as const;
 
-function parseTimeParts(raw?: string): { hour: string; minute: string; period: "AM" | "PM" } {
-  const fallback = { hour: "09", minute: "00", period: "AM" as const };
+function parseTimeParts(
+  raw?: string,
+  format: "24h" | "12h" = "24h"
+): { hour: string; minute: string; period: "AM" | "PM" } {
+  const fallback = format === "24h"
+    ? { hour: "09", minute: "00", period: "AM" as const }
+    : { hour: "09", minute: "00", period: "AM" as const };
   if (!raw || !raw.trim()) return fallback;
 
-  const str = raw.trim().toUpperCase();
+  const str = raw.trim().toUpperCase().replace(/\s*HRS?$/, "").trim();
   const match12 = str.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
   if (match12) {
-    const hNum = Math.min(12, Math.max(1, parseInt(match12[1], 10)));
+    let h12 = Math.min(12, Math.max(1, parseInt(match12[1], 10)));
     const mNum = Math.min(59, Math.max(0, parseInt(match12[2], 10)));
+    const period: "AM" | "PM" = match12[3] === "PM" ? "PM" : "AM";
+    if (format === "24h") {
+      let h24 = h12;
+      if (period === "PM" && h12 < 12) h24 = h12 + 12;
+      if (period === "AM" && h12 === 12) h24 = 0;
+      return {
+        hour: String(h24).padStart(2, "0"),
+        minute: String(mNum).padStart(2, "0"),
+        period,
+      };
+    }
     return {
-      hour: String(hNum).padStart(2, "0"),
+      hour: String(h12).padStart(2, "0"),
       minute: String(mNum).padStart(2, "0"),
-      period: match12[3] === "PM" ? "PM" : "AM",
+      period,
     };
   }
 
   const match24 = str.match(/^(\d{1,2}):(\d{2})$/);
   if (match24) {
-    const h24 = parseInt(match24[1], 10);
+    const h24 = Math.min(23, Math.max(0, parseInt(match24[1], 10)));
     const mNum = Math.min(59, Math.max(0, parseInt(match24[2], 10)));
-    if (h24 >= 0 && h24 <= 23) {
-      const period: "AM" | "PM" = h24 >= 12 ? "PM" : "AM";
-      const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    const period: "AM" | "PM" = h24 >= 12 ? "PM" : "AM";
+    if (format === "24h") {
       return {
-        hour: String(h12).padStart(2, "0"),
+        hour: String(h24).padStart(2, "0"),
         minute: String(mNum).padStart(2, "0"),
         period,
       };
     }
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return {
+      hour: String(h12).padStart(2, "0"),
+      minute: String(mNum).padStart(2, "0"),
+      period,
+    };
   }
 
   return fallback;
 }
 
-export default function TimePicker({ value, onChange, placeholder = "Select time", className = "" }: TimePickerProps) {
+export default function TimePicker({
+  value,
+  onChange,
+  placeholder = "09:00",
+  className = "",
+  format = "24h",
+}: TimePickerProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const hourListRef = useRef<HTMLDivElement>(null);
   const minuteListRef = useRef<HTMLDivElement>(null);
 
-  const parsed = parseTimeParts(value);
+  const parsed = parseTimeParts(value, format);
+  const hoursList = format === "24h" ? HOURS_24 : HOURS_12;
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -70,7 +100,6 @@ export default function TimePicker({ value, onChange, placeholder = "Select time
 
   useEffect(() => {
     if (!open) return;
-    // Scroll active hour and minute near the center when popover opens
     const scrollToActive = (listEl: HTMLDivElement | null, attrVal: string) => {
       if (!listEl) return;
       const target = listEl.querySelector<HTMLElement>(`[data-val="${attrVal}"]`);
@@ -86,7 +115,7 @@ export default function TimePicker({ value, onChange, placeholder = "Select time
     const h = next.hour ?? parsed.hour;
     const m = next.minute ?? parsed.minute;
     const p = next.period ?? parsed.period;
-    onChange(`${h}:${m} ${p}`);
+    onChange(format === "24h" ? `${h}:${m}` : `${h}:${m} ${p}`);
   }
 
   return (
@@ -119,7 +148,7 @@ export default function TimePicker({ value, onChange, placeholder = "Select time
             type="button"
             onClick={() => setOpen((prev) => !prev)}
             className={`p-1 rounded transition-colors ${open ? "text-cyan-600 bg-cyan-50" : "text-slate-400 hover:text-cyan-600"}`}
-            title="Choose time"
+            title="Choose time (24h)"
           >
             <Clock size={14} />
           </button>
@@ -127,20 +156,26 @@ export default function TimePicker({ value, onChange, placeholder = "Select time
       </div>
 
       {open && (
-        <div className="absolute left-0 top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-2.5 w-[236px]">
+        <div className={`absolute left-0 top-full mt-1.5 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-2.5 ${format === "24h" ? "w-[196px]" : "w-[236px]"}`}>
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Select Time</span>
-            <span className="text-xs font-bold text-cyan-700">
-              {value ? value : `${parsed.hour}:${parsed.minute} ${parsed.period}`}
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              {format === "24h" ? "Time (24h Hrs)" : "Select Time"}
+            </span>
+            <span className="text-xs font-bold text-cyan-700 font-mono">
+              {value
+                ? value
+                : format === "24h"
+                  ? `${parsed.hour}:${parsed.minute} hrs`
+                  : `${parsed.hour}:${parsed.minute} ${parsed.period}`}
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className={`grid gap-1.5 ${format === "24h" ? "grid-cols-2" : "grid-cols-3"}`}>
             {/* Hours column */}
             <div>
-              <div className="text-[10px] font-semibold text-slate-400 text-center mb-1">Hr</div>
+              <div className="text-[10px] font-semibold text-slate-400 text-center mb-1">Hrs</div>
               <div ref={hourListRef} className="h-44 overflow-y-auto space-y-0.5 pr-0.5 border-r border-slate-100">
-                {HOURS.map((h) => {
+                {hoursList.map((h) => {
                   const active = Boolean(value) && parsed.hour === h;
                   return (
                     <button
@@ -162,7 +197,7 @@ export default function TimePicker({ value, onChange, placeholder = "Select time
             {/* Minutes column */}
             <div>
               <div className="text-[10px] font-semibold text-slate-400 text-center mb-1">Min</div>
-              <div ref={minuteListRef} className="h-44 overflow-y-auto space-y-0.5 pr-0.5 border-r border-slate-100">
+              <div ref={minuteListRef} className={`h-44 overflow-y-auto space-y-0.5 pr-0.5 ${format === "12h" ? "border-r border-slate-100" : ""}`}>
                 {MINUTES.map((m) => {
                   const active = Boolean(value) && parsed.minute === m;
                   return (
@@ -182,27 +217,29 @@ export default function TimePicker({ value, onChange, placeholder = "Select time
               </div>
             </div>
 
-            {/* AM / PM column */}
-            <div>
-              <div className="text-[10px] font-semibold text-slate-400 text-center mb-1">AM/PM</div>
-              <div className="space-y-1">
-                {PERIODS.map((p) => {
-                  const active = Boolean(value) && parsed.period === p;
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => applySelection({ period: p })}
-                      className={`w-full py-2 rounded-md text-xs font-bold transition-colors ${
-                        active ? "bg-cyan-600 text-white" : "text-slate-700 hover:bg-cyan-50"
-                      }`}
-                    >
-                      {p}
-                    </button>
-                  );
-                })}
+            {/* AM / PM column (only for 12h mode) */}
+            {format === "12h" && (
+              <div>
+                <div className="text-[10px] font-semibold text-slate-400 text-center mb-1">AM/PM</div>
+                <div className="space-y-1">
+                  {PERIODS.map((p) => {
+                    const active = Boolean(value) && parsed.period === p;
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => applySelection({ period: p })}
+                        className={`w-full py-2 rounded-md text-xs font-bold transition-colors ${
+                          active ? "bg-cyan-600 text-white" : "text-slate-700 hover:bg-cyan-50"
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-100">
