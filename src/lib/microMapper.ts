@@ -110,6 +110,15 @@ export function operationToMicroRecord(params: {
       if (!details.driverName && (leg.driverName || tr.airline)) details.driverName = leg.driverName || tr.airline || "";
       if (!details.driverPhone && leg.driverContact) details.driverPhone = leg.driverContact;
       if (!details.vehicleNumber && leg.vehicleNumber) details.vehicleNumber = leg.vehicleNumber;
+      const sDate = details.startDate || (tr.serviceDate ? String(tr.serviceDate).split("T")[0] : "");
+      const eDate = details.endDate || "";
+      if (sDate && eDate && eDate > sDate && !details.dateTime) {
+        const ms = new Date(eDate).getTime() - new Date(sDate).getTime();
+        const days = !isNaN(ms) && ms >= 0 ? Math.round(ms / 86400000) + 1 : 0;
+        const fmtD = (iso: string) =>
+          new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(iso));
+        details.dateTime = `${fmtD(sDate)} → ${fmtD(eDate)}${days > 1 ? ` (${days} Days)` : ""}`;
+      }
     }
 
     const serviceDate =

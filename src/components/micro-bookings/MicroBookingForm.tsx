@@ -140,6 +140,8 @@ function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
       title: "",
       transportMode: "Private Transfer",
       vehicleType: "Innova Crysta",
+      startDate: today,
+      endDate: today,
       pickup: "",
       drop: "",
       legs: [{ from: "", to: "", stops: [], transferType: "Private Transfer", vehicleType: "SUV" }] as TransferLegItem[],
@@ -330,11 +332,13 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
               transferType: resolvedTransportMode,
               vehicleType: det.vehicleType || leg.vehicleType || "",
             }];
+          const cabStartDate = (det.startDate || tr.serviceDate || leg.date || op.travelDates?.start || "").toString().split("T")[0] || "";
+          const cabEndDate = (det.endDate || cabStartDate || "").toString().split("T")[0] || cabStartDate;
           loadedRows.push({
             uid: tr._id,
             existingId: tr._id,
             serviceType: "cab",
-            serviceDate: (tr.serviceDate || leg.date || op.travelDates?.start || "").toString().split("T")[0] || "",
+            serviceDate: cabStartDate,
             sellingPrice: String(tr.sellingPrice ?? 0),
             logoUrl: tr.logoUrl || "",
             optionGroup: tr.optionGroup || "Primary Itinerary",
@@ -343,6 +347,8 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
               title: det.title || tr.title || "",
               transportMode: resolvedTransportMode,
               vehicleType: det.vehicleType || leg.vehicleType || "",
+              startDate: cabStartDate,
+              endDate: cabEndDate,
               legs,
               detailPoints: Array.isArray(det.detailPoints) ? det.detailPoints : [],
               images: Array.isArray(det.images) ? det.images : [],
@@ -652,6 +658,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           if (leg.to) d.drop = leg.to;
           if (leg.vehicleType) d.vehicleType = leg.vehicleType;
           if (leg.transferType) d.transportMode = leg.transferType;
+          const sDate = d.startDate || row.serviceDate;
+          const eDate = d.endDate && d.endDate >= sDate ? d.endDate : sDate;
+          d.startDate = sDate;
+          d.endDate = eDate;
         }
 
         const def = HSN_SAC_DEFAULTS[row.serviceType];
@@ -1643,20 +1653,60 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           )}
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                          <div className="sm:col-span-2">
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">Transfer Title</label>
-                            <input type="text" value={d.title || ""} onChange={(e) => updateServiceDetail(idx, "title", e.target.value)} placeholder="e.g. Airport to Resort + Havelock Makruzz Ferry" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-                          </div>
-                          <div>
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">Date</label>
-                            <input type="date" value={row.serviceDate} onChange={(e) => updateService(idx, { serviceDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-                          </div>
-                          <div>
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
-                            <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
-                          </div>
-                        </div>
+                        {(() => {
+                          const fromD = d.startDate || row.serviceDate;
+                          const toD = d.endDate && d.endDate >= fromD ? d.endDate : fromD;
+                          const msDiff = new Date(toD).getTime() - new Date(fromD).getTime();
+                          const totalDays = !isNaN(msDiff) && msDiff >= 0 ? Math.round(msDiff / 86400000) + 1 : 1;
+                          return (
+                            <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                              <div className="sm:col-span-2">
+                                <label className="text-xs font-medium text-slate-500 mb-1 block">Transfer Title</label>
+                                <input type="text" value={d.title || ""} onChange={(e) => updateServiceDetail(idx, "title", e.target.value)} placeholder="e.g. 5-Day Innova Disposal / Airport Transfer" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-slate-500 mb-1 block">From Date</label>
+                                <input
+                                  type="date"
+                                  value={fromD}
+                                  onChange={(e) => {
+                                    const nextFrom = e.target.value;
+                                    updateService(idx, {
+                                      serviceDate: nextFrom,
+                                      details: {
+                                        ...d,
+                                        startDate: nextFrom,
+                                        endDate: d.endDate && d.endDate < nextFrom ? nextFrom : (d.endDate || nextFrom),
+                                      },
+                                    });
+                                  }}
+                                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-slate-500 mb-1 flex items-center justify-between">
+                                  <span>To Date</span>
+                                  {totalDays > 1 && (
+                                    <span className="text-[10px] font-bold text-cyan-700 bg-cyan-50 px-1.5 py-0.2 rounded">
+                                      {totalDays} Days
+                                    </span>
+                                  )}
+                                </label>
+                                <input
+                                  type="date"
+                                  min={fromD}
+                                  value={toD}
+                                  onChange={(e) => updateServiceDetail(idx, "endDate", e.target.value)}
+                                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-slate-500 mb-1 block">Customer Price (₹)</label>
+                                <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                         {/* Interactive Route Legs + Stop Pills */}
                         <div className="space-y-2">
