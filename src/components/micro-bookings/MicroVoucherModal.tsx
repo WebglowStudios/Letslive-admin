@@ -76,6 +76,18 @@ function TransportModeBadgeIcon({ mode, vehicle }: { mode?: string; vehicle?: st
   return <Car size={15} style={{ color: "#004d5e" }} />;
 }
 
+function formatRoomCats(val: unknown): string {
+  if (!val) return "";
+  if (typeof val === "string") return val;
+  if (Array.isArray(val)) {
+    return val
+      .map((c: any) => (typeof c === "string" ? c : `${c?.rooms || 1}x ${c?.roomType || "Room"}`))
+      .filter(Boolean)
+      .join(", ");
+  }
+  return "";
+}
+
 export function MicroVoucherPreviewCard({
   booking,
   serviceId,
@@ -504,7 +516,7 @@ export function MicroVoucherPreviewCard({
                           {d.checkOut || "—"}
                         </td>
                         <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
-                          {[d.roomCategories, d.mealPlan, d.nights].filter(Boolean).join(" · ") || "—"}
+                          {[formatRoomCats(d.roomCategories) || d.roomCategory, d.mealPlan, d.nights].filter(Boolean).join(" · ") || "—"}
                         </td>
                       </tr>
                     );
@@ -1068,7 +1080,7 @@ export function MicroClientWebViewCard({
                             </div>
                             <div className="bg-slate-50 rounded-lg p-2.5">
                               <span className="text-[10px] font-bold uppercase text-slate-400">Room Category</span>
-                              <p className="font-semibold text-slate-800 mt-0.5">{d.roomCategories || "—"}</p>
+                              <p className="font-semibold text-slate-800 mt-0.5">{formatRoomCats(d.roomCategories) || d.roomCategory || "—"}</p>
                             </div>
                             <div className="bg-slate-50 rounded-lg p-2.5">
                               <span className="text-[10px] font-bold uppercase text-slate-400">Meal Plan</span>

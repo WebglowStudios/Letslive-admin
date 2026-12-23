@@ -423,86 +423,125 @@ const MicroServiceVoucherDocument = ({
 
         {/* FLIGHTS SECTION */}
         {flights.length > 0 && (
-          <View style={s.sectionWrapper} wrap={false}>
+          <View style={s.sectionWrapper}>
             <View style={s.sectionHeader}>
               <Icon d={ICONS.flight} color={C.gn3} size={13} />
               <Text style={s.sectionTitle}>FLIGHT SCHEDULE &amp; E-TICKETS</Text>
             </View>
-            <View style={s.table}>
-              <View style={s.tableHeaderRow}>
-                <Text style={[s.th, { width: "26%" }]}>Airline / No.</Text>
-                <Text style={[s.th, { width: "12%" }]}>PNR</Text>
-                <Text style={[s.th, { width: "21%" }]}>Sector</Text>
-                <Text style={[s.th, { width: "20%" }]}>Schedule</Text>
-                <Text style={[s.th, { width: "21%" }]}>Baggage &amp; Seats</Text>
-              </View>
+            <View style={{ gap: 8 }}>
               {flights.map((srv) => {
                 const d = srv.details || {};
-                const brand = resolveAirlineBrand(d.airline, d.flightNumber);
+                const brand = resolveAirlineBrand(d.airline, d.flightNumber, srv.logoUrl);
                 return (
-                  <View style={[s.tableRow, { alignItems: "center" }]} key={srv.id}>
-                    <View style={{ width: "26%", paddingHorizontal: 4, flexDirection: "row", alignItems: "center", gap: 7 }}>
-                      {brand.localImage ? (
-                        <View
-                          style={{
-                            width: 34,
-                            height: 34,
-                            backgroundColor: brand.fullBleed ? brand.primaryColor : C.white,
-                            borderRadius: 6,
-                            borderWidth: brand.fullBleed ? 0 : 0.75,
-                            borderColor: C.line,
-                            overflow: "hidden",
-                            justifyContent: "center",
-                            alignItems: "center",
-                          }}
-                        >
-                          <Image
-                            src={getLogoImg(brand.localImage.replace(/^\//, ""))}
-                            style={{ width: 34, height: 34, objectFit: "cover" }}
-                          />
-                        </View>
-                      ) : (
-                        <View
-                          style={{
-                            width: 34,
-                            height: 34,
-                            backgroundColor: brand.primaryColor,
-                            borderRadius: 6,
-                            borderWidth: 1,
-                            borderColor: brand.accentColor,
-                            justifyContent: "center",
-                            alignItems: "center",
-                            position: "relative",
-                            overflow: "hidden",
-                          }}
-                        >
-                          <Svg width={34} height={34} viewBox="0 0 34 34" style={{ position: "absolute", top: 0, left: 0 }}>
-                            <Polygon points="22,0 34,0 34,13" fill={brand.accentColor} />
-                          </Svg>
-                          <Text style={{ fontSize: 10, fontFamily: "Helvetica-Bold", color: C.white }}>
-                            {brand.code}
+                  <View
+                    key={srv.id}
+                    wrap={false}
+                    style={{
+                      borderWidth: 1,
+                      borderColor: "#cbd5e1",
+                      borderRadius: 7,
+                      backgroundColor: C.white,
+                      padding: 10,
+                    }}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        paddingBottom: 7,
+                        marginBottom: 7,
+                        borderBottomWidth: 1,
+                        borderBottomColor: "#eef2f6",
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                        {brand.localImage ? (
+                          <View
+                            style={{
+                              width: 30,
+                              height: 30,
+                              backgroundColor: brand.fullBleed ? brand.primaryColor : C.white,
+                              borderRadius: 6,
+                              borderWidth: brand.fullBleed ? 0 : 0.75,
+                              borderColor: C.line,
+                              overflow: "hidden",
+                              justifyContent: "center",
+                              alignItems: "center",
+                            }}
+                          >
+                            <Image
+                              src={brand.localImage.startsWith("http") ? brand.localImage : getLogoImg(brand.localImage.replace(/^\//, ""))}
+                              style={{ width: 30, height: 30, objectFit: "cover" }}
+                            />
+                          </View>
+                        ) : (
+                          <View
+                            style={{
+                              width: 30,
+                              height: 30,
+                              backgroundColor: brand.primaryColor,
+                              borderRadius: 6,
+                              borderWidth: 1,
+                              borderColor: brand.accentColor,
+                              justifyContent: "center",
+                              alignItems: "center",
+                              position: "relative",
+                              overflow: "hidden",
+                            }}
+                          >
+                            <Svg width={30} height={30} viewBox="0 0 34 34" style={{ position: "absolute", top: 0, left: 0 }}>
+                              <Polygon points="22,0 34,0 34,13" fill={brand.accentColor} />
+                            </Svg>
+                            <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.white }}>
+                              {brand.code}
+                            </Text>
+                          </View>
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.ink }}>
+                            {d.airline || brand.name}
+                          </Text>
+                          <Text style={{ fontSize: 8, color: C.gn2, fontFamily: "Helvetica-Bold", marginTop: 1 }}>
+                            {d.flightNumber || "Scheduled Flight"}
                           </Text>
                         </View>
-                      )}
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 9, fontFamily: "Helvetica-Bold", color: C.ink }}>
-                          {d.airline || brand.name}
-                        </Text>
-                        <Text style={{ fontSize: 8, color: C.ink3, marginTop: 1 }}>
-                          {d.flightNumber || ""}
-                        </Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <View style={{ backgroundColor: C.iv, borderWidth: 1, borderColor: C.line, borderRadius: 4, paddingVertical: 2.5, paddingHorizontal: 7 }}>
+                          <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.gn }}>
+                            {d.schedule || formatDateSafe(srv.serviceDate)}
+                          </Text>
+                        </View>
+                        {(d.pnr || srv.referenceCode) ? (
+                          <View style={{ backgroundColor: C.cuLight, borderWidth: 1, borderColor: "#f5e3c8", borderRadius: 4, paddingVertical: 2.5, paddingHorizontal: 7 }}>
+                            <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.cu }}>
+                              PNR: {d.pnr || srv.referenceCode}
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
                     </View>
-                    <Text style={[s.td, { width: "12%", fontFamily: "Helvetica-Bold", color: C.gn2 }]}>
-                      {d.pnr || srv.referenceCode}
-                    </Text>
-                    <Text style={[s.td, { width: "21%" }]}>
-                      {d.from || "—"} to {d.to || "—"}
-                    </Text>
-                    <Text style={[s.td, { width: "20%" }]}>{d.schedule || formatDateSafe(srv.serviceDate)}</Text>
-                    <Text style={[s.td, { width: "21%" }]}>
-                      {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).join(" · ") || "—"}
-                    </Text>
+
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <View style={{ flex: 1, backgroundColor: C.iv, borderWidth: 1, borderColor: "#cde7ec", borderRadius: 5, paddingVertical: 6, paddingHorizontal: 8 }}>
+                        <Text style={{ fontSize: 6, fontFamily: "Helvetica-Bold", color: C.ink4, letterSpacing: 1 }}>FROM</Text>
+                        <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, marginTop: 1.5 }}>{d.from || "—"}</Text>
+                        {d.departure ? <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink3, marginTop: 2 }}>DEP: {d.departure}</Text> : null}
+                      </View>
+                      <Icon d={ICONS.arrowForward} color={C.cu} size={12} />
+                      <View style={{ flex: 1, backgroundColor: C.cuLight, borderWidth: 1, borderColor: "#f5e3c8", borderRadius: 5, paddingVertical: 6, paddingHorizontal: 8 }}>
+                        <Text style={{ fontSize: 6, fontFamily: "Helvetica-Bold", color: C.cu, letterSpacing: 1 }}>TO</Text>
+                        <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, marginTop: 1.5 }}>{d.to || "—"}</Text>
+                        {d.arrival ? <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink3, marginTop: 2 }}>ARR: {d.arrival}</Text> : null}
+                      </View>
+                    </View>
+
+                    {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).length > 0 && (
+                      <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 6 }}>
+                        {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).join(" · ")}
+                      </Text>
+                    )}
                   </View>
                 );
               })}
@@ -576,7 +615,15 @@ const MicroServiceVoucherDocument = ({
                     <Text style={[s.td, { width: "18%" }]}>{d.checkIn || formatDateSafe(srv.serviceDate)}</Text>
                     <Text style={[s.td, { width: "18%" }]}>{d.checkOut || "—"}</Text>
                     <Text style={[s.td, { width: "26%" }]}>
-                      {[d.roomCategories, d.mealPlan, d.nights].filter(Boolean).join("\n") || "—"}
+                      {[
+                        Array.isArray(d.roomCategories)
+                          ? (d.roomCategories as any[]).map((c) => `${c?.rooms || 1}x ${c?.roomType || "Room"}`).join(", ")
+                          : (d.roomCategories || d.roomCategory),
+                        d.mealPlan,
+                        d.nights,
+                      ]
+                        .filter(Boolean)
+                        .join("\n") || "—"}
                     </Text>
                   </View>
                 );

@@ -7,6 +7,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import RoleGuard from "@/components/guards/RoleGuard";
 import { useAuthStore } from "@/stores/authStore";
 import { operationToMicroRecord } from "@/lib/microMapper";
+import { buildMicroWhatsAppUrl } from "@/lib/clientPayLink";
 import {
   AlertTriangle,
   Check,
@@ -16,6 +17,7 @@ import {
   Filter,
   Link2,
   Loader2,
+  MessageCircle,
   Plus,
   Receipt,
   Search,
@@ -430,6 +432,23 @@ export default function MicroBookingsListPage() {
                             >
                               {copiedId === op._id ? <Check size={16} className="text-emerald-600" /> : <Link2 size={16} />}
                             </button>
+                            <a
+                              href={buildMicroWhatsAppUrl({
+                                customerName: guest.name,
+                                phone: guest.phone,
+                                title: op.microMeta?.title || op.destination,
+                                operationCode: op.operationId,
+                                amount: billed,
+                                url: getClientLink(op),
+                                isQuote,
+                              })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-1.5 rounded-lg hover:bg-green-50 text-slate-400 hover:text-green-600"
+                              title="Send quote / payment link on WhatsApp"
+                            >
+                              <MessageCircle size={16} />
+                            </a>
                             <button
                               type="button"
                               disabled={downloadingId === op._id}

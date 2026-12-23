@@ -4,12 +4,15 @@ import {
   Page,
   Text,
   View,
+  Image,
   StyleSheet,
   pdf,
   Svg,
   Path,
+  Polygon,
   Link,
 } from "@react-pdf/renderer";
+import { resolveAirlineBrand } from "@/components/micro-bookings/airlineLogos";
 
 // ─── Brand palette ────────────────────────────────────────────────────────
 const C = {
@@ -47,6 +50,95 @@ const ICONS = {
   check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
   location: "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z",
   arrowForward: "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z",
+};
+
+const getLogoAssetSrc = (localImage?: string) => {
+  if (!localImage) return undefined;
+  if (/^(https?:|data:|blob:)/i.test(localImage)) return localImage;
+  const clean = localImage.replace(/^\//, "");
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return `${window.location.origin}/${clean}`;
+  }
+  return `/${clean}`;
+};
+
+const FlightAirlineLogoPdf = ({
+  airline,
+  flightNumber,
+  logoUrl,
+  size = 28,
+}: {
+  airline?: string;
+  flightNumber?: string;
+  logoUrl?: string;
+  size?: number;
+}) => {
+  const brand = resolveAirlineBrand(airline, flightNumber, logoUrl);
+  const imgSrc = getLogoAssetSrc(brand.localImage);
+  if (imgSrc) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          backgroundColor: brand.fullBleed ? brand.primaryColor : C.white,
+          borderRadius: 5,
+          borderWidth: brand.fullBleed ? 0 : 0.75,
+          borderColor: C.line,
+          overflow: "hidden",
+          justifyContent: "center",
+          alignItems: "center",
+        }}
+      >
+        <Image src={imgSrc} style={{ width: size, height: size, objectFit: "cover" }} />
+      </View>
+    );
+  }
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: brand.primaryColor,
+        borderRadius: 5,
+        borderWidth: 1,
+        borderColor: brand.accentColor,
+        justifyContent: "center",
+        alignItems: "center",
+        position: "relative",
+        overflow: "hidden",
+      }}
+    >
+      <Svg width={size} height={size} viewBox="0 0 34 34" style={{ position: "absolute", top: 0, left: 0 }}>
+        <Polygon points="22,0 34,0 34,13" fill={brand.accentColor} />
+      </Svg>
+      <Text style={{ fontSize: size >= 28 ? 9 : 7.5, fontFamily: "Helvetica-Bold", color: C.white }}>
+        {brand.code}
+      </Text>
+    </View>
+  );
+};
+
+const parseFlightEndpoints = (from?: string, to?: string, route?: string) => {
+  const cleanPart = (val?: string) =>
+    String(val || "")
+      .replace(/\s+Airport\s*/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  let resolvedFrom = cleanPart(from);
+  let resolvedTo = cleanPart(to);
+  if ((!resolvedFrom || !resolvedTo) && route) {
+    const parts = String(route)
+      .split(/\s*(?:\u2192|->|['']|\bto\b)\s*/i)
+      .map((p) => cleanPart(p))
+      .filter(Boolean);
+    if (!resolvedFrom && parts[0]) resolvedFrom = parts[0];
+    if (!resolvedTo && parts.length > 1) resolvedTo = parts[parts.length - 1];
+  }
+  return {
+    from: resolvedFrom || "\u2014",
+    to: resolvedTo || "\u2014",
+  };
 };
 
 const getVehicleIcon = (type?: string) => {
@@ -176,6 +268,103 @@ const s = StyleSheet.create({
   th: { fontSize: 7, fontFamily: "Helvetica-Bold", color: C.ink, textTransform: "uppercase", letterSpacing: 0.8, paddingRight: 6 },
   td: { fontSize: 8, color: C.ink2, paddingRight: 6 },
   
+  // Flight Schedule Box Cards
+  flightCard: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 7,
+    backgroundColor: C.white,
+    padding: 10,
+    marginBottom: 8,
+  },
+  flightCardTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 7,
+    marginBottom: 7,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eef2f6",
+  },
+  flightBrandGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flex: 1,
+  },
+  flightAirlineName: {
+    fontSize: 9.5,
+    fontFamily: "Helvetica-Bold",
+    color: C.ink,
+  },
+  flightNumberSub: {
+    fontSize: 7.5,
+    fontFamily: "Helvetica-Bold",
+    color: C.gn2,
+    marginTop: 1.5,
+  },
+  flightMetaRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  flightDatePill: {
+    backgroundColor: C.iv,
+    borderWidth: 1,
+    borderColor: C.line,
+    borderRadius: 4,
+    paddingVertical: 2.5,
+    paddingHorizontal: 7,
+  },
+  flightDateText: {
+    fontSize: 7.5,
+    fontFamily: "Helvetica-Bold",
+    color: C.gn,
+  },
+  flightPnrPill: {
+    backgroundColor: C.cuLight,
+    borderWidth: 1,
+    borderColor: "#f5e3c8",
+    borderRadius: 4,
+    paddingVertical: 2.5,
+    paddingHorizontal: 7,
+  },
+  flightPnrText: {
+    fontSize: 7.5,
+    fontFamily: "Helvetica-Bold",
+    color: C.cu,
+    letterSpacing: 0.6,
+  },
+  flightRouteBoxRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  flightFromBox: {
+    flex: 1,
+    backgroundColor: C.iv,
+    borderWidth: 1,
+    borderColor: "#cde7ec",
+    borderRadius: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  flightToBox: {
+    flex: 1,
+    backgroundColor: C.cuLight,
+    borderWidth: 1,
+    borderColor: "#f5e3c8",
+    borderRadius: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  flightTimeText: {
+    fontSize: 7.5,
+    fontFamily: "Helvetica-Bold",
+    color: C.ink3,
+    marginTop: 2.5,
+  },
+
   // Transport Box
   transportBox: {
     flexDirection: "row", borderWidth: 1, borderColor: C.line, borderRadius: 8, padding: 16, gap: 20,
@@ -484,10 +673,14 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
     const dayNum = computeTransitDayNum(f, travelDates?.start, totalDays);
     if (dayNum !== null) {
       const titleParts = [f.airline || "Flight", f.flightNumber || f.flightNo].filter(Boolean);
+      const parsed = parseFlightEndpoints(f.from, f.to, f.route);
       pushDayTransfer(dayNum, {
         title: titleParts.join(" · "),
-        from: f.from,
-        to: f.to,
+        airline: f.airline || f.name,
+        flightNumber: f.flightNumber || f.flightNo,
+        logoUrl: f.logoUrl,
+        from: f.from || (parsed.from !== "\u2014" ? parsed.from : ""),
+        to: f.to || (parsed.to !== "\u2014" ? parsed.to : ""),
         vehicleType: f.flightNumber || f.flightNo ? `Flight ${f.flightNumber || f.flightNo}` : "Flight",
         departureTime: f.departure || f.departureTime,
         arrivalTime: f.arrival || f.arrivalTime,
@@ -757,33 +950,67 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
 
         {/* FLIGHT SCHEDULE */}
         {sortedFlights.length > 0 && (
-          <View style={s.sectionWrapper} wrap={false}>
+          <View style={s.sectionWrapper}>
             <View style={s.sectionHeader}>
               <Icon d={ICONS.flight} color={C.gn3} size={14} />
               <Text style={s.sectionTitle}>FLIGHT SCHEDULE</Text>
             </View>
-            <View style={s.table}>
-              <View style={s.tableHeaderRow}>
-                <Text style={[s.th, { width: "16%" }]}>AIRLINE</Text>
-                <Text style={[s.th, { width: "11%", textAlign: "center" }]}>FLIGHT NO.</Text>
-                <Text style={[s.th, { width: "12%", textAlign: "center" }]}>PNR</Text>
-                <Text style={[s.th, { width: "14%" }]}>DATE</Text>
-                <Text style={[s.th, { width: "31%" }]}>ROUTE</Text>
-                <Text style={[s.th, { width: "8%", textAlign: "center", paddingRight: 0 }]}>DEP.</Text>
-                <Text style={[s.th, { width: "8%", textAlign: "center", paddingRight: 0 }]}>ARR.</Text>
-              </View>
-              {sortedFlights.map((f, i) => (
-                <View style={s.tableRow} key={i}>
-                  <Text style={[s.td, { width: "16%", fontFamily: "Helvetica-Bold" }]}>{f.airline || f.name || "\u2014"}</Text>
-                  <Text style={[s.td, { width: "11%", textAlign: "center" }]}>{f.flightNumber || f.flightNo || "\u2014"}</Text>
-                  <Text style={[s.td, { width: "12%", textAlign: "center", fontFamily: "Helvetica-Bold", color: C.gn3 }]}>{f.pnr || "\u2014"}</Text>
-                  <Text style={[s.td, { width: "14%" }]}>{f.date ? formatDateSafe(f.date) : (f.day ? `Day ${f.day}` : "\u2014")}</Text>
-                  <Text style={[s.td, { width: "31%" }]}>{formatFlightRoute(f.from, f.to, f.route)}</Text>
-                  <Text style={[s.td, { width: "8%", textAlign: "center", paddingRight: 0 }]}>{f.departure || f.departureTime || "\u2014"}</Text>
-                  <Text style={[s.td, { width: "8%", textAlign: "center", paddingRight: 0 }]}>{f.arrival || f.arrivalTime || "\u2014"}</Text>
+            {sortedFlights.map((f, i) => {
+              const airlineName = f.airline || f.name || "Airline";
+              const flightNo = f.flightNumber || f.flightNo || "";
+              const dateText = f.date ? formatDateSafe(f.date) : (f.day ? `Day ${f.day}` : "\u2014");
+              const depTime = f.departure || f.departureTime || "\u2014";
+              const arrTime = f.arrival || f.arrivalTime || "\u2014";
+              const { from, to } = parseFlightEndpoints(f.from, f.to, f.route);
+              return (
+                <View style={s.flightCard} key={i} wrap={false}>
+                  <View style={s.flightCardTopRow}>
+                    <View style={s.flightBrandGroup}>
+                      <FlightAirlineLogoPdf
+                        airline={airlineName}
+                        flightNumber={flightNo}
+                        logoUrl={f.logoUrl}
+                        size={28}
+                      />
+                      <View>
+                        <Text style={s.flightAirlineName}>{airlineName}</Text>
+                        <Text style={s.flightNumberSub}>
+                          {flightNo ? `Flight ${flightNo}` : "Scheduled Flight"}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={s.flightMetaRight}>
+                      <View style={s.flightDatePill}>
+                        <Text style={s.flightDateText}>{dateText}</Text>
+                      </View>
+                      {f.pnr ? (
+                        <View style={s.flightPnrPill}>
+                          <Text style={s.flightPnrText}>PNR: {f.pnr}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  <View style={s.flightRouteBoxRow}>
+                    <View style={s.flightFromBox}>
+                      <Text style={s.fromToLabel}>FROM</Text>
+                      <Text style={[s.fromToValue, { fontSize: 8.5, marginTop: 1.5 }]}>{from}</Text>
+                      <Text style={s.flightTimeText}>DEP: {depTime}</Text>
+                    </View>
+                    <Icon d={ICONS.arrowForward} color={C.cu} size={12} />
+                    <View style={s.flightToBox}>
+                      <Text style={[s.fromToLabel, { color: C.cu }]}>TO</Text>
+                      <Text style={[s.fromToValue, { fontSize: 8.5, marginTop: 1.5 }]}>{to}</Text>
+                      <Text style={s.flightTimeText}>ARR: {arrTime}</Text>
+                    </View>
+                  </View>
+
+                  {f.notes ? (
+                    <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 6 }}>{f.notes}</Text>
+                  ) : null}
                 </View>
-              ))}
-            </View>
+              );
+            })}
           </View>
         )}
 
@@ -1046,10 +1273,37 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
                             const hasDriverOrVeh = Boolean(leg.driverName || leg.driverContact || leg.vehicleNumber);
                             const hasTimings = Boolean(leg.departureTime || leg.arrivalTime || leg.pnr);
                             return (
-                              <View key={li} style={s.transferCard}>
+                              <View
+                                key={li}
+                                style={
+                                  leg.type === "flight"
+                                    ? [
+                                        s.transferCard,
+                                        {
+                                          borderWidth: 1,
+                                          borderColor: C.line,
+                                          borderLeftWidth: 3,
+                                          borderLeftColor: C.gn3,
+                                          borderRadius: 6,
+                                          padding: 7,
+                                          backgroundColor: C.white,
+                                        },
+                                      ]
+                                    : s.transferCard
+                                }
+                              >
                                 <View style={s.transferTitleRow}>
-                                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1 }}>
-                                    <Icon d={iconData} color={C.cu} size={10} />
+                                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+                                    {leg.type === "flight" ? (
+                                      <FlightAirlineLogoPdf
+                                        airline={leg.airline || title}
+                                        flightNumber={leg.flightNumber}
+                                        logoUrl={leg.logoUrl}
+                                        size={20}
+                                      />
+                                    ) : (
+                                      <Icon d={iconData} color={C.cu} size={10} />
+                                    )}
                                     <Text style={s.transferTitleText}>{title}</Text>
                                   </View>
                                   {(leg.vehicleType || leg.type) && (

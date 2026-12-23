@@ -191,6 +191,13 @@ export const AIRLINE_CATALOG: AirlineBrandMeta[] = [
     aliases: ["vietjet", "vietjet air", "viet jet", "vj"],
   },
   {
+    code: "9G",
+    name: "Sun PhuQuoc Airways",
+    primaryColor: "#0F4C81",
+    accentColor: "#F59E0B",
+    aliases: ["sun phuquoc", "sun phu quoc", "sun phuquoc airways", "9g"],
+  },
+  {
     code: "VZ",
     name: "Thai Vietjet Air",
     primaryColor: "#C8102E",

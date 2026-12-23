@@ -207,7 +207,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     api.get("/users/staff?department=sales").then((res) => {
       const list = res?.data || res || [];
       if (Array.isArray(list)) setSalesStaff(list);
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
 
   // Load existing data in Edit Mode
@@ -258,15 +258,22 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         const leg = tr.legs?.[0] || {};
         const det = tr.details || {};
         if (sType === "cab") {
+          const defaultTransportMode =
+            tr.type === "ferry"
+              ? "Ferry / Speed Boat"
+              : tr.type === "bus"
+                ? "AC Bus / Volvo Coach"
+                : "Private Transfer";
+          const resolvedTransportMode = det.transportMode || defaultTransportMode;
           const legs: TransferLegItem[] = Array.isArray(det.legs) && det.legs.length > 0
             ? det.legs
             : [{
-                from: det.pickup || leg.from || "",
-                to: det.drop || leg.to || "",
-                stops: [],
-                transferType: det.transportMode || "Private Transfer",
-                vehicleType: det.vehicleType || leg.vehicleType || "",
-              }];
+              from: det.pickup || leg.from || "",
+              to: det.drop || leg.to || "",
+              stops: [],
+              transferType: resolvedTransportMode,
+              vehicleType: det.vehicleType || leg.vehicleType || "",
+            }];
           loadedRows.push({
             uid: tr._id,
             existingId: tr._id,
@@ -278,7 +285,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             details: {
               ...det,
               title: det.title || tr.title || "",
-              transportMode: det.transportMode || "Private Transfer",
+              transportMode: resolvedTransportMode,
               vehicleType: det.vehicleType || leg.vehicleType || "",
               legs,
               detailPoints: Array.isArray(det.detailPoints) ? det.detailPoints : [],
@@ -411,7 +418,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       if (match.budget && Number(match.budget) > 0) seed.sellingPrice = String(match.budget);
       setServices([seed]);
       setServiceSubTab(validSvc === "hotel" ? "stay" : validSvc === "activity" ? "activity" : validSvc === "cab" ? "transfers" : "flights");
-    }).catch(() => {});
+    }).catch(() => { });
   }, [isEdit]);
 
   const totalSelling = services.reduce((s, r) => s + (Number(r.sellingPrice) || 0), 0);
@@ -541,12 +548,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
           ...(row.existingId
             ? {}
             : {
-                hsnSac: def.code,
-                qty: row.serviceType === "cab" ? 1 : cleanTravellers.length,
-                qtyUnit: def.unit,
-                gstRate: def.defaultGstRate,
-                taxMode: def.taxMode,
-              }),
+              hsnSac: def.code,
+              qty: row.serviceType === "cab" ? 1 : cleanTravellers.length,
+              qtyUnit: def.unit,
+              gstRate: def.defaultGstRate,
+              taxMode: def.taxMode,
+            }),
           details: d,
         };
       });
@@ -667,18 +674,16 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             <button
               type="button"
               onClick={() => setBookingMode("quote")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                bookingMode === "quote" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
-              }`}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${bookingMode === "quote" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                }`}
             >
               Quotation Proposal
             </button>
             <button
               type="button"
               onClick={() => setBookingMode("booking")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                bookingMode === "booking" ? "bg-cyan-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
-              }`}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${bookingMode === "booking" ? "bg-cyan-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                }`}
             >
               Confirmed Booking
             </button>
@@ -693,9 +698,8 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === tab.id ? "bg-white text-slate-900 shadow-sm font-semibold" : "text-slate-500 hover:text-slate-700"
-            }`}
+            className={`flex-1 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${activeTab === tab.id ? "bg-white text-slate-900 shadow-sm font-semibold" : "text-slate-500 hover:text-slate-700"
+              }`}
           >
             {tab.label}
           </button>
@@ -920,9 +924,8 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                     key={sub.id}
                     type="button"
                     onClick={() => setServiceSubTab(sub.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                      serviceSubTab === sub.id ? "bg-cyan-600 text-white" : "bg-slate-100 text-slate-500 hover:text-slate-700"
-                    }`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${serviceSubTab === sub.id ? "bg-cyan-600 text-white" : "bg-slate-100 text-slate-500 hover:text-slate-700"
+                      }`}
                   >
                     {sub.label}
                   </button>
@@ -1079,11 +1082,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                     updateService(idx, { logoUrl: preset.localImage?.startsWith("data:") ? preset.localImage : "" });
                                     if (!d.flightNumber) updateServiceDetail(idx, "flightNumber", `${preset.code} `);
                                   }}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
-                                    (d.airline || "").toLowerCase() === preset.name.toLowerCase()
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${(d.airline || "").toLowerCase() === preset.name.toLowerCase()
                                       ? "bg-white border-cyan-500 text-cyan-800 ring-1 ring-cyan-400"
                                       : "bg-white border-slate-200 text-slate-700"
-                                  }`}
+                                    }`}
                                 >
                                   <AirlineLogoBadge airline={preset.name} logoUrl={preset.localImage} size="sm" />
                                   <span>{preset.name}</span>
@@ -1204,7 +1206,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                     const d = row.details;
                     const roomCategories: RoomCategoryItem[] = Array.isArray(d.roomCategories) && d.roomCategories.length > 0
                       ? d.roomCategories
-                      : [{ roomType: d.roomCategories || "Deluxe Room", rooms: 1 }];
+                      : [{ roomType: typeof d.roomCategories === "string" ? d.roomCategories : (d.roomCategory || "Deluxe Room"), rooms: 1 }];
                     const stayOptions: HotelOptionItem[] = Array.isArray(d.options) ? d.options : [];
                     return (
                       <div key={row.uid} className="border border-slate-200 rounded-xl p-4 space-y-3">
@@ -1694,10 +1696,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
               {submitting
                 ? isEdit ? "Saving..." : "Creating..."
                 : isEdit
-                ? "Save Changes"
-                : bookingMode === "quote"
-                ? "Create Micro Quote"
-                : "Create Micro Booking"}
+                  ? "Save Changes"
+                  : bookingMode === "quote"
+                    ? "Create Micro Quote"
+                    : "Create Micro Booking"}
             </button>
           </div>
         </div>

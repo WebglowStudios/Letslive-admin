@@ -84,8 +84,9 @@ export function operationToMicroRecord(params: {
     } else {
       if (!details.transportMode) details.transportMode = tr.type === "bus" ? "AC Bus / Volvo Coach" : tr.type === "ferry" ? "Ferry / Speed Boat" : "Private Car / SUV";
       if (!details.vehicleType && (leg.vehicleType || tr.flightNumber)) details.vehicleType = leg.vehicleType || tr.flightNumber || "";
-      if (!details.pickup && leg.from) details.pickup = leg.from;
-      if (!details.drop && leg.to) details.drop = leg.to;
+      const firstCustomLeg = Array.isArray((details as any).legs) ? (details as any).legs[0] : undefined;
+      if (!details.pickup && (leg.from || firstCustomLeg?.from)) details.pickup = leg.from || firstCustomLeg?.from || "";
+      if (!details.drop && (leg.to || firstCustomLeg?.to)) details.drop = leg.to || firstCustomLeg?.to || "";
       if (!details.driverName && (leg.driverName || tr.airline)) details.driverName = leg.driverName || tr.airline || "";
       if (!details.driverPhone && leg.driverContact) details.driverPhone = leg.driverContact;
       if (!details.vehicleNumber && leg.vehicleNumber) details.vehicleNumber = leg.vehicleNumber;
@@ -124,7 +125,15 @@ export function operationToMicroRecord(params: {
     const details: Record<string, string> = { ...(acc.details || {}) };
     if (!details.hotelName && acc.name) details.hotelName = acc.name;
     if (!details.city && acc.area) details.city = acc.area;
-    if (!details.roomCategories && acc.roomCategory) details.roomCategories = acc.roomCategory;
+    if (Array.isArray((details as any).roomCategories)) {
+      details.roomCategories = (details as any).roomCategories
+        .map((c: any) => `${c?.rooms || 1}x ${c?.roomType || "Room"}`.trim())
+        .filter(Boolean)
+        .join(", ");
+    }
+    if (!details.roomCategories && (acc.roomCategory || (details as any).roomCategory)) {
+      details.roomCategories = acc.roomCategory || (details as any).roomCategory;
+    }
     if (!details.mealPlan && acc.mealPlan) details.mealPlan = acc.mealPlan;
     if (!details.confirmationNo && acc.confirmationNumber) details.confirmationNo = acc.confirmationNumber;
     if (!details.checkIn && acc.checkIn) details.checkIn = String(acc.checkIn).split("T")[0];
@@ -161,6 +170,9 @@ export function operationToMicroRecord(params: {
     const def = HSN_SAC_DEFAULTS.activity;
     const details: Record<string, string> = { ...(act.details || {}) };
     if (!details.activityName && act.title) details.activityName = act.title;
+    if (Array.isArray((details as any).inclusionsList) && !details.inclusions) {
+      details.inclusions = (details as any).inclusionsList.join(" · ");
+    }
     if (!details.inclusions && act.description) details.inclusions = act.description;
     if (!details.timeSlot && act.duration) details.timeSlot = act.duration;
     if (!details.date && act.date) details.date = String(act.date).split("T")[0];

@@ -15,6 +15,68 @@ export function buildClientPayBookingUrl(bookingObjectId: string, token: string)
   return `${getPublicWebsiteBaseUrl()}/pay-booking/${bookingObjectId}?token=${encodeURIComponent(token)}`;
 }
 
+export function buildMicroClientPayUrl(operationObjectId: string, token?: string): string {
+  return `${getPublicWebsiteBaseUrl()}/micro-booking/${operationObjectId}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+}
+
+export function buildMicroWhatsAppUrl(params: {
+  customerName?: string;
+  phone?: string;
+  title?: string;
+  operationCode?: string;
+  amount: number;
+  url: string;
+  isQuote?: boolean;
+}): string {
+  const cleanPhone = (params.phone || "").replace(/\D/g, "");
+  const name = params.customerName?.trim() || "Guest";
+  const trip = params.title?.trim() || "your travel booking";
+  const ref = params.operationCode ? ` (Ref: ${params.operationCode})` : "";
+  const msg = [
+    `Hi ${name},`,
+    ``,
+    params.isQuote
+      ? `Your travel quotation & payment link for *${trip}*${ref} is ready.`
+      : `Your booking details & payment summary for *${trip}*${ref} are ready.`,
+    ``,
+    `Please open this secure link to review details and pay *₹${Number(params.amount || 0).toLocaleString("en-IN")}*:`,
+    params.url,
+    ``,
+    `Let us know if you need any help! — LetsLive Tours`,
+  ].join("\n");
+
+  return cleanPhone
+    ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+
+export function buildInstallmentWhatsAppUrl(params: {
+  customerName?: string;
+  phone?: string;
+  milestone?: string;
+  operationCode?: string;
+  amount: number;
+  url: string;
+}): string {
+  const cleanPhone = (params.phone || "").replace(/\D/g, "");
+  const name = params.customerName?.trim() || "Guest";
+  const milestone = params.milestone?.trim() || "Installment Payment";
+  const ref = params.operationCode ? ` (Ref: ${params.operationCode})` : "";
+  const msg = [
+    `Hi ${name},`,
+    ``,
+    `Here is your secure payment link for *${milestone}*${ref}:`,
+    `Amount Due: *₹${Number(params.amount || 0).toLocaleString("en-IN")}*`,
+    params.url,
+    ``,
+    `Let us know if you need any help! — LetsLive Tours`,
+  ].join("\n");
+
+  return cleanPhone
+    ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`
+    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+
 export function buildClientPayWhatsAppUrl(params: {
   customerName?: string;
   phone?: string;

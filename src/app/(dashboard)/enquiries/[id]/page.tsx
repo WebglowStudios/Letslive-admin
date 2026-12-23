@@ -15,7 +15,7 @@ import {
 
 import Link from "next/link";
 import { generatePackagePdf } from "@/lib/generatePackagePdf";
-import { buildClientPayBookingUrl, buildClientPayWhatsAppUrl } from "@/lib/clientPayLink";
+import { buildClientPayBookingUrl, buildClientPayWhatsAppUrl, buildMicroClientPayUrl, buildMicroWhatsAppUrl } from "@/lib/clientPayLink";
 import { useAuthStore } from "@/stores/authStore";
 import { usePermission } from "@/hooks/usePermission";
 import RoleGuard from "@/components/guards/RoleGuard";
@@ -3199,35 +3199,68 @@ export default function EnquiryDetailPage() {
                     </div>
                     {enquiry.linkedMicroOperations && enquiry.linkedMicroOperations.length > 0 ? (
                       <div className="space-y-1.5">
-                        {enquiry.linkedMicroOperations.map((mop) => (
-                          <Link
-                            key={mop._id}
-                            href={`/operations/${mop._id}`}
-                            className="flex flex-col gap-1 p-2.5 bg-indigo-50/40 hover:bg-indigo-50 border border-indigo-200/80 rounded-xl transition-colors"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[11px] font-bold text-indigo-800">
-                                {mop.operationId}
-                              </span>
-                              {mop.sellingPrice ? (
-                                <span className="text-[11px] font-bold text-emerald-700 bg-white px-1.5 py-0.5 rounded border border-emerald-200">
-                                  ₹{mop.sellingPrice.toLocaleString("en-IN")}
-                                </span>
-                              ) : null}
+                        {enquiry.linkedMicroOperations.map((mop) => {
+                          const microUrl = buildMicroClientPayUrl(mop._id, mop.publicToken);
+                          const waUrl = buildMicroWhatsAppUrl({
+                            customerName: fullName,
+                            phone: enquiry.phone,
+                            title: mop.microMeta?.title || mop.destination,
+                            operationCode: mop.operationId,
+                            amount: mop.sellingPrice || 0,
+                            url: microUrl,
+                            isQuote: mop.status === "planning",
+                          });
+                          return (
+                            <div
+                              key={mop._id}
+                              className="flex flex-col gap-1.5 p-2.5 bg-indigo-50/40 border border-indigo-200/80 rounded-xl"
+                            >
+                              <Link href={`/operations/${mop._id}`} className="flex flex-col gap-1 hover:opacity-90">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-mono text-[11px] font-bold text-indigo-800">
+                                    {mop.operationId}
+                                  </span>
+                                  {mop.sellingPrice ? (
+                                    <span className="text-[11px] font-bold text-emerald-700 bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                                      ₹{mop.sellingPrice.toLocaleString("en-IN")}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <p className="text-xs font-medium text-slate-700 line-clamp-1">
+                                  {mop.microMeta?.title || mop.destination}
+                                </p>
+                                <div className="flex items-center justify-between text-[10px] text-slate-500">
+                                  <span className="capitalize">
+                                    {(mop.microServiceTypes || []).join(" + ") || "Micro Service"}
+                                  </span>
+                                  <span className="capitalize font-semibold text-indigo-700">
+                                    {(mop.status || "planning").replace("-", " ")} →
+                                  </span>
+                                </div>
+                              </Link>
+                              <div className="flex items-center gap-1.5 pt-1 border-t border-indigo-100">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(microUrl).catch(() => {});
+                                    alert("Micro booking link copied!");
+                                  }}
+                                  className="flex-1 flex items-center justify-center gap-1 px-2 py-1 bg-white border border-indigo-200 text-indigo-700 rounded-lg text-[10px] font-semibold hover:bg-indigo-50"
+                                >
+                                  <Copy size={10} /> Copy Link
+                                </button>
+                                <a
+                                  href={waUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex-1 flex items-center justify-center gap-1 px-2 py-1 bg-emerald-600 text-white rounded-lg text-[10px] font-semibold hover:bg-emerald-700"
+                                >
+                                  <MessageCircle size={10} /> WhatsApp
+                                </a>
+                              </div>
                             </div>
-                            <p className="text-xs font-medium text-slate-700 line-clamp-1">
-                              {mop.microMeta?.title || mop.destination}
-                            </p>
-                            <div className="flex items-center justify-between text-[10px] text-slate-500">
-                              <span className="capitalize">
-                                {(mop.microServiceTypes || []).join(" + ") || "Micro Service"}
-                              </span>
-                              <span className="capitalize font-semibold text-indigo-700">
-                                {(mop.status || "planning").replace("-", " ")} →
-                              </span>
-                            </div>
-                          </Link>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : (
                       <p className="text-[11px] text-slate-400">

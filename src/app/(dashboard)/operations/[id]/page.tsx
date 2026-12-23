@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/utils";
-import { ArrowLeft, Truck, Home, Compass, CreditCard, FileText, TrendingUp, Plus, Trash2, Check, Save, Download, Copy, Link as LinkIcon, Bell, Wand2, X, User, Edit2, RefreshCw, List, Building2, BedDouble, Star, ExternalLink, ArrowRightLeft, Receipt, Sparkles, Globe, Printer } from "lucide-react";
+import { ArrowLeft, Truck, Home, Compass, CreditCard, FileText, TrendingUp, Plus, Trash2, Check, Save, Download, Copy, Link as LinkIcon, Bell, Wand2, X, User, Edit2, RefreshCw, List, Building2, BedDouble, Star, ExternalLink, ArrowRightLeft, Receipt, Sparkles, Globe, Printer, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { useRole } from "@/hooks/usePermission";
 import { generateInvoicePdf } from "@/lib/generateInvoicePdf";
@@ -15,6 +15,7 @@ import { MicroQuotationCard } from "@/components/micro-bookings/MicroQuotationCa
 import { MicroVoucherPreviewCard, ServiceIcon } from "@/components/micro-bookings/MicroVoucherModal";
 import { SERVICE_CONFIG } from "@/components/micro-bookings/mockData";
 import { operationToMicroRecord } from "@/lib/microMapper";
+import { buildInstallmentWhatsAppUrl, buildMicroWhatsAppUrl } from "@/lib/clientPayLink";
 
 interface Transport {
   _id: string;
@@ -1404,6 +1405,7 @@ export default function OperationDetailPage() {
           airline: resolvedAirline,
           flightNumber: leg.flightNumber || (t as any).flightNumber || "",
           pnr: leg.pnr || (t as any).pnr || "",
+          logoUrl: (t as any).logoUrl || "",
           vehicleType: leg.vehicleType || "",
           vehicleNumber: leg.vehicleNumber || "",
           driverName: leg.driverName || "",
@@ -2243,6 +2245,23 @@ export default function OperationDetailPage() {
                   {copiedMicroLink ? <Check size={14} /> : <Globe size={14} />}
                   {copiedMicroLink ? "Client Link Copied!" : "Copy Client Link"}
                 </button>
+                <a
+                  href={buildMicroWhatsAppUrl({
+                    customerName: displayCustomerName,
+                    phone: displayCustomerPhone,
+                    title: op.microMeta?.title || op.destination,
+                    operationCode: op.operationId,
+                    amount: Math.max(0, (op.sellingPrice || 0) - customerPayments.reduce((s, cp) => s + (cp.paidAmount || 0), 0)) || op.sellingPrice || 0,
+                    url: microClientUrl,
+                    isQuote: op.status === "planning" || op.microMeta?.bookingMode === "quote",
+                  })}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg font-semibold transition-colors"
+                  title="Send client quote & pay link on WhatsApp"
+                >
+                  <MessageCircle size={14} /> WhatsApp
+                </a>
                 <a
                   href={microClientUrl}
                   target="_blank"
@@ -5991,9 +6010,45 @@ export default function OperationDetailPage() {
                             <span className="font-bold text-red-600 whitespace-nowrap">Pending: {formatCurrency(cardPending)}</span>
                           </div>
                         )}
-                        <div className="flex items-end gap-3">
-                          <div className="flex-1"><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Link URL</label><Inp value={p.paymentLink || ""} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paymentLink: v }; setCustomerPayments(u); }} placeholder="https://razorpay.me/..." /></div>
+                        <div className="flex items-end gap-2 flex-wrap">
+                          <div className="flex-1 min-w-[220px]"><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Link URL</label><Inp value={p.paymentLink || ""} onChange={(v) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paymentLink: v }; setCustomerPayments(u); }} placeholder="https://letslivetours.com/pay-installment/..." /></div>
                           {cardPending > 0 && <button onClick={() => handleGeneratePaymentLink(p, idx)} disabled={paymentLinkLoading === p._id} className="flex items-center gap-1.5 px-4 py-2 h-9 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-bold hover:bg-indigo-100 transition-colors whitespace-nowrap disabled:opacity-50"><LinkIcon size={14} /> {paymentLinkLoading === p._id ? "Generating..." : "Generate Link for " + formatCurrency(cardPending)}</button>}
+                          {cardPending > 0 && (() => {
+                            const effectiveUrl = p.paymentLink?.trim() || `${getWebsiteBaseUrl(op?.booking?.brand, op?.booking?.bookingId, op?.operationId)}/pay-installment/${p._id}`;
+                            return (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (typeof navigator !== "undefined" && navigator.clipboard) {
+                                      navigator.clipboard.writeText(effectiveUrl).catch(() => {});
+                                    }
+                                    alert("Installment payment link copied!");
+                                  }}
+                                  className="flex items-center gap-1 px-3 py-2 h-9 border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold whitespace-nowrap"
+                                  title="Copy payment link"
+                                >
+                                  <Copy size={13} /> Copy
+                                </button>
+                                <a
+                                  href={buildInstallmentWhatsAppUrl({
+                                    customerName: displayCustomerName,
+                                    phone: displayCustomerPhone,
+                                    milestone: p.milestone,
+                                    operationCode: op.operationId,
+                                    amount: cardPending,
+                                    url: effectiveUrl,
+                                  })}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="flex items-center gap-1 px-3 py-2 h-9 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold whitespace-nowrap"
+                                  title="Send payment link on WhatsApp"
+                                >
+                                  <MessageCircle size={13} /> WhatsApp
+                                </a>
+                              </>
+                            );
+                          })()}
                         </div>
                         <div className="flex items-end pb-1"><label className="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" checked={p.paymentLinkEnabled} onChange={(e) => { const u = [...customerPayments]; u[idx] = { ...u[idx], paymentLinkEnabled: e.target.checked }; setCustomerPayments(u); }} className="w-3.5 h-3.5 rounded" /><span className="text-slate-600">Include payment link in invoice</span></label></div>
                       </div>
