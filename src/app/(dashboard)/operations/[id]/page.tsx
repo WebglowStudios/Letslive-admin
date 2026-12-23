@@ -16,6 +16,7 @@ import { MicroVoucherPreviewCard, ServiceIcon } from "@/components/micro-booking
 import { SERVICE_CONFIG } from "@/components/micro-bookings/mockData";
 import { operationToMicroRecord } from "@/lib/microMapper";
 import { buildInstallmentWhatsAppUrl, buildMicroWhatsAppUrl } from "@/lib/clientPayLink";
+import { AirlineLogoBadge } from "@/components/micro-bookings/airlineLogos";
 
 interface Transport {
   _id: string;
@@ -1452,6 +1453,7 @@ export default function OperationDetailPage() {
           const entry = {
             airline: f.airline || (f.type === "train" ? "Railway" : "Flight"),
             flightNumber: f.flightNumber || f.flightNo || "",
+            logoUrl: f.logoUrl || "",
             pnr: f.pnr || "",
             day: dayNum,
             tripDay: dayNum ? `Day ${dayNum}` : "",
@@ -3239,6 +3241,14 @@ export default function OperationDetailPage() {
                         }} className="w-3.5 h-3.5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500 cursor-pointer" />
                       )}
                       <span className="text-xs font-bold text-cyan-700">#{idx + 1}</span>
+                      {(t.type === "flight" || !t.type) && (
+                        <AirlineLogoBadge
+                          airline={t.airline || t.legs?.[0]?.airline}
+                          flightNumber={t.flightNumber || t.legs?.[0]?.flightNumber}
+                          logoUrl={(t as any).logoUrl}
+                          size="sm"
+                        />
+                      )}
                       {dirtyTransportIds.has(t._id) && (
                         <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded text-[10px] font-bold">Unsaved</span>
                       )}

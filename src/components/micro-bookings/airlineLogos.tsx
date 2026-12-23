@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { ImagePlus, Upload } from "lucide-react";
 
 export interface AirlineBrandMeta {
   code: string;
@@ -438,6 +439,147 @@ export function AirlineLogoBadge({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+export function AirlineLogoPicker({
+  airline,
+  flightNumber,
+  logoUrl,
+  onSelect,
+}: {
+  airline?: string;
+  flightNumber?: string;
+  logoUrl?: string;
+  onSelect: (patch: { airline: string; flightNumber?: string; logoUrl?: string }) => void;
+}) {
+  const [customAirlines, setCustomAirlines] = useState<AirlineBrandMeta[]>(() => loadCustomAirlines());
+  const [creatorOpen, setCreatorOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newCode, setNewCode] = useState("");
+  const [newLogoUrl, setNewLogoUrl] = useState("");
+
+  return (
+    <div className="rounded-xl border border-cyan-100 bg-cyan-50/40 p-3 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <AirlineLogoBadge airline={airline} flightNumber={flightNumber} logoUrl={logoUrl} size="md" showName />
+        <button
+          type="button"
+          onClick={() => {
+            if (creatorOpen) {
+              setCreatorOpen(false);
+            } else {
+              setCreatorOpen(true);
+              setNewName(airline || "");
+              setNewCode("");
+              setNewLogoUrl(logoUrl || "");
+            }
+          }}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-cyan-300 text-cyan-800 text-[11px] font-bold hover:bg-cyan-50 cursor-pointer"
+        >
+          <ImagePlus size={12} /> {creatorOpen ? "Close Logo Form" : "+ Custom Airline / Logo"}
+        </button>
+      </div>
+
+      {creatorOpen && (
+        <div className="rounded-xl bg-white border border-cyan-200 p-3 space-y-2 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Airline Name"
+              className="px-2.5 py-1.5 border border-slate-200 rounded-lg"
+            />
+            <input
+              type="text"
+              maxLength={3}
+              value={newCode}
+              onChange={(e) => setNewCode(e.target.value.toUpperCase())}
+              placeholder="Code (VJ)"
+              className="px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono uppercase"
+            />
+            <input
+              type="url"
+              value={newLogoUrl}
+              onChange={(e) => setNewLogoUrl(e.target.value)}
+              placeholder="Logo URL (optional)"
+              className="px-2.5 py-1.5 border border-slate-200 rounded-lg sm:col-span-2"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">
+              <Upload size={12} /> Upload Logo
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => typeof reader.result === "string" && setNewLogoUrl(reader.result);
+                  reader.readAsDataURL(file);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                const cleanName = newName.trim();
+                if (!cleanName) return;
+                const cleanCode = (newCode.trim() || cleanName.slice(0, 2)).toUpperCase();
+                setCustomAirlines(
+                  saveCustomAirline({
+                    name: cleanName,
+                    code: cleanCode,
+                    primaryColor: "#004d5e",
+                    accentColor: "#F5A623",
+                    localImage: newLogoUrl.trim() || undefined,
+                    aliases: [cleanName.toLowerCase(), cleanCode.toLowerCase()],
+                  })
+                );
+                onSelect({ airline: cleanName, logoUrl: newLogoUrl.trim() });
+                setCreatorOpen(false);
+              }}
+              className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold cursor-pointer"
+            >
+              Save &amp; Apply
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-1.5">
+        {[...customAirlines, ...POPULAR_AIRLINE_PRESETS].map((preset) => (
+          <button
+            key={`${preset.code}-${preset.name}`}
+            type="button"
+            onClick={() => {
+              onSelect({
+                airline: preset.name,
+                flightNumber: !flightNumber ? `${preset.code} ` : undefined,
+                logoUrl: preset.localImage?.startsWith("data:") ? preset.localImage : "",
+              });
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+              (airline || "").toLowerCase() === preset.name.toLowerCase()
+                ? "bg-white border-cyan-500 text-cyan-800 ring-1 ring-cyan-400"
+                : "bg-white border-slate-200 text-slate-700"
+            }`}
+          >
+            <AirlineLogoBadge airline={preset.name} logoUrl={preset.localImage} size="sm" />
+            <span>{preset.name}</span>
+          </button>
+        ))}
+      </div>
+
+      <datalist id="shared-airline-datalist">
+        {getAllAirlines().map((item) => (
+          <option key={`${item.code}-${item.name}`} value={item.name} />
+        ))}
+      </datalist>
     </div>
   );
 }

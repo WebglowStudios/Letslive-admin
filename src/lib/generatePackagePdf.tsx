@@ -9,9 +9,11 @@ import {
   pdf,
   Svg,
   Path,
+  Polygon,
   Link,
   Font,
 } from "@react-pdf/renderer";
+import { resolveAirlineBrand } from "@/components/micro-bookings/airlineLogos";
 
 // Disable automatic hyphenation for all text in the PDF
 Font.registerHyphenationCallback((word: string) => [word]);
@@ -102,6 +104,7 @@ interface Transfer {
 interface Flight {
   type?: string; // 'flight' | 'train'; defaults to 'flight' for older records
   day?: number; date?: string; airline: string; flightNumber: string;
+  logoUrl?: string;
   from: string; to: string; departure: string; arrival: string;
   pnr?: string; class?: string; notes?: string;
 }
@@ -2404,23 +2407,88 @@ const TransferSummarySection = ({ pkg }: { pkg: PackageData }) => {
   );
 };
 
+const PackageFlightLogoPdf = ({
+  airline,
+  flightNumber,
+  logoUrl,
+  size = 18,
+}: {
+  airline?: string;
+  flightNumber?: string;
+  logoUrl?: string;
+  size?: number;
+}) => {
+  const brand = resolveAirlineBrand(airline, flightNumber, logoUrl);
+  const src = brand.localImage
+    ? (/^(https?:|data:|blob:)/i.test(brand.localImage)
+        ? brand.localImage
+        : (typeof window !== "undefined" && window.location?.origin
+            ? `${window.location.origin}/${brand.localImage.replace(/^\//, "")}`
+            : brand.localImage))
+    : undefined;
+  if (src) {
+    return (
+      <View
+        style={{
+          width: size,
+          height: size,
+          backgroundColor: brand.fullBleed ? brand.primaryColor : C.white,
+          borderRadius: 4,
+          borderWidth: brand.fullBleed ? 0 : 0.75,
+          borderColor: C.line,
+          overflow: "hidden",
+          justifyContent: "center",
+          alignItems: "center",
+          flexShrink: 0,
+        }}
+      >
+        <Image src={src} style={{ width: size, height: size, objectFit: "cover" }} />
+      </View>
+    );
+  }
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: brand.primaryColor,
+        borderRadius: 4,
+        borderWidth: 0.75,
+        borderColor: brand.accentColor,
+        justifyContent: "center",
+        alignItems: "center",
+        position: "relative",
+        overflow: "hidden",
+        flexShrink: 0,
+      }}
+    >
+      <Svg width={size} height={size} viewBox="0 0 34 34" style={{ position: "absolute", top: 0, left: 0 }}>
+        <Polygon points="22,0 34,0 34,13" fill={brand.accentColor} />
+      </Svg>
+      <Text style={{ fontSize: 6.5, fontFamily: "Helvetica-Bold", color: C.white }}>
+        {brand.code}
+      </Text>
+    </View>
+  );
+};
+
 const FlightsSection = ({ pkg }: { pkg: PackageData }) => {
   if (!pkg.flights || pkg.flights.length === 0) return null;
 
   const flightEntries = [...pkg.flights].filter(f => (f.type ?? "flight") === "flight").sort((a, b) => ((a as any).day || 999) - ((b as any).day || 999));
   const trainEntries = pkg.hideTrainInfo ? [] : [...pkg.flights].filter(f => f.type === "train").sort((a, b) => ((a as any).day || 999) - ((b as any).day || 999));
 
-  const renderTable = (entries: Flight[], label: string, colLabels: { airline: string; number: string }) => {
+  const renderTable = (entries: Flight[], label: string, colLabels: { airline: string; number: string }, isFlightMode: boolean) => {
     if (entries.length === 0) return null;
     const hasTimings = entries.some((f) => Boolean(f.departure?.trim() || f.arrival?.trim()));
     const hasDates = entries.some((f) => Boolean(f.date?.trim()));
     const colWidths = hasTimings
       ? (hasDates
-          ? { day: "12%", airline: "16%", number: "11%", from: "16.5%", to: "16.5%", depart: "14%", arrive: "14%" }
-          : { day: "8%", airline: "18%", number: "12%", from: "17%", to: "17%", depart: "14%", arrive: "14%" })
+          ? { day: "11%", airline: "19%", number: "11%", from: "15.5%", to: "15.5%", depart: "14%", arrive: "14%" }
+          : { day: "8%", airline: "20%", number: "12%", from: "16%", to: "16%", depart: "14%", arrive: "14%" })
       : (hasDates
-          ? { day: "12%", airline: "24%", number: "14%", from: "25%", to: "25%", depart: "0%", arrive: "0%" }
-          : { day: "8%", airline: "26%", number: "16%", from: "25%", to: "25%", depart: "0%", arrive: "0%" });
+          ? { day: "11%", airline: "27%", number: "14%", from: "24%", to: "24%", depart: "0%", arrive: "0%" }
+          : { day: "8%", airline: "28%", number: "16%", from: "24%", to: "24%", depart: "0%", arrive: "0%" });
 
     const formatFlightDate = (raw?: string) => {
       if (!raw) return "";
@@ -2467,8 +2535,11 @@ const FlightsSection = ({ pkg }: { pkg: PackageData }) => {
             <View style={[s.tableCol, { width: colWidths.day }]}>
               <Text style={s.tableCell}>{f.date ? `${f.day ? `D${f.day} · ` : ""}${formatFlightDate(f.date)}` : (f.day || "—")}</Text>
             </View>
-            <View style={[s.tableCol, { width: colWidths.airline }]}>
-              <Text style={[s.tableCell, { fontFamily: "Helvetica-Bold", color: C.ink }]}>{f.airline || "—"}</Text>
+            <View style={[s.tableCol, { width: colWidths.airline, flexDirection: "row", alignItems: "center", gap: 5 }]}>
+              {isFlightMode && (
+                <PackageFlightLogoPdf airline={f.airline} flightNumber={f.flightNumber} logoUrl={f.logoUrl} size={18} />
+              )}
+              <Text style={[s.tableCell, { fontFamily: "Helvetica-Bold", color: C.ink, flex: 1 }]}>{f.airline || "—"}</Text>
             </View>
             <View style={[s.tableCol, { width: colWidths.number }]}>
               <Text style={s.tableCell}>{f.flightNumber || "—"}</Text>
@@ -2527,8 +2598,8 @@ const FlightsSection = ({ pkg }: { pkg: PackageData }) => {
 
   return (
     <>
-      {renderTable(flightEntries, "Flight Details", { airline: "Airline", number: "Flight No." })}
-      {renderTable(trainEntries, "Train Details", { airline: "Railway", number: "Train No." })}
+      {renderTable(flightEntries, "Flight Details", { airline: "Airline", number: "Flight No." }, true)}
+      {renderTable(trainEntries, "Train Details", { airline: "Railway", number: "Train No." }, false)}
     </>
   );
 };
