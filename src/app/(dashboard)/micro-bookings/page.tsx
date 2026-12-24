@@ -33,8 +33,8 @@ interface MicroOpItem {
   microServiceTypes?: string[];
   publicToken?: string;
   microMeta?: { bookingMode?: string; title?: string };
-  customer?: { name?: string; email?: string; phone?: string; pax?: number };
-  customers?: { name?: string; email?: string; phone?: string; pax?: number }[];
+  customer?: { name?: string; email?: string; phone?: string; pax?: number; adults?: number; children?: number; infants?: number };
+  customers?: { name?: string; email?: string; phone?: string; pax?: number; adults?: number; children?: number; infants?: number }[];
   destination: string;
   travelDates?: { start?: string; end?: string };
   sellingPrice: number;
@@ -392,7 +392,10 @@ export default function MicroBookingsListPage() {
                         <td className="px-4 py-4 min-w-[200px]">
                           <p className="text-sm font-semibold text-slate-800 whitespace-nowrap">{guest.name || "—"}</p>
                           <p className="text-xs text-slate-500 whitespace-nowrap mt-0.5">
-                            {guest.phone || guest.email || "—"} · {guest.pax || 1} pax
+                            {guest.phone || guest.email || "—"} ·{" "}
+                            {guest.adults
+                              ? `${guest.adults} Adult${guest.adults > 1 ? "s" : ""}${guest.children ? `, ${guest.children} Child` : ""}${guest.infants ? `, ${guest.infants} Infant` : ""}`
+                              : `${guest.pax || 1} pax`}
                           </p>
                         </td>
                         <td className="px-4 py-4 text-sm text-slate-600 whitespace-nowrap">

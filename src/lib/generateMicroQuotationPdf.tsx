@@ -14,8 +14,8 @@ import {
   MicroServiceItem,
   SERVICE_CONFIG,
   computeMicroFinancials,
+  getMicroPaxBreakdown,
   getServicesList,
-  getTravellersList,
 } from "@/components/micro-bookings/mockData";
 
 const C = {
@@ -192,16 +192,10 @@ const s = StyleSheet.create({
 
 const MicroQuotationDocument = ({ booking }: { booking: MicroBookingRecord }) => {
   const services = getServicesList(booking);
-  const travellers = getTravellersList(booking);
   const fin = computeMicroFinancials(booking);
-  const paxCount = Math.max(1, travellers.length || booking.pax || 1);
-
-  const adults = travellers.filter((t) => t.type === "adult").length;
-  const children = travellers.filter((t) => t.type === "child").length;
-  const paxLabel =
-    adults > 0 && children === 0
-      ? `${adults} Adult${adults > 1 ? "s" : ""}`
-      : `${paxCount} Guest${paxCount > 1 ? "s" : ""}`;
+  const paxInfo = getMicroPaxBreakdown(booking);
+  const paxCount = paxInfo.totalPax;
+  const paxLabel = paxInfo.shortLabel;
 
   const optionNames = Array.from(
     new Set(services.map((srv) => srv.optionGroup || "Primary Itinerary"))
@@ -310,14 +304,25 @@ const MicroQuotationDocument = ({ booking }: { booking: MicroBookingRecord }) =>
                           {d.aircraft ? ` · ${d.aircraft}` : ""}
                         </Text>
                       </View>
-                      <View style={s.bulletRow}>
-                        <Text style={s.bulletDot}>•</Text>
-                        <Text style={s.bulletText}>
-                          <Text style={s.bold}>Timing: </Text>
-                          {d.schedule || `${d.from || ""} to ${d.to || ""}`}
-                          {d.duration ? ` | Duration: ${d.duration}` : ""}
-                        </Text>
-                      </View>
+                      {(d.from || d.to) && (
+                        <View style={s.bulletRow}>
+                          <Text style={s.bulletDot}>•</Text>
+                          <Text style={s.bulletText}>
+                            <Text style={s.bold}>Route: </Text>
+                            {d.from || "—"} to {d.to || "—"}
+                          </Text>
+                        </View>
+                      )}
+                      {(d.schedule || d.duration) && (
+                        <View style={s.bulletRow}>
+                          <Text style={s.bulletDot}>•</Text>
+                          <Text style={s.bulletText}>
+                            <Text style={s.bold}>Timing: </Text>
+                            {d.schedule || "As per schedule"}
+                            {d.duration ? ` | Duration: ${d.duration}` : ""}
+                          </Text>
+                        </View>
+                      )}
                       {d.layover && (
                         <View style={s.bulletRow}>
                           <Text style={s.bulletDot}>•</Text>

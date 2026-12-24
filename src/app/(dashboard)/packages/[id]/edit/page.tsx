@@ -19,6 +19,7 @@ import { applyDayTemplateToDay } from "@/lib/dayTemplateUtils";
 import { useRecentEdits } from "@/hooks/useRecentEdits";
 import BadgeSelect from "@/components/ui/BadgeSelect";
 import TimePicker from "@/components/ui/TimePicker";
+import AirportSelect from "@/components/ui/AirportSelect";
 
 interface ItineraryDay {
   day: number;
@@ -2834,11 +2835,29 @@ export default function EditPackagePage() {
                         <div className="grid grid-cols-2 gap-3">
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">From</label>
-                            <input type="text" value={f.from} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], from: e.target.value }; setFlights(u); }} placeholder={f.type === "train" ? "Delhi (NDLS)" : "Delhi (DEL)"} className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                            {f.type === "train" ? (
+                              <input type="text" value={f.from} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], from: e.target.value }; setFlights(u); }} placeholder="Delhi (NDLS)" className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                            ) : (
+                              <AirportSelect
+                                value={f.from}
+                                onChange={(val) => { const u = [...flights]; u[i] = { ...u[i], from: val }; setFlights(u); }}
+                                placeholder="Delhi (DEL)"
+                                className="w-full pr-8 px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 bg-white"
+                              />
+                            )}
                           </div>
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">To</label>
-                            <input type="text" value={f.to} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], to: e.target.value }; setFlights(u); }} placeholder={f.type === "train" ? "Mumbai (CSTM)" : "Goa (GOI)"} className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                            {f.type === "train" ? (
+                              <input type="text" value={f.to} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], to: e.target.value }; setFlights(u); }} placeholder="Mumbai (CSTM)" className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                            ) : (
+                              <AirportSelect
+                                value={f.to}
+                                onChange={(val) => { const u = [...flights]; u[i] = { ...u[i], to: val }; setFlights(u); }}
+                                placeholder="Goa (GOI)"
+                                className="w-full pr-8 px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 bg-white"
+                              />
+                            )}
                           </div>
                         </div>
                         <div className="grid grid-cols-4 gap-3">

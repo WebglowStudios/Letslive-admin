@@ -32,6 +32,7 @@ import {
   MicroServiceType,
   SERVICE_CONFIG,
   computeMicroFinancials,
+  getMicroPaxBreakdown,
   getServicesList,
   getTravellersList,
 } from "./mockData";
@@ -123,16 +124,8 @@ export function MicroVoucherPreviewCard({
   const insurances = resolved.filter((s) => s.serviceType === "insurance");
   const otherServices = resolved.filter((s) => s.serviceType === "other");
 
-  const adults = travellers.filter((t) => t.type === "adult").length;
-  const children = travellers.filter((t) => t.type === "child").length;
-  const infants = travellers.filter((t) => t.type === "infant").length;
-  const paxSummary = [
-    adults > 0 ? `${adults} Adult${adults > 1 ? "s" : ""}` : "",
-    children > 0 ? `${children} Child${children > 1 ? "ren" : ""}` : "",
-    infants > 0 ? `${infants} Infant${infants > 1 ? "s" : ""}` : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const paxInfo = getMicroPaxBreakdown(booking);
+  const paxSummary = paxInfo.summary;
 
   const displayAmount = isSingleSubVoucher ? resolved[0].sellingPrice : fin.sellingTotal;
 
@@ -255,10 +248,10 @@ export function MicroVoucherPreviewCard({
                 Travellers
               </p>
               <p className="font-bold mt-0.5" style={{ color: "#0a1a1f" }}>
-                {paxSummary || `${travellers.length} Guest(s)`}
+                {paxSummary || `${paxInfo.totalPax} Guest(s)`}
               </p>
               <p className="text-[11px]" style={{ color: "#4a7a85" }}>
-                {travellers.length} Total Guest(s)
+                {paxInfo.totalPax} Total Guest(s)
               </p>
             </div>
             <div>
@@ -971,12 +964,13 @@ export function MicroClientWebViewCard({
   const fin = computeMicroFinancials(booking);
   const services = getServicesList(booking);
   const travellers = getTravellersList(booking);
+  const paxInfo = getMicroPaxBreakdown(booking);
   const [copied, setCopied] = useState<"url" | "wa" | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const shortUrl = `https://letslivetours.com/${booking.shortCode}`;
   const summaryLabel = fin.isCombo ? `Combo (${services.length} services)` : cfg.shortLabel;
-  const waText = `Hi ${booking.guestName}, your ${summaryLabel} booking (${booking.id}) for ${travellers.length} guest(s) is confirmed! View details & download your e-vouchers: ${shortUrl}`;
+  const waText = `Hi ${booking.guestName}, your ${summaryLabel} booking (${booking.id}) for ${paxInfo.shortLabel} (${paxInfo.totalPax} guest(s)) is confirmed! View details & download your e-vouchers: ${shortUrl}`;
 
   function handleCopy(text: string, type: "url" | "wa") {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -996,17 +990,7 @@ export function MicroClientWebViewCard({
     }
   }
 
-  const adults = travellers.filter((t) => t.type === "adult").length;
-  const children = travellers.filter((t) => t.type === "child").length;
-  const infants = travellers.filter((t) => t.type === "infant").length;
-  const paxSummary =
-    [
-      adults > 0 ? `${adults} Adult${adults > 1 ? "s" : ""}` : "",
-      children > 0 ? `${children} Child${children > 1 ? "ren" : ""}` : "",
-      infants > 0 ? `${infants} Infant${infants > 1 ? "s" : ""}` : "",
-    ]
-      .filter(Boolean)
-      .join(", ") || `${travellers.length} Guest(s)`;
+  const paxSummary = paxInfo.summary || `${paxInfo.totalPax} Guest(s)`;
 
   return (
     <div className="space-y-4">

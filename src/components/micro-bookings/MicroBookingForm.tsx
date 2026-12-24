@@ -26,6 +26,7 @@ import ListInput from "@/components/ui/ListInput";
 import DayActivitiesInput, { DayActivityItem } from "@/components/ui/DayActivitiesInput";
 import ImageUpload, { MultiImageUpload } from "@/components/ui/ImageUpload";
 import TimePicker from "@/components/ui/TimePicker";
+import AirportSelect from "@/components/ui/AirportSelect";
 import TemplateControls from "@/components/ui/TemplateControls";
 import {
   AirlineBrandMeta,
@@ -298,6 +299,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const [travellers, setTravellers] = useState<MicroTraveller[]>([
     { id: "T-1", name: "", type: "adult", age: 32 },
   ]);
+  const [adultsCount, setAdultsCount] = useState<number>(1);
+  const [childrenCount, setChildrenCount] = useState<number>(0);
+  const [infantsCount, setInfantsCount] = useState<number>(0);
 
   const [services, setServices] = useState<DraftServiceRow[]>([makeEmptyService("flight")]);
   const [sourceEnquiryId, setSourceEnquiryId] = useState<string | null>(null);
@@ -329,11 +333,22 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         ? ((meta.priceUnit || op.priceUnit) as MicroPriceUnit)
         : "group";
       setPriceUnit(loadedPriceUnit);
+      const leadCust = op.customers?.[0] || op.customer || {};
+      const loadedList = Array.isArray(meta.travellers) ? meta.travellers : [];
+      const rosterAdultsCnt = loadedList.filter((t: any) => t.type !== "child" && t.type !== "infant").length;
+      const rosterChildrenCnt = loadedList.filter((t: any) => t.type === "child").length;
+      const rosterInfantsCnt = loadedList.filter((t: any) => t.type === "infant").length;
+      const resolvedLoadedAdults = Math.max(1, Number(meta.adultsCount ?? leadCust.adults) || 0, rosterAdultsCnt);
+      const resolvedLoadedChildren = Math.max(0, Number(meta.childrenCount ?? leadCust.children) || 0, rosterChildrenCnt);
+      const resolvedLoadedInfants = Math.max(0, Number(meta.infantsCount ?? leadCust.infants) || 0, rosterInfantsCnt);
+      setAdultsCount(resolvedLoadedAdults);
+      setChildrenCount(resolvedLoadedChildren);
+      setInfantsCount(resolvedLoadedInfants);
       const loadedPax = Math.max(
         1,
-        Array.isArray(meta.travellers) && meta.travellers.length > 0
-          ? meta.travellers.length
-          : Number(op.customers?.[0]?.pax || op.customer?.pax || 1)
+        Number(meta.paxCount ?? leadCust.pax) || 0,
+        resolvedLoadedAdults + resolvedLoadedChildren + resolvedLoadedInfants,
+        loadedList.length
       );
       const loadedMult = getPriceMultiplier(loadedPriceUnit, loadedPax);
       const toEditablePrice = (totalVal: any, det: any) => {
@@ -572,7 +587,6 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       setSourceEnquiryId(match._id);
       setSourceEnquiryCode(match.enquiryId || match._id);
       const fullName = `${match.firstName || ""} ${match.lastName || ""}`.trim() || "Guest";
-      setBookingTitle(match.packageName || match.destination || "");
       setGuestPhone(match.phone || "");
       setGuestEmail(match.email || "");
       if (match.assignedTo?._id) setSalespersonId(match.assignedTo._id);
@@ -580,24 +594,11 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       if (match.package?.isInternational) setIsInternational(true);
       const adults = Math.max(1, Number(match.adultCount || match.travellerCount || 1));
       const children = Math.max(0, Number(match.childCount || 0));
+      setAdultsCount(adults);
+      setChildrenCount(children);
+      setInfantsCount(0);
       setTravellers([
         { id: "T-1", name: fullName, type: "adult", gender: "", dob: "", age: 32, phone: match.phone || "", email: match.email || "" },
-        ...Array.from({ length: Math.max(0, adults - 1) }, (_, idx) => ({
-          id: `T-A-${idx + 2}`,
-          name: "",
-          type: "adult" as const,
-          gender: "" as const,
-          dob: "",
-          age: 30,
-        })),
-        ...Array.from({ length: children }, (_, idx) => ({
-          id: `T-C-${idx + 1}`,
-          name: "",
-          type: "child" as const,
-          gender: "" as const,
-          dob: "",
-          age: 9,
-        })),
       ]);
       const svcRaw = (Array.isArray(match.microServices) && match.microServices[0]) || "flight";
       const validSvc: MicroServiceType = (
@@ -613,7 +614,15 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     }).catch(() => { });
   }, [isEdit]);
 
-  const priceMultiplier = getPriceMultiplier(priceUnit, travellers.length);
+  const rosterAdults = travellers.filter((t) => t.type === "adult").length;
+  const rosterChildren = travellers.filter((t) => t.type === "child").length;
+  const rosterInfants = travellers.filter((t) => t.type === "infant").length;
+  const totalAdults = Math.max(1, adultsCount, rosterAdults);
+  const totalChildren = Math.max(0, childrenCount, rosterChildren);
+  const totalInfants = Math.max(0, infantsCount, rosterInfants);
+  const totalPaxCount = Math.max(1, totalAdults + totalChildren + totalInfants);
+
+  const priceMultiplier = getPriceMultiplier(priceUnit, totalPaxCount);
   const priceFieldLabel =
     priceUnit === "person"
       ? "Price / Person (₹)"
@@ -628,7 +637,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     if (priceMultiplier > 1) {
       return `× ${priceMultiplier} ${priceUnit === "couple" ? "couple(s)" : "guests"} = ${formatCurrency(total)}`;
     }
-    return `Group total (${travellers.length} ${travellers.length === 1 ? "guest" : "guests"})`;
+    return `Group total (${totalPaxCount} ${totalPaxCount === 1 ? "guest" : "guests"})`;
   };
   const totalSelling = services.reduce(
     (s, r) => s + Math.round((Number(r.sellingPrice) || 0) * priceMultiplier),
@@ -636,6 +645,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   );
 
   function addTraveller(type: "adult" | "child" | "infant" = "adult") {
+    const nextTypeCount = travellers.filter((t) => t.type === type).length + 1;
+    if (type === "adult") setAdultsCount((prev) => Math.max(prev, nextTypeCount));
+    if (type === "child") setChildrenCount((prev) => Math.max(prev, nextTypeCount));
+    if (type === "infant") setInfantsCount((prev) => Math.max(prev, nextTypeCount));
     setTravellers((prev) => [
       ...prev,
       {
@@ -655,6 +668,13 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
 
   function removeTraveller(idx: number) {
     if (travellers.length <= 1) return;
+    const removed = travellers[idx];
+    if (removed) {
+      const prevOfType = travellers.filter((t) => t.type === removed.type).length;
+      if (removed.type === "adult" && adultsCount === prevOfType) setAdultsCount(Math.max(1, prevOfType - 1));
+      if (removed.type === "child" && childrenCount === prevOfType) setChildrenCount(Math.max(0, prevOfType - 1));
+      if (removed.type === "infant" && infantsCount === prevOfType) setInfantsCount(Math.max(0, prevOfType - 1));
+    }
     setTravellers((prev) => prev.filter((_, i) => i !== idx));
   }
 
@@ -800,7 +820,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             ? {}
             : {
               hsnSac: def.code,
-              qty: row.serviceType === "cab" ? 1 : cleanTravellers.length,
+              qty: row.serviceType === "cab" ? 1 : totalPaxCount,
               qtyUnit: def.unit,
               gstRate: def.defaultGstRate,
               taxMode: def.taxMode,
@@ -814,7 +834,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       const resolvedTitle =
         bookingTitle.trim() ||
         (isCombo
-          ? `${uniqueTypes.join(" + ")} (${cleanTravellers.length} Guests)`
+          ? `${uniqueTypes.join(" + ")} (${totalPaxCount} Guests)`
           : builtServices[0].title);
 
       const lead = cleanTravellers[0];
@@ -827,6 +847,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         guestEmail: guestEmail.trim(),
         isInternational,
         panCard: leadPanCard.trim().toUpperCase() || undefined,
+        adults: totalAdults,
+        children: totalChildren,
+        infants: totalInfants,
+        pax: totalPaxCount,
         travellers: cleanTravellers,
         services: builtServices,
         salespersonId: salespersonId || undefined,
@@ -1122,11 +1146,116 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
               </div>
             </div>
 
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Number of Travellers (Pax Count)
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Reflected across per-person pricing, Quotation, Voucher PDF &amp; Client Page even before adding individual guest names.
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-cyan-100 text-cyan-800 text-xs font-bold">
+                  Total: {totalPaxCount} {totalPaxCount === 1 ? "Guest" : "Guests"}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="bg-white border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800">Adults (12+ yrs) *</p>
+                    <p className="text-[10px] text-slate-400">Minimum 1 adult</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setAdultsCount((c) => Math.max(1, rosterAdults, c - 1))}
+                      className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-sm font-bold text-slate-700 cursor-pointer"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={Math.max(1, rosterAdults)}
+                      value={totalAdults}
+                      onChange={(e) => setAdultsCount(Math.max(1, rosterAdults, Number(e.target.value) || 1))}
+                      className="w-12 text-center py-1 border border-slate-200 rounded-lg text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setAdultsCount((c) => Math.max(1, rosterAdults, c) + 1)}
+                      className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-sm font-bold text-slate-700 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800">Children (2–11 yrs)</p>
+                    <p className="text-[10px] text-slate-400">Optional</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setChildrenCount((c) => Math.max(0, rosterChildren, c - 1))}
+                      className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-sm font-bold text-slate-700 cursor-pointer"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={rosterChildren}
+                      value={totalChildren}
+                      onChange={(e) => setChildrenCount(Math.max(0, rosterChildren, Number(e.target.value) || 0))}
+                      className="w-12 text-center py-1 border border-slate-200 rounded-lg text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setChildrenCount((c) => Math.max(0, rosterChildren, c) + 1)}
+                      className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-sm font-bold text-slate-700 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800">Infants (0–2 yrs)</p>
+                    <p className="text-[10px] text-slate-400">Optional</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setInfantsCount((c) => Math.max(0, rosterInfants, c - 1))}
+                      className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-sm font-bold text-slate-700 cursor-pointer"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      min={rosterInfants}
+                      value={totalInfants}
+                      onChange={(e) => setInfantsCount(Math.max(0, rosterInfants, Number(e.target.value) || 0))}
+                      className="w-12 text-center py-1 border border-slate-200 rounded-lg text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setInfantsCount((c) => Math.max(0, rosterInfants, c) + 1)}
+                      className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-sm font-bold text-slate-700 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="pt-2 border-t border-slate-100 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
                   <Users size={15} className="text-cyan-600" />
-                  Travellers ({travellers.length} {travellers.length === 1 ? "Guest" : "Guests"})
+                  Traveller Roster ({travellers.length} Listed{totalPaxCount > travellers.length ? ` of ${totalPaxCount} Guests` : ""})
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
@@ -1397,11 +1526,11 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">Total Customer Price ({travellers.length} {travellers.length === 1 ? "Guest" : "Guests"})</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">Total Customer Price ({totalPaxCount} {totalPaxCount === 1 ? "Guest" : "Guests"})</label>
                 <div className="px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-slate-50 font-bold text-slate-800 flex items-center justify-between gap-2">
                   <span>{formatCurrency(totalSelling)}</span>
                   <span className="text-xs font-medium text-slate-500">
-                    ₹{travellers.length > 0 ? Math.round(totalSelling / travellers.length).toLocaleString("en-IN") : totalSelling}/pax
+                    ₹{totalPaxCount > 0 ? Math.round(totalSelling / totalPaxCount).toLocaleString("en-IN") : totalSelling}/pax
                   </span>
                 </div>
               </div>
@@ -1486,7 +1615,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                   </button>
                 </div>
                 <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-full">
-                  Total ({travellers.length} pax): {formatCurrency(totalSelling)}
+                  Total ({totalPaxCount} pax): {formatCurrency(totalSelling)}
                 </span>
               </div>
             </div>
@@ -1689,11 +1818,19 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">From</label>
-                            <input type="text" value={d.from || ""} onChange={(e) => updateServiceDetail(idx, "from", e.target.value)} placeholder={isTrain ? "New Delhi (NDLS)" : "Mumbai (BOM T2)"} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                            {isTrain ? (
+                              <input type="text" value={d.from || ""} onChange={(e) => updateServiceDetail(idx, "from", e.target.value)} placeholder="New Delhi (NDLS)" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                            ) : (
+                              <AirportSelect value={d.from || ""} onChange={(v) => updateServiceDetail(idx, "from", v)} placeholder="Mumbai (BOM)" />
+                            )}
                           </div>
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">To</label>
-                            <input type="text" value={d.to || ""} onChange={(e) => updateServiceDetail(idx, "to", e.target.value)} placeholder={isTrain ? "Goa (MAO)" : "Dubai (DXB T1)"} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                            {isTrain ? (
+                              <input type="text" value={d.to || ""} onChange={(e) => updateServiceDetail(idx, "to", e.target.value)} placeholder="Goa (MAO)" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                            ) : (
+                              <AirportSelect value={d.to || ""} onChange={(v) => updateServiceDetail(idx, "to", v)} placeholder="Dubai (DXB)" />
+                            )}
                           </div>
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">Departure (Hrs)</label>

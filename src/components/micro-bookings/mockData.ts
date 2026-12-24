@@ -74,6 +74,9 @@ export interface MicroBookingRecord {
   guestPhone: string;
   guestEmail: string;
   pax: number;
+  adults?: number;
+  children?: number;
+  infants?: number;
   travellers: MicroTraveller[];
   serviceDate: string;
   endDate?: string;
@@ -1328,6 +1331,37 @@ export function getServiceInvoiceSpecs(srv: MicroServiceItem): string[] {
     d.ticketCode ? `Pass / Ticket Ref - ${d.ticketCode}` : "",
     d.inclusions ? `Inclusions - ${d.inclusions}` : "",
   ].filter(Boolean);
+}
+
+export function getMicroPaxBreakdown(b: MicroBookingRecord) {
+  const travellers = getTravellersList(b);
+  const rosterAdults = travellers.filter((t) => t.type === "adult").length;
+  const rosterChildren = travellers.filter((t) => t.type === "child").length;
+  const rosterInfants = travellers.filter((t) => t.type === "infant").length;
+
+  const hasExplicitAdults = b.adults !== undefined && b.adults !== null && Number(b.adults) > 0;
+  const adultsBase = Math.max(1, Number(b.adults) || 0, rosterAdults);
+  const children = Math.max(0, Number(b.children) || 0, rosterChildren);
+  const infants = Math.max(0, Number(b.infants) || 0, rosterInfants);
+  const totalPax = Math.max(1, Number(b.pax) || 0, adultsBase + children + infants, travellers.length);
+
+  // For older records where only pax was saved, reflect extra headcount as adults unless breakdown was explicitly given
+  const extraUnassigned = Math.max(0, totalPax - (adultsBase + children + infants));
+  const adults = hasExplicitAdults || children > 0 || infants > 0 ? adultsBase : adultsBase + extraUnassigned;
+
+  const parts = [
+    adults > 0 ? `${adults} Adult${adults > 1 ? "s" : ""}` : "",
+    children > 0 ? `${children} Child${children > 1 ? "ren" : ""}` : "",
+    infants > 0 ? `${infants} Infant${infants > 1 ? "s" : ""}` : "",
+  ].filter(Boolean);
+
+  const summary = parts.length > 0 ? parts.join(", ") : `${totalPax} Guest${totalPax > 1 ? "s" : ""}`;
+  const shortLabel =
+    adults > 0 && children === 0 && infants === 0
+      ? `${adults} Adult${adults > 1 ? "s" : ""}`
+      : summary;
+
+  return { adults, children, infants, totalPax, summary, shortLabel };
 }
 
 export interface MicroTaxLineItem {

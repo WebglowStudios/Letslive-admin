@@ -14,6 +14,7 @@ import {
   MicroServiceItem,
   SERVICE_CONFIG,
   computeMicroFinancials,
+  getMicroPaxBreakdown,
   getServicesList,
   getTravellersList,
 } from "./mockData";
@@ -31,16 +32,10 @@ function fmtPerPax(total: number, pax: number): string {
 
 export function MicroQuotationCard({ booking }: { booking: MicroBookingRecord }) {
   const services = getServicesList(booking);
-  const travellers = getTravellersList(booking);
   const fin = computeMicroFinancials(booking);
-  const paxCount = Math.max(1, travellers.length || booking.pax || 1);
-
-  const adults = travellers.filter((t) => t.type === "adult").length;
-  const children = travellers.filter((t) => t.type === "child").length;
-  const paxLabel =
-    adults > 0 && children === 0
-      ? `${adults} Adult${adults > 1 ? "s" : ""}`
-      : `${paxCount} Guest${paxCount > 1 ? "s" : ""}`;
+  const paxInfo = getMicroPaxBreakdown(booking);
+  const paxCount = paxInfo.totalPax;
+  const paxLabel = paxInfo.shortLabel;
 
   // Detect if multiple option groups exist (e.g. Option 1 vs Option 2)
   const optionNames = Array.from(

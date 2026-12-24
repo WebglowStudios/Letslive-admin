@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRole } from "@/hooks/usePermission";
 import { generateInvoicePdf } from "@/lib/generateInvoicePdf";
 import TimePicker from "@/components/ui/TimePicker";
+import AirportSelect from "@/components/ui/AirportSelect";
 import { AdminTaxInvoicePanel } from "@/components/invoices/AdminTaxInvoicePanel";
 import { buildTaxInvoiceFromOperation } from "@/lib/taxInvoice";
 import { MicroQuotationCard } from "@/components/micro-bookings/MicroQuotationCard";
@@ -1139,11 +1140,20 @@ export default function OperationDetailPage() {
           issuingCountry: editPassengerData.issuingCountry?.trim() || undefined,
           panCard: panVal,
         };
-        const adultsCnt = Math.max(1, currentMicroList.filter((t: any) => t.type !== "child" && t.type !== "infant").length);
-        const childrenCnt = currentMicroList.filter((t: any) => t.type === "child").length;
+        const rosterAdults = Math.max(1, currentMicroList.filter((t: any) => t.type !== "child" && t.type !== "infant").length);
+        const rosterChildren = currentMicroList.filter((t: any) => t.type === "child").length;
+        const rosterInfants = currentMicroList.filter((t: any) => t.type === "infant").length;
+        const adultsCnt = Math.max(rosterAdults, Number((op?.microMeta as any)?.adultsCount ?? op?.customers?.[0]?.adults ?? op?.customer?.adults) || 0);
+        const childrenCnt = Math.max(rosterChildren, Number((op?.microMeta as any)?.childrenCount ?? op?.customers?.[0]?.children ?? op?.customer?.children) || 0);
+        const infantsCnt = Math.max(rosterInfants, Number((op?.microMeta as any)?.infantsCount) || 0);
+        const totalPax = Math.max(currentMicroList.length, adultsCnt + childrenCnt + infantsCnt);
         const nextMicroMeta: any = {
           ...(op?.microMeta || {}),
           travellers: currentMicroList,
+          adultsCount: adultsCnt,
+          childrenCount: childrenCnt,
+          infantsCount: infantsCnt,
+          paxCount: totalPax,
           ...(idx === 0 && panVal !== undefined ? { panCard: panVal } : {}),
         };
         const microPatch: any = { microMeta: nextMicroMeta };
@@ -1153,7 +1163,7 @@ export default function OperationDetailPage() {
             name: currentMicroList[0].name,
             email: currentMicroList[0].email ?? op?.customer?.email ?? "",
             phone: currentMicroList[0].phone ?? op?.customer?.phone ?? "",
-            pax: currentMicroList.length,
+            pax: totalPax,
             adults: adultsCnt,
             children: childrenCnt,
           };
@@ -1803,14 +1813,26 @@ export default function OperationDetailPage() {
             ...(newPassenger.panCard ? { panCard: newPassenger.panCard.trim().toUpperCase() } : {}),
           },
         ];
-        const adultsCnt = Math.max(1, nextList.filter((t: any) => t.type !== "child" && t.type !== "infant").length);
-        const childrenCnt = nextList.filter((t: any) => t.type === "child").length;
+        const rosterAdults = Math.max(1, nextList.filter((t: any) => t.type !== "child" && t.type !== "infant").length);
+        const rosterChildren = nextList.filter((t: any) => t.type === "child").length;
+        const rosterInfants = nextList.filter((t: any) => t.type === "infant").length;
+        const adultsCnt = Math.max(rosterAdults, Number((op?.microMeta as any)?.adultsCount ?? op?.customers?.[0]?.adults ?? op?.customer?.adults) || 0);
+        const childrenCnt = Math.max(rosterChildren, Number((op?.microMeta as any)?.childrenCount ?? op?.customers?.[0]?.children ?? op?.customer?.children) || 0);
+        const infantsCnt = Math.max(rosterInfants, Number((op?.microMeta as any)?.infantsCount) || 0);
+        const totalPax = Math.max(nextList.length, adultsCnt + childrenCnt + infantsCnt);
         const nextCustomers = Array.isArray(op.customers) && op.customers.length > 0
-          ? op.customers.map((c: any, idx: number) => idx === 0 ? { ...c, pax: nextList.length, adults: adultsCnt, children: childrenCnt } : c)
+          ? op.customers.map((c: any, idx: number) => idx === 0 ? { ...c, pax: totalPax, adults: adultsCnt, children: childrenCnt } : c)
           : undefined;
         await api.put(`/operations/${id}`, {
-          microMeta: { ...(op.microMeta || {}), travellers: nextList },
-          customer: { ...(op.customer || {}), pax: nextList.length, adults: adultsCnt, children: childrenCnt },
+          microMeta: {
+            ...(op.microMeta || {}),
+            travellers: nextList,
+            adultsCount: adultsCnt,
+            childrenCount: childrenCnt,
+            infantsCount: infantsCnt,
+            paxCount: totalPax,
+          },
+          customer: { ...(op.customer || {}), pax: totalPax, adults: adultsCnt, children: childrenCnt },
           ...(nextCustomers ? { customers: nextCustomers } : {}),
         });
         setPassengerModalOpen(false);
@@ -1868,11 +1890,23 @@ export default function OperationDetailPage() {
       if (bookingId === "__micro__") {
         const currentList = Array.isArray(op?.microMeta?.travellers) ? [...op!.microMeta!.travellers!] : [];
         currentList.splice(index, 1);
-        const adultsCnt = Math.max(1, currentList.filter((t: any) => t.type !== "child" && t.type !== "infant").length);
-        const childrenCnt = currentList.filter((t: any) => t.type === "child").length;
+        const rosterAdults = Math.max(1, currentList.filter((t: any) => t.type !== "child" && t.type !== "infant").length);
+        const rosterChildren = currentList.filter((t: any) => t.type === "child").length;
+        const rosterInfants = currentList.filter((t: any) => t.type === "infant").length;
+        const adultsCnt = Math.max(rosterAdults, Number((op?.microMeta as any)?.adultsCount ?? op?.customers?.[0]?.adults ?? op?.customer?.adults) || 0);
+        const childrenCnt = Math.max(rosterChildren, Number((op?.microMeta as any)?.childrenCount ?? op?.customers?.[0]?.children ?? op?.customer?.children) || 0);
+        const infantsCnt = Math.max(rosterInfants, Number((op?.microMeta as any)?.infantsCount) || 0);
+        const totalPax = Math.max(1, currentList.length, adultsCnt + childrenCnt + infantsCnt);
         await api.put(`/operations/${id}`, {
-          microMeta: { ...(op?.microMeta || {}), travellers: currentList },
-          customer: { ...(op?.customer || {}), pax: Math.max(1, currentList.length), adults: adultsCnt, children: childrenCnt },
+          microMeta: {
+            ...(op?.microMeta || {}),
+            travellers: currentList,
+            adultsCount: adultsCnt,
+            childrenCount: childrenCnt,
+            infantsCount: infantsCnt,
+            paxCount: totalPax,
+          },
+          customer: { ...(op?.customer || {}), pax: totalPax, adults: adultsCnt, children: childrenCnt },
         });
         fetchAll();
         return;
@@ -2811,8 +2845,11 @@ export default function OperationDetailPage() {
                         const totalChildren = hasCustomers
                           ? op.customers.reduce((sum: number, c: any) => sum + (c.children || 0), 0)
                           : (op.customer?.children || op.booking?.package?.childCount || 0);
+                        const totalInfants = hasCustomers
+                          ? op.customers.reduce((sum: number, c: any) => sum + (Number(c.infants) || 0), 0)
+                          : (Number((op.customer as any)?.infants ?? (op.microMeta as any)?.infantsCount) || 0);
 
-                        return `Total Pax: ${totalAdults} Adult(s)${totalChildren > 0 ? `, ${totalChildren} Child(ren)` : ''}`;
+                        return `Total Pax: ${totalAdults} Adult(s)${totalChildren > 0 ? `, ${totalChildren} Child(ren)` : ''}${totalInfants > 0 ? `, ${totalInfants} Infant(s)` : ''}`;
                       })()}
                     </p>
                   </div>
@@ -3610,21 +3647,45 @@ export default function OperationDetailPage() {
                         <div key={li} className="bg-slate-50 rounded-lg p-2.5 space-y-2">
                           <div className="flex items-center gap-2">
                             <span className="text-[9px] font-bold text-slate-400 w-5 shrink-0">{li + 1}.</span>
-                            <input
-                              type="text"
-                              value={leg.from}
-                              onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], from: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                              placeholder="From (e.g. Pune Airport)"
-                              className="flex-1 px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                            />
-                            <span className="text-slate-300 text-xs shrink-0">→</span>
-                            <input
-                              type="text"
-                              value={leg.to}
-                              onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], to: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
-                              placeholder="To (e.g. Marriott Hotel)"
-                              className="flex-1 px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
-                            />
+                            {t.type === "flight" ? (
+                              <>
+                                <div className="flex-1">
+                                  <AirportSelect
+                                    compact
+                                    value={leg.from || ""}
+                                    onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], from: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="From Airport (e.g. Mumbai (BOM))"
+                                  />
+                                </div>
+                                <span className="text-slate-300 text-xs shrink-0">→</span>
+                                <div className="flex-1">
+                                  <AirportSelect
+                                    compact
+                                    value={leg.to || ""}
+                                    onChange={(val) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], to: val }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                    placeholder="To Airport (e.g. Bangkok (BKK))"
+                                  />
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <input
+                                  type="text"
+                                  value={leg.from}
+                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], from: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                  placeholder="From (e.g. Pune Airport)"
+                                  className="flex-1 px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                                />
+                                <span className="text-slate-300 text-xs shrink-0">→</span>
+                                <input
+                                  type="text"
+                                  value={leg.to}
+                                  onChange={(e) => { const u = [...transports]; const legs = [...u[idx].legs]; legs[li] = { ...legs[li], to: e.target.value }; u[idx] = { ...u[idx], legs }; setTransports(u); }}
+                                  placeholder="To (e.g. Marriott Hotel)"
+                                  className="flex-1 px-2 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 bg-white"
+                                />
+                              </>
+                            )}
                             {t.legs.length > 1 && (
                               <button
                                 onClick={() => { const u = [...transports]; u[idx] = { ...u[idx], legs: u[idx].legs.filter((_, i) => i !== li) }; setTransports(u); }}

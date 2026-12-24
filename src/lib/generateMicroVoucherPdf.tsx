@@ -17,6 +17,7 @@ import {
   MicroServiceItem,
   SERVICE_CONFIG,
   computeMicroFinancials,
+  getMicroPaxBreakdown,
   getServicesList,
   getTravellersList,
 } from "@/components/micro-bookings/mockData";
@@ -236,15 +237,8 @@ const MicroServiceVoucherDocument = ({
   const docTitle = isSingleSubVoucher ? scopedServices[0].title : booking.title;
   const displayAmount = isSingleSubVoucher ? scopedServices[0].sellingPrice : fin.sellingTotal;
 
-  const adultCount = travellers.filter((t) => t.type === "adult").length;
-  const childCount = travellers.filter((t) => t.type === "child").length;
-  const infantCount = travellers.filter((t) => t.type === "infant").length;
-  const paxSummaryParts = [
-    adultCount ? `${adultCount} Adult${adultCount > 1 ? "s" : ""}` : "",
-    childCount ? `${childCount} Child${childCount > 1 ? "ren" : ""}` : "",
-    infantCount ? `${infantCount} Infant${infantCount > 1 ? "s" : ""}` : "",
-  ].filter(Boolean);
-  const paxSummary = paxSummaryParts.length > 0 ? paxSummaryParts.join(", ") : `${travellers.length} Person(s)`;
+  const paxInfo = getMicroPaxBreakdown(booking);
+  const paxSummary = paxInfo.summary;
 
   return (
     <Document>
@@ -365,7 +359,7 @@ const MicroServiceVoucherDocument = ({
               <View style={s.cardCol}>
                 <Text style={s.cardLabel}>Travellers</Text>
                 <Text style={s.cardValue}>{paxSummary}</Text>
-                <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 2 }}>{travellers.length} Total Guest(s)</Text>
+                <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 2 }}>{paxInfo.totalPax} Total Guest(s)</Text>
               </View>
               <View style={s.cardCol}>
                 <Text style={s.cardLabel}>Booking Reference</Text>
@@ -454,7 +448,9 @@ const MicroServiceVoucherDocument = ({
           <View style={s.sectionWrapper} wrap={false}>
             <View style={s.sectionHeader}>
               <Icon d={ICONS.people} color={C.gn3} size={13} />
-              <Text style={s.sectionTitle}>PASSENGER &amp; GUEST ROSTER ({travellers.length})</Text>
+              <Text style={s.sectionTitle}>
+                PASSENGER &amp; GUEST ROSTER ({paxInfo.totalPax > travellers.length ? `${travellers.length} of ${paxInfo.totalPax} Listed` : travellers.length})
+              </Text>
             </View>
             <View style={s.table}>
               <View style={s.tableHeaderRow}>

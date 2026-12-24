@@ -15,6 +15,7 @@ import TextTemplateControls from "@/components/ui/TextTemplateControls";
 import TemplateControls from "@/components/ui/TemplateControls";
 import PhoneInput from "@/components/ui/PhoneInput";
 import TimePicker from "@/components/ui/TimePicker";
+import AirportSelect from "@/components/ui/AirportSelect";
 import { DayTemplateModal } from "@/components/ui/DayTemplateModal";
 import { SaveDayTemplateModal } from "@/components/ui/SaveDayTemplateModal";
 import { applyDayTemplateToDay } from "@/lib/dayTemplateUtils";
@@ -2597,8 +2598,22 @@ export default function EditCustomItineraryPage() {
                         <div><label className="text-xs font-medium text-slate-500 mb-1 block">{f.type === "train" ? "Train No." : "Flight No."}</label><input type="text" value={f.flightNumber} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], flightNumber: e.target.value }; setFlights(u); }} placeholder={f.type === "train" ? "12301" : "6E 2142"} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" /></div>
                       </div>
                       <div className="grid grid-cols-2 gap-3">
-                        <div><label className="text-xs font-medium text-slate-500 mb-1 block">From</label><input type="text" value={f.from} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], from: e.target.value }; setFlights(u); }} placeholder={f.type === "train" ? "Delhi (NDLS)" : "Delhi (DEL)"} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" /></div>
-                        <div><label className="text-xs font-medium text-slate-500 mb-1 block">To</label><input type="text" value={f.to} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], to: e.target.value }; setFlights(u); }} placeholder={f.type === "train" ? "Mumbai (CSTM)" : "Goa (GOI)"} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" /></div>
+                        <div>
+                          <label className="text-xs font-medium text-slate-500 mb-1 block">From</label>
+                          {f.type === "train" ? (
+                            <input type="text" value={f.from} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], from: e.target.value }; setFlights(u); }} placeholder="Delhi (NDLS)" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                          ) : (
+                            <AirportSelect value={f.from} onChange={(val) => { const u = [...flights]; u[i] = { ...u[i], from: val }; setFlights(u); }} placeholder="Delhi (DEL)" />
+                          )}
+                        </div>
+                        <div>
+                          <label className="text-xs font-medium text-slate-500 mb-1 block">To</label>
+                          {f.type === "train" ? (
+                            <input type="text" value={f.to} onChange={(e) => { const u = [...flights]; u[i] = { ...u[i], to: e.target.value }; setFlights(u); }} placeholder="Mumbai (CSTM)" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+                          ) : (
+                            <AirportSelect value={f.to} onChange={(val) => { const u = [...flights]; u[i] = { ...u[i], to: val }; setFlights(u); }} placeholder="Goa (GOI)" />
+                          )}
+                        </div>
                       </div>
                       <div className="grid grid-cols-4 gap-3">
                         <div><label className="text-xs font-medium text-slate-500 mb-1 block">Departure (Hrs) <span className="text-slate-400 font-normal">(Optional)</span></label><TimePicker value={f.departure} onChange={(val) => { const u = [...flights]; u[i] = { ...u[i], departure: val }; setFlights(u); }} placeholder="06:30" className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" /></div>

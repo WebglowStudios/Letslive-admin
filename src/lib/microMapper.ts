@@ -302,6 +302,20 @@ export function operationToMicroRecord(params: {
       ? process.env.NEXT_PUBLIC_FRONTEND_URL.replace(/\/$/, "")
       : "https://letslivetours.com");
 
+  const custLead = op?.customers?.[0] || op?.customer || {};
+  const rosterAdults = travellers.filter((t) => t.type === "adult").length;
+  const rosterChildren = travellers.filter((t) => t.type === "child").length;
+  const rosterInfants = travellers.filter((t) => t.type === "infant").length;
+  const resolvedAdults = Math.max(1, Number(meta.adultsCount ?? custLead.adults) || 0, rosterAdults);
+  const resolvedChildren = Math.max(0, Number(meta.childrenCount ?? custLead.children) || 0, rosterChildren);
+  const resolvedInfants = Math.max(0, Number(meta.infantsCount ?? custLead.infants) || 0, rosterInfants);
+  const resolvedPax = Math.max(
+    1,
+    Number(meta.paxCount ?? custLead.pax) || 0,
+    resolvedAdults + resolvedChildren + resolvedInfants,
+    travellers.length
+  );
+
   return {
     id: op?.operationId || op?._id || "MB",
     shortCode: op?.operationId || op?._id || "",
@@ -310,7 +324,10 @@ export function operationToMicroRecord(params: {
     guestName: leadName,
     guestPhone,
     guestEmail,
-    pax: op?.customers?.[0]?.pax || op?.customer?.pax || travellers.length || 1,
+    pax: resolvedPax,
+    adults: resolvedAdults,
+    children: resolvedChildren,
+    infants: resolvedInfants,
     travellers,
     serviceDate: op?.travelDates?.start ? String(op.travelDates.start).split("T")[0] : (firstService?.serviceDate || ""),
     endDate: op?.travelDates?.end ? String(op.travelDates.end).split("T")[0] : undefined,
