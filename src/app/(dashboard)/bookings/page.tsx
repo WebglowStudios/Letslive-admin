@@ -15,6 +15,7 @@ const STATUS_OPTIONS = [
   { id: "confirmed", label: "Guest Confirmed" },
   { id: "staff-confirmed", label: "Staff Confirmed" },
   { id: "vendor-confirmed", label: "Vendor Confirmed" },
+  { id: "ready-to-go", label: "Ready To Go" },
   { id: "in-progress", label: "In Progress" },
   { id: "completed", label: "Completed" },
   { id: "pending", label: "Pending" },
@@ -127,6 +128,7 @@ export default function BookingsPage() {
     confirmed: "bg-cyan-100 text-cyan-700",
     "staff-confirmed": "bg-indigo-100 text-indigo-700",
     "vendor-confirmed": "bg-teal-100 text-teal-700",
+    "ready-to-go": "bg-lime-100 text-lime-800",
     "in-progress": "bg-blue-100 text-blue-700",
     completed: "bg-emerald-100 text-emerald-700",
     cancelled: "bg-red-100 text-red-700",
@@ -377,7 +379,7 @@ export default function BookingsPage() {
                         <td className="px-6 py-4 text-sm font-semibold text-slate-700">{formatCurrency(b.totalAmount)}</td>
                         <td className="px-6 py-4">
                             <span className={`px-2 py-1 rounded-md text-[10px] font-semibold tracking-wide uppercase ${statusColors[bStatus] || "bg-slate-100 text-slate-700"}`}>
-                              {bStatus === 'confirmed' ? 'Guest Confirmed' : bStatus === 'staff-confirmed' ? 'Staff Confirmed' : bStatus === 'vendor-confirmed' ? 'Vendor Confirmed' : bStatus}
+                              {bStatus === 'confirmed' ? 'Guest Confirmed' : bStatus === 'staff-confirmed' ? 'Staff Confirmed' : bStatus === 'vendor-confirmed' ? 'Vendor Confirmed' : bStatus === 'ready-to-go' ? 'Ready To Go' : bStatus.replace(/-/g, " ")}
                             </span>
                         </td>
                         <td className="px-6 py-4">
@@ -402,6 +404,7 @@ export default function BookingsPage() {
                                 <option value="confirmed">Guest Confirmed</option>
                                 <option value="staff-confirmed">Staff Confirmed</option>
                                 <option value="vendor-confirmed">Vendor Confirmed</option>
+                                <option value="ready-to-go">Ready To Go</option>
                                 <option value="in-progress">In Progress</option>
                                 <option value="completed">Completed</option>
                                 <option value="cancelled">Cancelled</option>

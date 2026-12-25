@@ -924,14 +924,19 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
                 <Text style={[s.th, { width: "8%" }]}>#</Text>
                 <Text style={[s.th, { width: "37%" }]}>PASSENGER NAME</Text>
                 <Text style={[s.th, { width: "15%" }]}>CATEGORY</Text>
-                <Text style={[s.th, { width: "20%" }]}>AGE / DOB</Text>
-                <Text style={[s.th, { width: "20%" }]}>CONTACT / PASSPORT</Text>
+                <Text style={[s.th, { width: "20%" }]}>AGE / GENDER / DOB</Text>
+                <Text style={[s.th, { width: "20%" }]}>PASSPORT / GOVT. ID</Text>
               </View>
               {travellersDetails.map((t: any, i: number) => {
                 const dobFormatted = t.dob ? formatDateSafe(t.dob) : "";
-                const ageText = t.age !== undefined && t.age !== null ? `${t.age} yrs` : "";
-                const ageOrDob = [ageText, dobFormatted ? `DOB: ${dobFormatted}` : ""].filter(Boolean).join(" · ") || "\u2014";
-                const contactOrPassport = [t.phone, t.passportNumber ? `PP: ${t.passportNumber}` : ""].filter(Boolean).join(" · ") || "\u2014";
+                const ageText = t.age !== undefined && t.age !== null && String(t.age).trim() !== "" ? `${t.age} yrs` : "";
+                const rawGender = String(t.gender || "").trim();
+                const genderText = rawGender ? rawGender.charAt(0).toUpperCase() + rawGender.slice(1).toLowerCase() : "";
+                const ageOrDob = [ageText, genderText, dobFormatted ? `DOB: ${dobFormatted}` : ""].filter(Boolean).join(" · ") || "\u2014";
+                const idOrPassport = String(t.passportNumber || t.idNumber || "").trim();
+                const contactOrPassport = idOrPassport
+                  ? (t.passportNumber ? `PP: ${t.passportNumber}` : idOrPassport)
+                  : "Carry Govt. ID";
                 return (
                   <View style={s.tableRow} key={i}>
                     <Text style={[s.td, { width: "8%", fontFamily: "Helvetica-Bold", color: C.gn2 }]}>{i + 1}.</Text>

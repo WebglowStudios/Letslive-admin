@@ -1,11 +1,14 @@
+import { api } from "@/lib/api";
+
 export interface AirportEntry {
   iata: string;
   city: string;
   name: string;
   country: string;
+  isCustom?: boolean;
 }
 
-export const AIRPORTS: AirportEntry[] = [
+export const CORE_AIRPORTS: AirportEntry[] = [
   // India — Major & Regional Hubs
   { iata: "DEL", city: "Delhi", name: "Indira Gandhi International Airport", country: "India" },
   { iata: "BOM", city: "Mumbai", name: "Chhatrapati Shivaji Maharaj International Airport", country: "India" },
@@ -211,19 +214,300 @@ export const AIRPORTS: AirportEntry[] = [
   { iata: "ZQN", city: "Queenstown", name: "Queenstown Airport", country: "New Zealand" },
 ];
 
+export const AIRPORTS = CORE_AIRPORTS;
+
+const CUSTOM_AIRPORTS_STORAGE_KEY = "letslive_custom_airports_v1";
+
+type CompactGlobalAirport = {
+  i: string;
+  c: string;
+  n: string;
+  k: string;
+};
+
+let customAirports: AirportEntry[] = [];
+let globalAirports: AirportEntry[] = [];
+let globalLoaded = false;
+let globalLoading = false;
+let customLoadedFromServer = false;
+let storageHydrated = false;
+let loadPromise: Promise<void> | null = null;
+let cachedCatalog: AirportEntry[] | null = null;
+const listeners = new Set<() => void>();
+
+function notifyListeners() {
+  cachedCatalog = null;
+  listeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+function hydrateCustomFromStorage() {
+  if (storageHydrated || typeof window === "undefined") return;
+  storageHydrated = true;
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_AIRPORTS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      customAirports = parsed
+        .filter((x) => x && typeof x.iata === "string" && typeof x.city === "string")
+        .map((x) => ({
+          iata: x.iata.trim().toUpperCase(),
+          city: x.city.trim(),
+          name: (x.name || `${x.city} Airport`).trim(),
+          country: (x.country || "Custom").trim(),
+          isCustom: true,
+        }));
+      cachedCatalog = null;
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function persistCustomToStorage(list: AirportEntry[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CUSTOM_AIRPORTS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function mergeCustomAirports(entries: AirportEntry[]) {
+  const map = new Map<string, AirportEntry>();
+  for (const item of entries) {
+    const iata = item.iata.trim().toUpperCase();
+    const city = item.city.trim();
+    if (!iata || !city) continue;
+    const key = `${iata}::${city.toLowerCase()}`;
+    map.set(key, {
+      iata,
+      city,
+      name: (item.name || `${city} Airport`).trim(),
+      country: (item.country || "Custom").trim(),
+      isCustom: true,
+    });
+  }
+  customAirports = Array.from(map.values());
+  persistCustomToStorage(customAirports);
+  notifyListeners();
+}
+
+export function getAirportCatalog(): AirportEntry[] {
+  hydrateCustomFromStorage();
+  if (cachedCatalog) return cachedCatalog;
+
+  const byIata = new Map<string, AirportEntry>();
+
+  // Priority: custom overrides curated hubs overrides global dataset
+  for (const a of customAirports) {
+    const code = a.iata.toUpperCase();
+    if (code && !byIata.has(code)) {
+      byIata.set(code, { ...a, isCustom: true });
+    }
+  }
+  for (const a of CORE_AIRPORTS) {
+    const code = a.iata.toUpperCase();
+    if (code && !byIata.has(code)) {
+      byIata.set(code, a);
+    }
+  }
+  for (const a of globalAirports) {
+    const code = a.iata.toUpperCase();
+    if (code && !byIata.has(code)) {
+      byIata.set(code, a);
+    }
+  }
+
+  cachedCatalog = Array.from(byIata.values());
+  return cachedCatalog;
+}
+
+export function getAirportStats() {
+  const catalog = getAirportCatalog();
+  return {
+    totalCatalog: catalog.length,
+    isGlobalLoaded: globalLoaded,
+    isLoading: globalLoading,
+    customCount: customAirports.length,
+  };
+}
+
+export function subscribeAirports(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+export async function loadGlobalAirports(force = false): Promise<void> {
+  if (typeof window === "undefined") return;
+  hydrateCustomFromStorage();
+
+  if (globalLoaded && customLoadedFromServer && !force) return;
+  if (loadPromise && !force) return loadPromise;
+
+  globalLoading = true;
+  notifyListeners();
+
+  loadPromise = (async () => {
+    const fetchGlobal =
+      !globalLoaded || force
+        ? fetch("/data/airports.json", { cache: "force-cache" })
+            .then(async (res) => {
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              const raw = (await res.json()) as CompactGlobalAirport[];
+              if (Array.isArray(raw)) {
+                globalAirports = raw
+                  .filter((r) => r && r.i && (r.c || r.n))
+                  .map((r) => ({
+                    iata: r.i.toUpperCase(),
+                    city: r.c || r.n,
+                    name: r.n || `${r.c} Airport`,
+                    country: r.k || "",
+                  }));
+                globalLoaded = true;
+              }
+            })
+            .catch(() => {
+              // Keep CORE_AIRPORTS + custom fallback if offline
+            })
+        : Promise.resolve();
+
+    const fetchCustom =
+      !customLoadedFromServer || force
+        ? api
+            .get("/operations/custom-airports")
+            .then((res) => {
+              const rows = Array.isArray(res?.data) ? res.data : [];
+              customLoadedFromServer = true;
+              if (rows.length > 0 || customAirports.length === 0) {
+                mergeCustomAirports([...rows, ...customAirports]);
+              }
+            })
+            .catch(() => {
+              // Silently keep localStorage custom airports if unauthenticated/offline
+            })
+        : Promise.resolve();
+
+    await Promise.allSettled([fetchGlobal, fetchCustom]);
+  })().finally(() => {
+    globalLoading = false;
+    loadPromise = null;
+    notifyListeners();
+  });
+
+  return loadPromise;
+}
+
+export async function saveCustomAirport(input: {
+  iata: string;
+  city: string;
+  name?: string;
+  country?: string;
+}): Promise<{ entry: AirportEntry; synced: boolean }> {
+  hydrateCustomFromStorage();
+  const cleanIata = input.iata.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+  const cleanCity = input.city.trim().slice(0, 120);
+  const cleanName = (input.name || "").trim().slice(0, 200) || `${cleanCity} Airport`;
+  const cleanCountry = (input.country || "").trim().slice(0, 100) || "Custom";
+
+  if (!cleanIata || !cleanCity) {
+    throw new Error("Both City and IATA/Airport Code are required");
+  }
+
+  let entry: AirportEntry = {
+    iata: cleanIata,
+    city: cleanCity,
+    name: cleanName,
+    country: cleanCountry,
+    isCustom: true,
+  };
+
+  // Update local cache + localStorage immediately so it's usable offline or online
+  mergeCustomAirports([entry, ...customAirports]);
+
+  try {
+    const res = await api.post("/operations/custom-airports", {
+      iata: cleanIata,
+      city: cleanCity,
+      name: cleanName,
+      country: cleanCountry,
+    });
+    if (res?.data?.iata && res?.data?.city) {
+      entry = {
+        iata: String(res.data.iata).toUpperCase(),
+        city: String(res.data.city),
+        name: String(res.data.name || cleanName),
+        country: String(res.data.country || cleanCountry),
+        isCustom: true,
+      };
+      mergeCustomAirports([entry, ...customAirports]);
+    }
+    return { entry, synced: true };
+  } catch {
+    return { entry, synced: false };
+  }
+}
+
 export function formatAirportValue(airport: AirportEntry): string {
   return `${airport.city} (${airport.iata})`;
 }
 
-export function searchAirports(query: string, limit = 12): AirportEntry[] {
+export interface AirportSearchResult {
+  items: AirportEntry[];
+  totalMatches: number;
+  totalCatalog: number;
+  isGlobalLoaded: boolean;
+  isLoading: boolean;
+}
+
+export function searchAirportsWithMeta(query: string, limit = 60): AirportSearchResult {
+  const catalog = getAirportCatalog();
   const q = query.trim().toLowerCase();
+
   if (!q) {
-    // Popular Indian & international gateways by default
-    return AIRPORTS.slice(0, limit);
+    const defaultItems = [...customAirports, ...CORE_AIRPORTS];
+    const seen = new Set<string>();
+    const deduped: AirportEntry[] = [];
+    for (const a of defaultItems) {
+      const code = a.iata.toUpperCase();
+      if (!seen.has(code)) {
+        seen.add(code);
+        deduped.push(a);
+      }
+    }
+    if (deduped.length < limit) {
+      for (const a of catalog) {
+        const code = a.iata.toUpperCase();
+        if (!seen.has(code)) {
+          seen.add(code);
+          deduped.push(a);
+          if (deduped.length >= limit) break;
+        }
+      }
+    }
+    return {
+      items: deduped.slice(0, limit),
+      totalMatches: catalog.length,
+      totalCatalog: catalog.length,
+      isGlobalLoaded: globalLoaded,
+      isLoading: globalLoading,
+    };
   }
 
+  // Extract trailing IATA code if user already has e.g. "Mumbai (BOM)" or "Kolhapur (KLH)"
+  const parenCodeMatch = q.match(/\(([a-z0-9]{2,5})[^)]*\)$/i);
+  const codeHint = parenCodeMatch ? parenCodeMatch[1].toLowerCase() : "";
+
   const scored: { airport: AirportEntry; score: number }[] = [];
-  for (const a of AIRPORTS) {
+  for (const a of catalog) {
     const iata = a.iata.toLowerCase();
     const city = a.city.toLowerCase();
     const name = a.name.toLowerCase();
@@ -231,20 +515,39 @@ export function searchAirports(query: string, limit = 12): AirportEntry[] {
     const formatted = `${city} (${iata})`;
 
     let score = -1;
-    if (iata === q) score = 100;
-    else if (iata.startsWith(q)) score = 90;
-    else if (city.startsWith(q)) score = 80;
-    else if (formatted.startsWith(q)) score = 75;
-    else if (city.includes(q)) score = 60;
-    else if (iata.includes(q)) score = 50;
-    else if (name.includes(q)) score = 40;
+    if (iata === q || (codeHint && iata === codeHint)) score = 100;
+    else if (iata.startsWith(q)) score = 92;
+    else if (city.startsWith(q)) score = 85;
+    else if (formatted.startsWith(q)) score = 80;
+    else if (city.includes(q)) score = 65;
+    else if (iata.includes(q)) score = 55;
+    else if (name.includes(q)) score = 45;
     else if (country.includes(q)) score = 30;
 
     if (score >= 0) {
-      scored.push({ airport: a, score });
+      scored.push({
+        airport: a,
+        score: score + (a.isCustom ? 3 : 0),
+      });
     }
   }
 
-  scored.sort((a, b) => b.score - a.score || a.airport.city.localeCompare(b.airport.city));
-  return scored.slice(0, limit).map((s) => s.airport);
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      a.airport.city.localeCompare(b.airport.city) ||
+      a.airport.iata.localeCompare(b.airport.iata)
+  );
+
+  return {
+    items: scored.slice(0, limit).map((s) => s.airport),
+    totalMatches: scored.length,
+    totalCatalog: catalog.length,
+    isGlobalLoaded: globalLoaded,
+    isLoading: globalLoading,
+  };
+}
+
+export function searchAirports(query: string, limit = 60): AirportEntry[] {
+  return searchAirportsWithMeta(query, limit).items;
 }

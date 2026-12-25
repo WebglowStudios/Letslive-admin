@@ -53,14 +53,26 @@ export function operationToMicroRecord(params: {
   const guestEmail = op?.customers?.[0]?.email || op?.customer?.email || "";
 
   const travellers: MicroTraveller[] = Array.isArray(meta.travellers) && meta.travellers.length > 0
-    ? meta.travellers.map((t: any, idx: number) => ({
-        id: t.id || `T-${idx + 1}`,
-        name: t.name || (idx === 0 ? leadName : `Guest ${idx + 1}`),
-        type: t.type === "child" || t.type === "infant" ? t.type : "adult",
-        age: t.age,
-        phone: t.phone || (idx === 0 ? guestPhone : undefined),
-        idNumber: t.idNumber,
-      }))
+    ? meta.travellers.map((t: any, idx: number) => {
+        const composed = [t.firstName, t.lastName].filter(Boolean).join(" ").trim();
+        return {
+          id: t.id || `T-${idx + 1}`,
+          name: composed || t.name || (idx === 0 ? leadName : `Guest ${idx + 1}`),
+          firstName: t.firstName || undefined,
+          lastName: t.lastName || undefined,
+          type: t.type === "child" || t.type === "infant" ? t.type : "adult",
+          gender: t.gender || undefined,
+          dob: t.dob ? String(t.dob).split("T")[0] : undefined,
+          age: t.age,
+          phone: t.phone || (idx === 0 ? guestPhone : undefined),
+          email: t.email || (idx === 0 ? guestEmail : undefined),
+          panCard: t.panCard || undefined,
+          passportNumber: t.passportNumber || t.idNumber || undefined,
+          passportExpiry: t.passportExpiry ? String(t.passportExpiry).split("T")[0] : undefined,
+          issuingCountry: t.issuingCountry || undefined,
+          idNumber: t.idNumber || t.passportNumber || undefined,
+        };
+      })
     : [{
         id: "T-1",
         name: leadName,
@@ -80,18 +92,43 @@ export function operationToMicroRecord(params: {
     const leg = (tr.legs && tr.legs[0]) || {};
     const svcType: MicroServiceType = tr.type === "train" ? "train" : tr.type === "flight" ? "flight" : "cab";
     const def = HSN_SAC_DEFAULTS[svcType];
-    const details: Record<string, string> = { ...(tr.details || {}) };
+    const details: Record<string, any> = { ...(tr.details || {}) };
 
     if (svcType === "flight") {
+      const trLegs: any[] = Array.isArray(tr.legs) ? tr.legs : [];
+      if (trLegs.length > 1) {
+        const lastLeg = trLegs[trLegs.length - 1] || leg;
+        details.legs = trLegs.map((lg: any, li: number) => ({
+          date: lg.date ? String(lg.date).split("T")[0] : (tr.serviceDate ? String(tr.serviceDate).split("T")[0] : ""),
+          airline: lg.airline || tr.airline || details.airline || "",
+          flightNumber: lg.flightNumber || (li === 0 ? tr.flightNumber : "") || "",
+          from: lg.from || "",
+          to: lg.to || "",
+          departureTime: lg.departureTime || "",
+          arrivalTime: lg.arrivalTime || "",
+          duration: lg.duration || "",
+          layoverNote: lg.notes || "",
+        }));
+        details.from = leg.from || details.from || "";
+        details.to = lastLeg.to || details.to || "";
+        details.stops = `${trLegs.length - 1} Stop${trLegs.length - 1 > 1 ? "s" : ""}`;
+        if (leg.departureTime || lastLeg.arrivalTime) {
+          details.schedule = `${leg.departureTime || ""} → ${lastLeg.arrivalTime || ""}`.trim();
+        }
+      } else {
+        if (!details.airline && (tr.airline || leg.airline)) details.airline = tr.airline || leg.airline || "";
+        if (!details.flightNumber && (tr.flightNumber || leg.flightNumber)) details.flightNumber = tr.flightNumber || leg.flightNumber || "";
+        if (!details.pnr && (tr.pnr || leg.pnr)) details.pnr = tr.pnr || leg.pnr || "";
+        if (!details.from && leg.from) details.from = leg.from;
+        if (!details.to && leg.to) details.to = leg.to;
+        if (!details.schedule && (leg.departureTime || leg.arrivalTime)) {
+          details.schedule = `${leg.departureTime || ""} → ${leg.arrivalTime || ""}`.trim();
+        }
+        if (!details.duration && leg.duration) details.duration = leg.duration;
+      }
       if (!details.airline && (tr.airline || leg.airline)) details.airline = tr.airline || leg.airline || "";
       if (!details.flightNumber && (tr.flightNumber || leg.flightNumber)) details.flightNumber = tr.flightNumber || leg.flightNumber || "";
       if (!details.pnr && (tr.pnr || leg.pnr)) details.pnr = tr.pnr || leg.pnr || "";
-      if (!details.from && leg.from) details.from = leg.from;
-      if (!details.to && leg.to) details.to = leg.to;
-      if (!details.schedule && (leg.departureTime || leg.arrivalTime)) {
-        details.schedule = `${leg.departureTime || ""} → ${leg.arrivalTime || ""}`.trim();
-      }
-      if (!details.duration && leg.duration) details.duration = leg.duration;
     } else if (svcType === "train") {
       if (!details.trainNameNo && (tr.airline || tr.title)) details.trainNameNo = tr.airline || tr.title;
       if (!details.pnr && (tr.pnr || leg.pnr)) details.pnr = tr.pnr || leg.pnr || "";
@@ -271,6 +308,7 @@ export function operationToMicroRecord(params: {
     planning: bookingMode === "quote" ? "quote" : "draft",
     booked: "confirmed",
     "vendor-confirmed": "voucher-issued",
+    "ready-to-go": "voucher-issued",
     "in-progress": "in-progress",
     completed: "completed",
   };

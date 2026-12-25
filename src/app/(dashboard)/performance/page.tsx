@@ -85,6 +85,15 @@ interface PerformanceData {
   quarter?: number;
   inquiriesManaged: number;
   conversions: number;
+  enquiryConversions?: number;
+  manualBookingsCount?: number;
+  manualPaymentsCount?: number;
+  manualPaymentsAmount?: number;
+  packageBookingsCount?: number;
+  microBookingsCount?: number;
+  microRevenue?: number;
+  microProfit?: number;
+  microQuotesCount?: number;
   clientsHandled: number;
   revenueGenerated: number;
   profitGenerated: number;
@@ -1140,19 +1149,46 @@ export default function PerformancePage() {
               </div>
 
               <div className="p-4 rounded-xl border border-slate-100 bg-white shadow-sm flex items-center gap-4">
-                <div className="p-3 rounded-lg bg-green-50 text-green-600">
+                <div className="p-3 rounded-lg bg-green-50 text-green-600 shrink-0">
                   <CheckCircle size={24} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm text-slate-500 font-medium">Conversions (Bookings)</p>
                   <h3 className="text-2xl font-bold text-slate-800">
                     {data?.conversions || 0}
                   </h3>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    {data?.inquiriesManaged
-                      ? `${Math.round(((data.conversions || 0) / data.inquiriesManaged) * 100)}% conversion rate`
-                      : "Converted from inquiries"}
+                  <p className="text-[10px] text-slate-500 mt-0.5 leading-snug">
+                    {data?.manualBookingsCount ?? 0} manual · {data?.microBookingsCount ?? 0} micro ·{" "}
+                    {data?.enquiryConversions ?? 0} from inquiries
+                    {data?.inquiriesManaged ? ` (${Math.round(((data.enquiryConversions ?? 0) / data.inquiriesManaged) * 100)}%)` : ""}
                   </p>
+                  {(data?.manualPaymentsAmount || 0) > 0 && (
+                    <p className="text-[10px] font-semibold text-emerald-700 mt-0.5">
+                      Manual Payments: {formatCurrency(data?.manualPaymentsAmount || 0)} ({data?.manualPaymentsCount || 0})
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Micro Bookings KPI Card */}
+              <div className="p-4 rounded-xl border border-cyan-100 bg-gradient-to-br from-white to-cyan-50/40 shadow-sm flex items-center gap-4">
+                <div className="p-3 rounded-lg bg-cyan-100 text-cyan-700 shrink-0">
+                  <Layers size={24} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm text-cyan-900 font-medium">Micro Bookings</p>
+                  <h3 className="text-2xl font-bold text-cyan-800">
+                    {data?.microBookingsCount || 0}
+                  </h3>
+                  <p className="text-[10px] text-cyan-700/90 mt-0.5 font-medium leading-snug">
+                    {formatCurrency(data?.microRevenue || 0)} revenue
+                    {(data?.microProfit || 0) !== 0 ? ` · +${formatCurrency(data?.microProfit || 0)} profit` : ""}
+                  </p>
+                  {(data?.microQuotesCount || 0) > 0 && (
+                    <p className="text-[10px] text-amber-600 font-semibold mt-0.5">
+                      {data?.microQuotesCount} quote(s) awaiting payment
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1270,7 +1306,14 @@ export default function PerformancePage() {
                     {data?.recentActivity?.map((op: any) => (
                       <tr key={op._id} className="hover:bg-slate-50/50 transition-colors">
                         <td className="py-3 px-4 font-semibold text-cyan-600">
-                          {op.operationId}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span>{op.operationId}</span>
+                            {op.operationCategory === "micro" && (
+                              <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-700 border border-cyan-200">
+                                Micro
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 px-4 text-slate-700 font-medium">
                           {op.customer?.name?.trim() ||

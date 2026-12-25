@@ -66,6 +66,40 @@ interface TransferLegItem {
   vehicleType: string;
 }
 
+interface FlightSegmentItem {
+  date: string;
+  airline: string;
+  flightNumber: string;
+  from: string;
+  to: string;
+  departure: string;
+  arrival: string;
+  layoverDuration?: string;
+  duration?: string;
+}
+
+function parseHmMinutes(hm?: string): number | null {
+  const m = String(hm || "").trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function formatHmDiff(startHm?: string, endHm?: string): string {
+  const s = parseHmMinutes(startHm);
+  const e = parseHmMinutes(endHm);
+  if (s === null || e === null) return "";
+  let diff = e - s;
+  if (diff < 0) diff += 24 * 60;
+  const hrs = Math.floor(diff / 60);
+  const mins = diff % 60;
+  if (hrs === 0) return `${mins}m`;
+  if (mins === 0) return `${hrs}h`;
+  return `${hrs}h ${mins}m`;
+}
+
 interface DraftServiceRow {
   uid: string;
   existingId?: string;
@@ -88,6 +122,22 @@ function calculateAgeFromDob(dobStr?: string): number | undefined {
   return age >= 0 ? age : undefined;
 }
 
+function splitNameParts(fullName?: string): { firstName: string; lastName: string } {
+  const clean = String(fullName || "").trim();
+  if (!clean) return { firstName: "", lastName: "" };
+  const idx = clean.indexOf(" ");
+  if (idx === -1) return { firstName: clean, lastName: "" };
+  return {
+    firstName: clean.slice(0, idx).trim(),
+    lastName: clean.slice(idx + 1).trim(),
+  };
+}
+
+function composeFullName(firstName?: string, lastName?: string, fallback = ""): string {
+  const joined = [String(firstName || "").trim(), String(lastName || "").trim()].filter(Boolean).join(" ").trim();
+  return joined || fallback;
+}
+
 type MicroPriceUnit = "person" | "group" | "couple" | "family";
 
 function getPriceMultiplier(unit: MicroPriceUnit, pax: number): number {
@@ -97,17 +147,24 @@ function getPriceMultiplier(unit: MicroPriceUnit, pax: number): number {
   return 1;
 }
 
+function addDaysYmd(ymd: string, days: number): string {
+  if (!ymd || isNaN(days)) return ymd;
+  const parts = ymd.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return ymd;
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days));
+  return dt.toISOString().split("T")[0];
+}
+
+function diffDaysYmd(startYmd: string, endYmd: string): number | null {
+  const sParts = startYmd.split("-").map(Number);
+  const eParts = endYmd.split("-").map(Number);
+  if (sParts.length !== 3 || eParts.length !== 3 || sParts.some(isNaN) || eParts.some(isNaN)) return null;
+  const sUtc = Date.UTC(sParts[0], sParts[1] - 1, sParts[2]);
+  const eUtc = Date.UTC(eParts[0], eParts[1] - 1, eParts[2]);
+  return Math.round((eUtc - sUtc) / (24 * 60 * 60 * 1000));
+}
+
 function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
-  const defaultSell: Record<MicroServiceType, string> = {
-    flight: "21500",
-    hotel: "29000",
-    activity: "6200",
-    train: "5600",
-    cab: "4500",
-    visa: "4800",
-    insurance: "1850",
-    other: "3500",
-  };
   const today = new Date().toISOString().split("T")[0];
   const initialDetails: Record<MicroServiceType, Record<string, any>> = {
     flight: {
@@ -141,7 +198,7 @@ function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
       rating: "4-Star",
       nights: "3",
       checkIn: today,
-      checkOut: today,
+      checkOut: addDaysYmd(today, 3),
       mealPlan: "CP (Breakfast)",
       roomCategories: [{ roomType: "Deluxe Room", rooms: 1 }] as RoomCategoryItem[],
       remark: "",
@@ -218,11 +275,39 @@ function makeEmptyService(type: MicroServiceType = "flight"): DraftServiceRow {
     uid: `ROW-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     serviceType: type,
     serviceDate: today,
-    sellingPrice: defaultSell[type],
+    sellingPrice: "",
     logoUrl: "",
     optionGroup: "Primary Itinerary",
     details: initialDetails[type],
   };
+}
+
+function isUntouchedPlaceholderService(row: DraftServiceRow): boolean {
+  if (row.existingId) return false;
+  const d = row.details || {};
+  switch (row.serviceType) {
+    case "flight":
+      return !String(d.airline || "").trim() && !String(d.flightNumber || "").trim() && !String(d.from || "").trim() && !String(d.to || "").trim();
+    case "train":
+      return !String(d.trainNameNo || "").trim() && !String(d.from || "").trim() && !String(d.to || "").trim();
+    case "hotel":
+      return !String(d.hotelName || "").trim() && !String(d.city || "").trim();
+    case "activity":
+      return !String(d.activityName || "").trim() && (!Array.isArray(d.activityItems) || d.activityItems.length === 0);
+    case "cab": {
+      const legs: TransferLegItem[] = Array.isArray(d.legs) ? d.legs : [];
+      const hasLegData = legs.some((l) => String(l?.from || "").trim() || String(l?.to || "").trim());
+      return !String(d.pickup || "").trim() && !String(d.drop || "").trim() && !hasLegData;
+    }
+    case "visa":
+      return !String(d.country || "").trim();
+    case "other":
+      return !String(d.serviceName || "").trim();
+    case "insurance":
+      return false;
+    default:
+      return false;
+  }
 }
 
 type MicroFormTab = "client" | "basic" | "media" | "services" | "content" | "payment";
@@ -297,7 +382,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const [saveSuccess, setSaveSuccess] = useState("");
 
   const [travellers, setTravellers] = useState<MicroTraveller[]>([
-    { id: "T-1", name: "", type: "adult", age: 32 },
+    { id: "T-1", firstName: "", lastName: "", name: "", type: "adult", age: 32 },
   ]);
   const [adultsCount, setAdultsCount] = useState<number>(1);
   const [childrenCount, setChildrenCount] = useState<number>(0);
@@ -377,24 +462,32 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
 
       if (Array.isArray(meta.travellers) && meta.travellers.length > 0) {
         setTravellers(
-          meta.travellers.map((t: any, idx: number) => ({
-            id: t.id || `T-${idx + 1}`,
-            name: t.name || "",
-            type: t.type === "child" || t.type === "infant" ? t.type : "adult",
-            gender: t.gender === "male" || t.gender === "female" || t.gender === "other" ? t.gender : "",
-            dob: t.dob ? String(t.dob).split("T")[0] : "",
-            age: t.age,
-            phone: t.phone || "",
-            email: t.email || "",
-            panCard: t.panCard || "",
-            passportNumber: t.passportNumber || t.idNumber || "",
-            passportExpiry: t.passportExpiry ? String(t.passportExpiry).split("T")[0] : "",
-            issuingCountry: t.issuingCountry || "",
-            idNumber: t.idNumber || t.passportNumber || "",
-          }))
+          meta.travellers.map((t: any, idx: number) => {
+            const parts = splitNameParts(t.name);
+            const fn = String(t.firstName ?? parts.firstName).trim();
+            const ln = String(t.lastName ?? parts.lastName).trim();
+            return {
+              id: t.id || `T-${idx + 1}`,
+              firstName: fn,
+              lastName: ln,
+              name: composeFullName(fn, ln, t.name || ""),
+              type: t.type === "child" || t.type === "infant" ? t.type : "adult",
+              gender: t.gender === "male" || t.gender === "female" || t.gender === "other" ? t.gender : "",
+              dob: t.dob ? String(t.dob).split("T")[0] : "",
+              age: t.age,
+              phone: t.phone || "",
+              email: t.email || "",
+              panCard: t.panCard || "",
+              passportNumber: t.passportNumber || t.idNumber || "",
+              passportExpiry: t.passportExpiry ? String(t.passportExpiry).split("T")[0] : "",
+              issuingCountry: t.issuingCountry || "",
+              idNumber: t.idNumber || t.passportNumber || "",
+            };
+          })
         );
       } else if (lead.name) {
-        setTravellers([{ id: "T-1", name: lead.name, type: "adult", gender: "", dob: "", phone: lead.phone || "", email: lead.email || "" }]);
+        const parts = splitNameParts(lead.name);
+        setTravellers([{ id: "T-1", firstName: parts.firstName, lastName: parts.lastName, name: lead.name, type: "adult", gender: "", dob: "", phone: lead.phone || "", email: lead.email || "" }]);
       }
 
       const loadedRows: DraftServiceRow[] = [];
@@ -442,24 +535,45 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             },
           });
         } else {
+          const rawLegs: any[] = Array.isArray(tr.legs) && tr.legs.length > 1
+            ? tr.legs
+            : (Array.isArray(det.legs) && det.legs.length > 1 ? det.legs : []);
+          const connectingSegments: FlightSegmentItem[] = Array.isArray(det.connectingSegments) && det.connectingSegments.length > 0
+            ? det.connectingSegments
+            : (rawLegs.length > 1
+                ? rawLegs.slice(1).map((cl: any) => ({
+                    date: (cl.date || tr.serviceDate || "").toString().split("T")[0] || "",
+                    airline: cl.airline || det.airline || tr.airline || "",
+                    flightNumber: cl.flightNumber || "",
+                    from: cl.from || "",
+                    to: cl.to || "",
+                    departure: cl.departureTime || cl.departure || "",
+                    arrival: cl.arrivalTime || cl.arrival || "",
+                    layoverDuration: cl.layoverNote || cl.notes || "",
+                    duration: cl.duration || "",
+                  }))
+                : []);
+          const firstSeg = rawLegs[0] || leg;
           const [dep, arr] = String(det.schedule || "").split("→").map((x) => x.trim());
           loadedRows.push({
             uid: tr._id,
             existingId: tr._id,
             serviceType: sType,
-            serviceDate: (tr.serviceDate || leg.date || op.travelDates?.start || "").toString().split("T")[0] || "",
+            serviceDate: (tr.serviceDate || firstSeg.date || op.travelDates?.start || "").toString().split("T")[0] || "",
             sellingPrice: toEditablePrice(tr.sellingPrice, det),
             logoUrl: tr.logoUrl || "",
             optionGroup: tr.optionGroup || "Primary Itinerary",
             details: {
               ...det,
-              airline: det.airline || tr.airline || leg.airline || "",
+              airline: det.airline || tr.airline || firstSeg.airline || "",
               trainNameNo: det.trainNameNo || tr.airline || tr.title || "",
-              flightNumber: det.flightNumber || tr.flightNumber || leg.flightNumber || "",
-              from: det.from || leg.from || "",
-              to: det.to || leg.to || "",
-              departure: det.departure || dep || leg.departureTime || "",
-              arrival: det.arrival || arr || leg.arrivalTime || "",
+              flightNumber: firstSeg.flightNumber || det.flightNumber || tr.flightNumber || "",
+              from: firstSeg.from || det.from || "",
+              to: firstSeg.to || det.to || "",
+              departure: firstSeg.departureTime || det.departure || dep || "",
+              arrival: firstSeg.arrivalTime || det.arrival || arr || "",
+              connectingSegments,
+              stops: connectingSegments.length > 0 ? `${connectingSegments.length} Stop${connectingSegments.length > 1 ? "s" : ""}` : (det.stops || "Non Stop"),
               points: Array.isArray(det.points) ? det.points : [],
             },
           });
@@ -586,7 +700,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       if (!match?._id) return;
       setSourceEnquiryId(match._id);
       setSourceEnquiryCode(match.enquiryId || match._id);
-      const fullName = `${match.firstName || ""} ${match.lastName || ""}`.trim() || "Guest";
+      const leadFirstName = String(match.firstName || "").trim();
+      const leadLastName = String(match.lastName || "").trim();
+      const fullName = composeFullName(leadFirstName, leadLastName, "Guest");
       setGuestPhone(match.phone || "");
       setGuestEmail(match.email || "");
       if (match.assignedTo?._id) setSalespersonId(match.assignedTo._id);
@@ -598,7 +714,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       setChildrenCount(children);
       setInfantsCount(0);
       setTravellers([
-        { id: "T-1", name: fullName, type: "adult", gender: "", dob: "", age: 32, phone: match.phone || "", email: match.email || "" },
+        { id: "T-1", firstName: leadFirstName, lastName: leadLastName, name: fullName, type: "adult", gender: "", dob: "", age: 32, phone: match.phone || "", email: match.email || "" },
       ]);
       const svcRaw = (Array.isArray(match.microServices) && match.microServices[0]) || "flight";
       const validSvc: MicroServiceType = (
@@ -653,6 +769,8 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       ...prev,
       {
         id: `T-${Date.now()}`,
+        firstName: "",
+        lastName: "",
         name: "",
         type,
         gender: "",
@@ -679,7 +797,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   }
 
   function addService(type: MicroServiceType) {
-    setServices((prev) => [...prev, makeEmptyService(type)]);
+    setServices((prev) => {
+      if (prev.length === 1 && prev[0].serviceType !== type && isUntouchedPlaceholderService(prev[0])) {
+        return [makeEmptyService(type)];
+      }
+      return [...prev, makeEmptyService(type)];
+    });
     setActiveTab("services");
     setServiceSubTab(resolveSubTabForType(type));
   }
@@ -694,6 +817,16 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     );
   }
 
+  function updateServiceDetails(idx: number, detailPatch: Record<string, any>, rowPatch?: Partial<DraftServiceRow>) {
+    setServices((prev) =>
+      prev.map((s, i) =>
+        i === idx
+          ? { ...s, ...(rowPatch || {}), details: { ...s.details, ...detailPatch } }
+          : s
+      )
+    );
+  }
+
   function removeService(idx: number) {
     if (services.length <= 1) return;
     setServices((prev) => prev.filter((_, i) => i !== idx));
@@ -701,7 +834,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
 
   function buildServiceTitle(type: MicroServiceType, d: Record<string, any>): string {
     if (type === "flight") {
-      return `${d.airline || "Flight"} ${d.flightNumber || ""} · ${d.from || "Origin"} → ${d.to || "Dest"}`.trim();
+      const conn: FlightSegmentItem[] = Array.isArray(d.connectingSegments) ? d.connectingSegments : [];
+      const finalTo = conn.length > 0 ? (conn[conn.length - 1]?.to || d.to || "Dest") : (d.to || "Dest");
+      const flightNums = [d.flightNumber, ...conn.map((c) => c.flightNumber)].filter(Boolean).join(" / ");
+      return `${d.airline || "Flight"} ${flightNums} · ${d.from || "Origin"} → ${finalTo}`.trim();
     }
     if (type === "hotel") {
       return `${d.hotelName || "Hotel"}${d.city ? `, ${d.city}` : ""}`;
@@ -731,10 +867,16 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
     setSubmitError("");
     setSaveSuccess("");
 
-    const leadNameVal = travellers[0]?.name?.trim() || "";
-    if (!leadNameVal) {
+    const leadFirstVal = (travellers[0]?.firstName ?? splitNameParts(travellers[0]?.name).firstName).trim();
+    const leadLastVal = (travellers[0]?.lastName ?? splitNameParts(travellers[0]?.name).lastName).trim();
+    if (!leadFirstVal) {
       setActiveTab("client");
-      setSubmitError("Please enter the Client / Lead Name in Client Info.");
+      setSubmitError("Please enter the Client / Lead First Name in Client Info.");
+      return;
+    }
+    if (!leadLastVal) {
+      setActiveTab("client");
+      setSubmitError("Please enter the Client / Lead Last Name in Client Info.");
       return;
     }
     if (!guestPhone.trim()) {
@@ -749,9 +891,15 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       const cleanTravellers: MicroTraveller[] = travellers.map((t, idx) => {
         const passportNum = (t.passportNumber || t.idNumber || "").trim().toUpperCase() || undefined;
         const panVal = (t.panCard || (idx === 0 ? leadPanCard : "")).trim().toUpperCase() || undefined;
+        const fallbackParts = splitNameParts(t.name);
+        const fn = (t.firstName ?? fallbackParts.firstName).trim();
+        const ln = (t.lastName ?? fallbackParts.lastName).trim();
+        const fullNameVal = composeFullName(fn, ln, t.name.trim()) || (idx === 0 ? "Lead Guest" : `Guest ${idx + 1}`);
         return {
           id: t.id,
-          name: t.name.trim() || (idx === 0 ? "Lead Guest" : `Guest ${idx + 1}`),
+          firstName: fn || undefined,
+          lastName: ln || undefined,
+          name: fullNameVal,
           type: t.type,
           gender: t.gender || undefined,
           dob: t.dob || undefined,
@@ -769,8 +917,45 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       const builtServices = services.map((row) => {
         const d = { ...(row.details || {}) };
         if (row.serviceType === "flight" || row.serviceType === "train") {
-          const sched = [d.departure, d.arrival].filter(Boolean).join(" → ");
-          if (sched) d.schedule = sched;
+          const conn: FlightSegmentItem[] = Array.isArray(d.connectingSegments) ? d.connectingSegments : [];
+          if (row.serviceType === "flight" && conn.length > 0) {
+            const firstSeg = {
+              date: row.serviceDate,
+              airline: d.airline || "",
+              flightNumber: d.flightNumber || "",
+              from: d.from || "",
+              to: d.to || "",
+              departureTime: d.departure || "",
+              arrivalTime: d.arrival || "",
+              duration: formatHmDiff(d.departure, d.arrival),
+            };
+            const restSegs = conn.map((seg, sIdx) => {
+              const prevArr = sIdx === 0 ? d.arrival : conn[sIdx - 1]?.arrival;
+              const prevAirport = sIdx === 0 ? d.to : conn[sIdx - 1]?.to;
+              const autoLayover = formatHmDiff(prevArr, seg.departure);
+              const defaultLayover = autoLayover ? `${autoLayover} layover${prevAirport ? ` · ${prevAirport}` : ""}` : "";
+              return {
+                date: seg.date || row.serviceDate,
+                airline: seg.airline || d.airline || "",
+                flightNumber: seg.flightNumber || "",
+                from: seg.from || prevAirport || "",
+                to: seg.to || "",
+                departureTime: seg.departure || "",
+                arrivalTime: seg.arrival || "",
+                duration: seg.duration || formatHmDiff(seg.departure, seg.arrival),
+                layoverNote: seg.layoverDuration || defaultLayover,
+              };
+            });
+            d.legs = [firstSeg, ...restSegs];
+            const lastSeg = restSegs[restSegs.length - 1];
+            const overallSched = [d.departure, lastSeg?.arrivalTime].filter(Boolean).join(" → ");
+            if (overallSched) d.schedule = overallSched;
+            d.stops = `${conn.length} Stop${conn.length > 1 ? "s" : ""}`;
+          } else {
+            const sched = [d.departure, d.arrival].filter(Boolean).join(" → ");
+            if (sched) d.schedule = sched;
+            delete d.legs;
+          }
           if (row.serviceType === "flight") {
             const bag = [
               d.cabinBaggage ? `${d.cabinBaggage} Cabin` : "",
@@ -971,6 +1156,33 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const visaList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "visa");
   const insuranceList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "insurance");
   const otherServicesList = services.map((row, idx) => ({ row, idx })).filter(({ row }) => row.serviceType === "other");
+
+  const sumRows = (rows: { row: DraftServiceRow }[]) =>
+    rows.reduce((s, { row }) => s + Math.round((Number(row.sellingPrice) || 0) * priceMultiplier), 0);
+
+  const subTabTotals: Record<ServiceSubTab, number> = {
+    flights: sumRows(flightsList),
+    stay: sumRows(stayList),
+    activity: sumRows(activityList),
+    transfers: sumRows(transferList),
+    visa: sumRows(visaList),
+    insurance: sumRows(insuranceList),
+    other: sumRows(otherServicesList),
+  };
+
+  const activeTotalEntries = ([
+    { id: "flights" as ServiceSubTab, name: "Flights & Trains", rows: flightsList, total: subTabTotals.flights },
+    { id: "stay" as ServiceSubTab, name: "Stay", rows: stayList, total: subTabTotals.stay },
+    { id: "activity" as ServiceSubTab, name: "Activities", rows: activityList, total: subTabTotals.activity },
+    { id: "transfers" as ServiceSubTab, name: "Transfers", rows: transferList, total: subTabTotals.transfers },
+    { id: "visa" as ServiceSubTab, name: "Visa", rows: visaList, total: subTabTotals.visa },
+    { id: "insurance" as ServiceSubTab, name: "Insurance", rows: insuranceList, total: subTabTotals.insurance },
+    { id: "other" as ServiceSubTab, name: "Other Services", rows: otherServicesList, total: subTabTotals.other },
+  ]).filter((e) => e.total > 0);
+
+  const untouchedOtherTabRows = services
+    .map((row, idx) => ({ row, idx, tabId: resolveSubTabForType(row.serviceType) }))
+    .filter(({ row, tabId }) => tabId !== serviceSubTab && isUntouchedPlaceholderService(row) && (Number(row.sellingPrice) || 0) > 0);
 
   if (loadingInitial) {
     return (
@@ -1336,20 +1548,40 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                      <div className="sm:col-span-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
                         <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                          {idx === 0 ? "Full Name *" : "Full Name"}
+                          {idx === 0 ? "First Name *" : "First Name"}
                         </label>
                         <input
                           type="text"
-                          value={t.name}
-                          onChange={(e) => updateTraveller(idx, { name: e.target.value })}
-                          placeholder={idx === 0 ? "e.g. Rajesh Sharma" : "Full Name"}
+                          value={t.firstName ?? splitNameParts(t.name).firstName}
+                          onChange={(e) => {
+                            const fn = e.target.value;
+                            const ln = t.lastName ?? splitNameParts(t.name).lastName;
+                            updateTraveller(idx, { firstName: fn, name: composeFullName(fn, ln) });
+                          }}
+                          placeholder={idx === 0 ? "e.g. Rajesh" : "First Name"}
                           className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                         />
                       </div>
-                      <div className="sm:col-span-2">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                          {idx === 0 ? "Last Name *" : "Last Name"}
+                        </label>
+                        <input
+                          type="text"
+                          value={t.lastName ?? splitNameParts(t.name).lastName}
+                          onChange={(e) => {
+                            const ln = e.target.value;
+                            const fn = t.firstName ?? splitNameParts(t.name).firstName;
+                            updateTraveller(idx, { lastName: ln, name: composeFullName(fn, ln) });
+                          }}
+                          placeholder={idx === 0 ? "e.g. Sharma" : "Last Name"}
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                        />
+                      </div>
+                      <div>
                         <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Type</label>
                         <select
                           value={t.type}
@@ -1361,7 +1593,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           <option value="infant">Infant</option>
                         </select>
                       </div>
-                      <div className="sm:col-span-2">
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
                         <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Gender</label>
                         <select
                           value={t.gender || ""}
@@ -1374,7 +1609,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           <option value="other">Other</option>
                         </select>
                       </div>
-                      <div className="sm:col-span-2">
+                      <div>
                         <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Date of Birth</label>
                         <input
                           type="date"
@@ -1398,7 +1633,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                         />
                       </div>
-                      <div className="sm:col-span-2">
+                      <div>
                         <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Age (Yrs)</label>
                         <input
                           type="number"
@@ -1581,7 +1816,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                   { id: "visa", label: `Visa (${visaList.length})` },
                   { id: "insurance", label: `Insurance (${insuranceList.length})` },
                   { id: "other", label: `Other Services (${otherServicesList.length})` },
-                ] as { id: ServiceSubTab; label: string }[]).map((sub) => (
+                ] as { id: ServiceSubTab; label: string }[]).map((sub) => {
+                  const subAmt = subTabTotals[sub.id];
+                  return (
                   <button
                     key={sub.id}
                     type="button"
@@ -1589,9 +1826,10 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${serviceSubTab === sub.id ? "bg-cyan-600 text-white" : "bg-slate-100 text-slate-500 hover:text-slate-700"
                       }`}
                   >
-                    {sub.label}
+                    {sub.label}{subAmt > 0 ? ` · ${formatCurrency(subAmt)}` : ""}
                   </button>
-                ))}
+                  );
+                })}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
@@ -1615,10 +1853,51 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                   </button>
                 </div>
                 <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-full">
-                  Total ({totalPaxCount} pax): {formatCurrency(totalSelling)}
+                  {activeTotalEntries.length > 1
+                    ? `Grand Total (${totalPaxCount} pax): ${formatCurrency(totalSelling)}`
+                    : `Total (${totalPaxCount} pax): ${formatCurrency(totalSelling)}`}
                 </span>
               </div>
             </div>
+
+            {(activeTotalEntries.length > 1 || untouchedOtherTabRows.length > 0) && (
+              <div className={`px-3.5 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                untouchedOtherTabRows.length > 0
+                  ? "bg-amber-50 border-amber-200 text-amber-900"
+                  : "bg-slate-50 border-slate-200 text-slate-700"
+              }`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold">Combined Total Breakdown:</span>
+                  {activeTotalEntries.map((e, ei) => (
+                    <span key={e.id}>
+                      {ei > 0 ? " + " : ""}
+                      <button
+                        type="button"
+                        onClick={() => setServiceSubTab(e.id)}
+                        className="font-semibold underline decoration-dotted hover:text-cyan-700 cursor-pointer"
+                      >
+                        {e.name}: {formatCurrency(e.total)}
+                      </button>
+                    </span>
+                  ))}
+                  <span className="font-bold">= {formatCurrency(totalSelling)}</span>
+                </div>
+                {untouchedOtherTabRows.length > 0 && services.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {untouchedOtherTabRows.map((item) => (
+                      <button
+                        key={item.row.uid}
+                        type="button"
+                        onClick={() => removeService(item.idx)}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 font-bold text-[11px] cursor-pointer"
+                      >
+                        × Remove unused {SERVICE_CONFIG[item.row.serviceType].shortLabel} ({formatCurrency(Math.round((Number(item.row.sellingPrice) || 0) * priceMultiplier))})
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* ── SUB-TAB 1: FLIGHTS / TRAINS (Interactive toggle + TimePicker + Logo + Points) ── */}
             {serviceSubTab === "flights" && (
@@ -1811,7 +2090,12 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">{priceFieldLabel}</label>
                             <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
-                            <p className="text-[10px] text-slate-500 mt-1">{renderPriceBreakdown(row.sellingPrice)}</p>
+                            <p className="text-[10px] text-slate-500 mt-1">
+                              {renderPriceBreakdown(row.sellingPrice)}
+                              {!isTrain && Array.isArray(d.connectingSegments) && d.connectingSegments.length > 0 && (
+                                <span className="block text-cyan-700 font-semibold">Single price covers all {d.connectingSegments.length + 1} segments</span>
+                              )}
+                            </p>
                           </div>
                         </div>
 
@@ -1825,11 +2109,25 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                             )}
                           </div>
                           <div>
-                            <label className="text-xs font-medium text-slate-500 mb-1 block">To</label>
+                            <label className="text-xs font-medium text-slate-500 mb-1 block">
+                              {!isTrain && Array.isArray(d.connectingSegments) && d.connectingSegments.length > 0 ? "Layover / Stop Airport" : "To"}
+                            </label>
                             {isTrain ? (
                               <input type="text" value={d.to || ""} onChange={(e) => updateServiceDetail(idx, "to", e.target.value)} placeholder="Goa (MAO)" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                             ) : (
-                              <AirportSelect value={d.to || ""} onChange={(v) => updateServiceDetail(idx, "to", v)} placeholder="Dubai (DXB)" />
+                              <AirportSelect
+                                value={d.to || ""}
+                                onChange={(v) => {
+                                  const conn: FlightSegmentItem[] = Array.isArray(d.connectingSegments) ? [...d.connectingSegments] : [];
+                                  if (conn.length > 0 && (!conn[0].from || conn[0].from === d.to)) {
+                                    conn[0] = { ...conn[0], from: v };
+                                    updateServiceDetails(idx, { to: v, connectingSegments: conn });
+                                  } else {
+                                    updateServiceDetail(idx, "to", v);
+                                  }
+                                }}
+                                placeholder="Dubai (DXB)"
+                              />
                             )}
                           </div>
                           <div>
@@ -1843,28 +2141,220 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                         </div>
 
                         {!isTrain && (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            <div>
-                              <label className="text-xs font-medium text-slate-500 mb-1 block">Stops</label>
-                              <select value={d.stops || "Non Stop"} onChange={(e) => updateServiceDetail(idx, "stops", e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
-                                <option value="Non Stop">Non Stop</option>
-                                <option value="1 Stop">1 Stop</option>
-                                <option value="2 Stops">2 Stops</option>
-                              </select>
+                          <>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                              <div>
+                                <label className="text-xs font-medium text-slate-500 mb-1 block">Stops</label>
+                                <select
+                                  value={d.stops || "Non Stop"}
+                                  onChange={(e) => {
+                                    const nextStops = e.target.value;
+                                    const curConn: FlightSegmentItem[] = Array.isArray(d.connectingSegments) ? [...d.connectingSegments] : [];
+                                    if (nextStops === "Non Stop") {
+                                      updateServiceDetails(idx, { stops: nextStops, connectingSegments: [] });
+                                      return;
+                                    }
+                                    const targetConn = nextStops === "2 Stops" ? 2 : 1;
+                                    while (curConn.length < targetConn) {
+                                      const prevFromStop = curConn.length === 0 ? (d.to || "") : (curConn[curConn.length - 1]?.to || "");
+                                      curConn.push({
+                                        date: row.serviceDate || "",
+                                        airline: d.airline || "",
+                                        flightNumber: "",
+                                        from: prevFromStop,
+                                        to: "",
+                                        departure: "",
+                                        arrival: "",
+                                        layoverDuration: "",
+                                      });
+                                    }
+                                    if (curConn.length > targetConn) curConn.length = targetConn;
+                                    updateServiceDetails(idx, { stops: nextStops, connectingSegments: curConn });
+                                  }}
+                                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white"
+                                >
+                                  <option value="Non Stop">Non Stop</option>
+                                  <option value="1 Stop">1 Stop</option>
+                                  <option value="2 Stops">2 Stops</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-slate-500 mb-1 block">Duration / Layover</label>
+                                <input type="text" value={d.layover || d.duration || ""} onChange={(e) => updateServiceDetail(idx, "layover", e.target.value)} placeholder="e.g. 4h 15m · 1 Stop" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-slate-500 mb-1 block">Cabin Baggage</label>
+                                <input type="text" value={d.cabinBaggage || ""} onChange={(e) => updateServiceDetail(idx, "cabinBaggage", e.target.value)} placeholder="7 Kgs" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-slate-500 mb-1 block">Check-in Baggage</label>
+                                <input type="text" value={d.checkinBaggage || ""} onChange={(e) => updateServiceDetail(idx, "checkinBaggage", e.target.value)} placeholder="15 / 30 Kgs" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                              </div>
                             </div>
-                            <div>
-                              <label className="text-xs font-medium text-slate-500 mb-1 block">Duration / Layover</label>
-                              <input type="text" value={d.layover || d.duration || ""} onChange={(e) => updateServiceDetail(idx, "layover", e.target.value)} placeholder="e.g. 4h 15m · Direct" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-                            </div>
-                            <div>
-                              <label className="text-xs font-medium text-slate-500 mb-1 block">Cabin Baggage</label>
-                              <input type="text" value={d.cabinBaggage || ""} onChange={(e) => updateServiceDetail(idx, "cabinBaggage", e.target.value)} placeholder="7 Kgs" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-                            </div>
-                            <div>
-                              <label className="text-xs font-medium text-slate-500 mb-1 block">Check-in Baggage</label>
-                              <input type="text" value={d.checkinBaggage || ""} onChange={(e) => updateServiceDetail(idx, "checkinBaggage", e.target.value)} placeholder="15 / 30 Kgs" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-                            </div>
-                          </div>
+
+                            {Array.isArray(d.connectingSegments) && d.connectingSegments.length > 0 && (
+                              <div className="space-y-3 pt-2 border-t border-cyan-100">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-xs font-bold text-cyan-800 uppercase tracking-wide">
+                                    Connecting Flight Segment(s) — Included in Single Ticket Price
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const cur: FlightSegmentItem[] = [...(d.connectingSegments || [])];
+                                      const prevStop = cur.length > 0 ? (cur[cur.length - 1]?.to || "") : (d.to || "");
+                                      const nextList = [
+                                        ...cur,
+                                        {
+                                          date: row.serviceDate || "",
+                                          airline: d.airline || "",
+                                          flightNumber: "",
+                                          from: prevStop,
+                                          to: "",
+                                          departure: "",
+                                          arrival: "",
+                                          layoverDuration: "",
+                                        },
+                                      ];
+                                      updateServiceDetails(idx, {
+                                        connectingSegments: nextList,
+                                        stops: nextList.length === 1 ? "1 Stop" : "2 Stops",
+                                      });
+                                    }}
+                                    className="text-[11px] font-semibold text-cyan-700 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 px-2.5 py-1 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Plus size={12} /> Add Stop Segment
+                                  </button>
+                                </div>
+
+                                {(d.connectingSegments as FlightSegmentItem[]).map((seg, sIdx) => {
+                                  const prevArr = sIdx === 0 ? d.arrival : d.connectingSegments[sIdx - 1]?.arrival;
+                                  const prevStopAirport = sIdx === 0 ? d.to : d.connectingSegments[sIdx - 1]?.to;
+                                  const autoLayover = formatHmDiff(prevArr, seg.departure);
+                                  const updateSeg = (patch: Partial<FlightSegmentItem>) => {
+                                    const next = [...d.connectingSegments];
+                                    next[sIdx] = { ...next[sIdx], ...patch };
+                                    updateServiceDetail(idx, "connectingSegments", next);
+                                  };
+                                  return (
+                                    <div key={sIdx} className="rounded-xl border border-amber-200/80 bg-amber-50/30 p-3 space-y-2.5">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-bold">
+                                            Connecting Flight #{sIdx + 2}
+                                          </span>
+                                          <input
+                                            type="text"
+                                            value={seg.layoverDuration || ""}
+                                            onChange={(e) => updateSeg({ layoverDuration: e.target.value })}
+                                            placeholder={
+                                              autoLayover
+                                                ? `${autoLayover} layover${prevStopAirport ? ` · ${prevStopAirport}` : ""} (auto)`
+                                                : `Layover note (e.g. 1h 30m layover · ${prevStopAirport || "Transit"} · Change of planes)`
+                                            }
+                                            className="px-2.5 py-1 border border-amber-200 bg-white rounded-lg text-xs min-w-[260px] flex-1"
+                                          />
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const next = d.connectingSegments.filter((_: any, i: number) => i !== sIdx);
+                                            updateServiceDetails(idx, {
+                                              connectingSegments: next,
+                                              stops: next.length === 0 ? "Non Stop" : next.length === 1 ? "1 Stop" : "2 Stops",
+                                            });
+                                          }}
+                                          className="text-red-400 hover:text-red-600 p-1 cursor-pointer"
+                                          title="Remove connecting segment"
+                                        >
+                                          <Trash2 size={13} />
+                                        </button>
+                                      </div>
+
+                                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                                        <div>
+                                          <label className="text-[11px] font-medium text-slate-500 mb-0.5 block">Date</label>
+                                          <input
+                                            type="date"
+                                            value={seg.date || row.serviceDate}
+                                            onChange={(e) => updateSeg({ date: e.target.value })}
+                                            className="w-full px-2.5 py-1.5 border border-slate-200 bg-white rounded-lg text-xs"
+                                          />
+                                        </div>
+                                        <div>
+                                          <label className="text-[11px] font-medium text-slate-500 mb-0.5 block">Airline</label>
+                                          <input
+                                            type="text"
+                                            list="micro-airline-datalist"
+                                            value={seg.airline || ""}
+                                            onChange={(e) => updateSeg({ airline: e.target.value })}
+                                            placeholder={d.airline || "IndiGo"}
+                                            className="w-full px-2.5 py-1.5 border border-slate-200 bg-white rounded-lg text-xs"
+                                          />
+                                        </div>
+                                        <div>
+                                          <label className="text-[11px] font-medium text-slate-500 mb-0.5 block">Flight No.</label>
+                                          <input
+                                            type="text"
+                                            value={seg.flightNumber || ""}
+                                            onChange={(e) => updateSeg({ flightNumber: e.target.value })}
+                                            placeholder="6E 5095"
+                                            className="w-full px-2.5 py-1.5 border border-slate-200 bg-white rounded-lg text-xs"
+                                          />
+                                        </div>
+                                      </div>
+
+                                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                        <div>
+                                          <label className="text-[11px] font-medium text-slate-500 mb-0.5 block">From</label>
+                                          <AirportSelect
+                                            value={seg.from || ""}
+                                            onChange={(v) => updateSeg({ from: v })}
+                                            placeholder={prevStopAirport || "Navi Mumbai (NMI)"}
+                                            compact
+                                          />
+                                        </div>
+                                        <div>
+                                          <label className="text-[11px] font-medium text-slate-500 mb-0.5 block">To</label>
+                                          <AirportSelect
+                                            value={seg.to || ""}
+                                            onChange={(v) => {
+                                              const next = [...d.connectingSegments];
+                                              next[sIdx] = { ...next[sIdx], to: v };
+                                              if (next[sIdx + 1] && (!next[sIdx + 1].from || next[sIdx + 1].from === seg.to)) {
+                                                next[sIdx + 1] = { ...next[sIdx + 1], from: v };
+                                              }
+                                              updateServiceDetail(idx, "connectingSegments", next);
+                                            }}
+                                            placeholder="Varanasi (VNS)"
+                                            compact
+                                          />
+                                        </div>
+                                        <div>
+                                          <label className="text-[11px] font-medium text-slate-500 mb-0.5 block">Departure (Hrs)</label>
+                                          <TimePicker
+                                            value={seg.departure || ""}
+                                            onChange={(v) => updateSeg({ departure: v })}
+                                            placeholder="10:50"
+                                            className="px-2.5 py-1.5 border border-slate-200 bg-white rounded-lg text-xs"
+                                          />
+                                        </div>
+                                        <div>
+                                          <label className="text-[11px] font-medium text-slate-500 mb-0.5 block">Arrival (Hrs)</label>
+                                          <TimePicker
+                                            value={seg.arrival || ""}
+                                            onChange={(v) => updateSeg({ arrival: v })}
+                                            placeholder="12:50"
+                                            className="px-2.5 py-1.5 border border-slate-200 bg-white rounded-lg text-xs"
+                                          />
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </>
                         )}
 
                         <ListInput
@@ -1917,7 +2407,27 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
 
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                           <input type="text" value={d.rating || ""} onChange={(e) => updateServiceDetail(idx, "rating", e.target.value)} placeholder="Rating (5-Star)" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-                          <input type="number" min="1" value={d.nights || ""} onChange={(e) => updateServiceDetail(idx, "nights", e.target.value)} placeholder="Nights" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+                          <input
+                            type="number"
+                            min="1"
+                            value={d.nights || ""}
+                            onChange={(e) => {
+                              const rawNights = e.target.value;
+                              const nightsNum = parseInt(rawNights, 10);
+                              const baseIn = d.checkIn || row.serviceDate;
+                              if (baseIn && !isNaN(nightsNum) && nightsNum >= 1) {
+                                updateServiceDetails(idx, {
+                                  nights: rawNights,
+                                  checkIn: baseIn,
+                                  checkOut: addDaysYmd(baseIn, nightsNum),
+                                });
+                              } else {
+                                updateServiceDetail(idx, "nights", rawNights);
+                              }
+                            }}
+                            placeholder="Nights"
+                            className="px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                          />
                           <input type="text" value={d.mealPlan || ""} onChange={(e) => updateServiceDetail(idx, "mealPlan", e.target.value)} placeholder="Meal Plan (CP)" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
                           <div>
                             <input type="number" min="0" value={row.sellingPrice} onChange={(e) => updateService(idx, { sellingPrice: e.target.value })} placeholder={priceFieldLabel} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold" />
@@ -1970,8 +2480,16 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                               type="date"
                               value={d.checkIn || row.serviceDate}
                               onChange={(e) => {
-                                updateServiceDetail(idx, "checkIn", e.target.value);
-                                updateService(idx, { serviceDate: e.target.value });
+                                const nextIn = e.target.value;
+                                const nightsNum = Math.max(1, parseInt(String(d.nights || ""), 10) || 1);
+                                updateServiceDetails(
+                                  idx,
+                                  {
+                                    checkIn: nextIn,
+                                    ...(nextIn ? { checkOut: addDaysYmd(nextIn, nightsNum) } : {}),
+                                  },
+                                  { serviceDate: nextIn }
+                                );
                               }}
                               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
                             />
@@ -1981,7 +2499,16 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                             <input
                               type="date"
                               value={d.checkOut || row.serviceDate}
-                              onChange={(e) => updateServiceDetail(idx, "checkOut", e.target.value)}
+                              onChange={(e) => {
+                                const nextOut = e.target.value;
+                                const baseIn = d.checkIn || row.serviceDate;
+                                const diff = baseIn && nextOut ? diffDaysYmd(baseIn, nextOut) : null;
+                                if (diff !== null && diff >= 1) {
+                                  updateServiceDetails(idx, { checkOut: nextOut, nights: String(diff) });
+                                } else {
+                                  updateServiceDetail(idx, "checkOut", nextOut);
+                                }
+                              }}
                               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
                             />
                           </div>

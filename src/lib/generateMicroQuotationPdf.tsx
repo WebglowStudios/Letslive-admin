@@ -294,6 +294,45 @@ const MicroQuotationDocument = ({ booking }: { booking: MicroBookingRecord }) =>
                   </View>
 
                   {srv.serviceType === "flight" ? (
+                    Array.isArray((d as any).legs) && (d as any).legs.length > 1 ? (
+                      <>
+                        {((d as any).legs as any[]).map((lg, li) => {
+                          const segTime = [lg.departureTime || lg.departure, lg.arrivalTime || lg.arrival].filter(Boolean).join(" → ");
+                          const layTxt = li > 0 ? (lg.layoverNote || lg.notes || `Layover at ${lg.from || "Transit"}`) : "";
+                          return (
+                            <React.Fragment key={li}>
+                              {li > 0 && (
+                                <View style={s.bulletRow}>
+                                  <Text style={s.bulletDot}>•</Text>
+                                  <Text style={[s.bulletText, { color: C.cu }]}>
+                                    <Text style={s.bold}>Layover: </Text>
+                                    {layTxt}
+                                  </Text>
+                                </View>
+                              )}
+                              <View style={s.bulletRow}>
+                                <Text style={s.bulletDot}>•</Text>
+                                <Text style={s.bulletText}>
+                                  <Text style={s.bold}>Leg {li + 1} ({lg.airline || d.airline || "Flight"} {lg.flightNumber || ""}): </Text>
+                                  {lg.from || "—"} to {lg.to || "—"}
+                                  {segTime ? ` | ${segTime}` : ""}
+                                  {lg.duration ? ` (${lg.duration})` : ""}
+                                </Text>
+                              </View>
+                            </React.Fragment>
+                          );
+                        })}
+                        {baggageText && (
+                          <View style={s.bulletRow}>
+                            <Text style={s.bulletDot}>•</Text>
+                            <Text style={s.bulletText}>
+                              <Text style={s.bold}>Baggage: </Text>
+                              {baggageText}
+                            </Text>
+                          </View>
+                        )}
+                      </>
+                    ) : (
                     <>
                       <View style={s.bulletRow}>
                         <Text style={s.bulletDot}>•</Text>
@@ -342,6 +381,7 @@ const MicroQuotationDocument = ({ booking }: { booking: MicroBookingRecord }) =>
                         </View>
                       )}
                     </>
+                    )
                   ) : srv.serviceType === "visa" ? (
                     <>
                       <View style={s.bulletRow}>

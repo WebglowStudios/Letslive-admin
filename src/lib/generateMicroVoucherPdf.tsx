@@ -17,6 +17,8 @@ import {
   MicroServiceItem,
   SERVICE_CONFIG,
   computeMicroFinancials,
+  formatTravellerAgeGender,
+  formatTravellerIdLabel,
   getMicroPaxBreakdown,
   getServicesList,
   getTravellersList,
@@ -455,18 +457,18 @@ const MicroServiceVoucherDocument = ({
             <View style={s.table}>
               <View style={s.tableHeaderRow}>
                 <Text style={[s.th, { width: "7%" }]}>#</Text>
-                <Text style={[s.th, { width: "35%" }]}>Passenger Name</Text>
-                <Text style={[s.th, { width: "16%" }]}>Category</Text>
-                <Text style={[s.th, { width: "14%" }]}>Age</Text>
+                <Text style={[s.th, { width: "33%" }]}>Passenger Name</Text>
+                <Text style={[s.th, { width: "14%" }]}>Category</Text>
+                <Text style={[s.th, { width: "18%" }]}>Age / Gender</Text>
                 <Text style={[s.th, { width: "28%" }]}>Passport / Govt. ID</Text>
               </View>
               {travellers.map((t, i) => (
                 <View style={s.tableRow} key={t.id || i}>
                   <Text style={[s.td, { width: "7%", fontFamily: "Helvetica-Bold", color: C.gn2 }]}>{i + 1}.</Text>
-                  <Text style={[s.td, { width: "35%", fontFamily: "Helvetica-Bold" }]}>{t.name}</Text>
-                  <Text style={[s.td, { width: "16%", textTransform: "capitalize" }]}>{t.type}</Text>
-                  <Text style={[s.td, { width: "14%" }]}>{t.age ? `${t.age} yrs` : "—"}</Text>
-                  <Text style={[s.td, { width: "28%" }]}>{t.idNumber || t.phone || "Carry Govt. ID"}</Text>
+                  <Text style={[s.td, { width: "33%", fontFamily: "Helvetica-Bold" }]}>{t.name}</Text>
+                  <Text style={[s.td, { width: "14%", textTransform: "capitalize" }]}>{t.type}</Text>
+                  <Text style={[s.td, { width: "18%" }]}>{formatTravellerAgeGender(t)}</Text>
+                  <Text style={[s.td, { width: "28%" }]}>{formatTravellerIdLabel(t)}</Text>
                 </View>
               ))}
             </View>
@@ -483,117 +485,148 @@ const MicroServiceVoucherDocument = ({
             <View style={{ gap: 8 }}>
               {flights.map((srv) => {
                 const d = srv.details || {};
-                const brand = resolveAirlineBrand(d.airline, d.flightNumber, srv.logoUrl);
+                const flLegs: any[] = Array.isArray((d as any).legs) && (d as any).legs.length > 1
+                  ? (d as any).legs
+                  : [{
+                      airline: d.airline,
+                      flightNumber: d.flightNumber,
+                      from: d.from,
+                      to: d.to,
+                      departureTime: d.departure,
+                      arrivalTime: d.arrival,
+                      duration: d.duration,
+                    }];
                 return (
-                  <View
-                    key={srv.id}
-                    wrap={false}
-                    style={{
-                      borderWidth: 1,
-                      borderColor: "#cbd5e1",
-                      borderRadius: 7,
-                      backgroundColor: C.white,
-                      padding: 10,
-                    }}
-                  >
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        paddingBottom: 7,
-                        marginBottom: 7,
-                        borderBottomWidth: 1,
-                        borderBottomColor: "#eef2f6",
-                      }}
-                    >
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-                        {brand.localImage ? (
+                  <View key={srv.id} style={{ gap: 6 }}>
+                    {flLegs.map((lg, li) => {
+                      const segAirline = lg.airline || d.airline;
+                      const segFlightNo = lg.flightNumber || (li === 0 ? d.flightNumber : "");
+                      const brand = resolveAirlineBrand(segAirline, segFlightNo, srv.logoUrl);
+                      const segDep = lg.departureTime || lg.departure || (li === 0 ? d.departure : "");
+                      const segArr = lg.arrivalTime || lg.arrival || (li === 0 ? d.arrival : "");
+                      const segSched = [segDep, segArr].filter(Boolean).join(" → ") || (flLegs.length === 1 ? d.schedule : "") || formatDateSafe(lg.date || srv.serviceDate);
+                      const layTxt = li > 0 ? (lg.layoverNote || lg.notes || `Layover at ${lg.from || "Transit"} · Change of planes`) : "";
+                      return (
+                        <React.Fragment key={`${srv.id}-${li}`}>
+                          {li > 0 && (
+                            <View style={{ backgroundColor: C.cuLight, borderWidth: 1, borderColor: "#f5e3c8", borderRadius: 5, paddingVertical: 4, paddingHorizontal: 8 }}>
+                              <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: "#92400e" }}>
+                                {`Layover: ${layTxt}`}
+                              </Text>
+                            </View>
+                          )}
                           <View
+                            wrap={false}
                             style={{
-                              width: 30,
-                              height: 30,
-                              backgroundColor: brand.fullBleed ? brand.primaryColor : C.white,
-                              borderRadius: 6,
-                              borderWidth: brand.fullBleed ? 0 : 0.75,
-                              borderColor: C.line,
-                              overflow: "hidden",
-                              justifyContent: "center",
-                              alignItems: "center",
-                            }}
-                          >
-                            <Image
-                              src={brand.localImage.startsWith("http") ? brand.localImage : getLogoImg(brand.localImage.replace(/^\//, ""))}
-                              style={{ width: 30, height: 30, objectFit: "cover" }}
-                            />
-                          </View>
-                        ) : (
-                          <View
-                            style={{
-                              width: 30,
-                              height: 30,
-                              backgroundColor: brand.primaryColor,
-                              borderRadius: 6,
                               borderWidth: 1,
-                              borderColor: brand.accentColor,
-                              justifyContent: "center",
-                              alignItems: "center",
-                              position: "relative",
-                              overflow: "hidden",
+                              borderColor: "#cbd5e1",
+                              borderRadius: 7,
+                              backgroundColor: C.white,
+                              padding: 10,
                             }}
                           >
-                            <Svg width={30} height={30} viewBox="0 0 34 34" style={{ position: "absolute", top: 0, left: 0 }}>
-                              <Polygon points="22,0 34,0 34,13" fill={brand.accentColor} />
-                            </Svg>
-                            <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.white }}>
-                              {brand.code}
-                            </Text>
-                          </View>
-                        )}
-                        <View style={{ flex: 1 }}>
-                          <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.ink }}>
-                            {d.airline || brand.name}
-                          </Text>
-                          <Text style={{ fontSize: 8, color: C.gn2, fontFamily: "Helvetica-Bold", marginTop: 1 }}>
-                            {d.flightNumber || "Scheduled Flight"}
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <View style={{ backgroundColor: C.iv, borderWidth: 1, borderColor: C.line, borderRadius: 4, paddingVertical: 2.5, paddingHorizontal: 7 }}>
-                          <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.gn }}>
-                            {d.schedule || formatDateSafe(srv.serviceDate)}
-                          </Text>
-                        </View>
-                        {(d.pnr || srv.referenceCode) ? (
-                          <View style={{ backgroundColor: C.cuLight, borderWidth: 1, borderColor: "#f5e3c8", borderRadius: 4, paddingVertical: 2.5, paddingHorizontal: 7 }}>
-                            <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.cu }}>
-                              PNR: {d.pnr || srv.referenceCode}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-                    </View>
+                            <View
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                paddingBottom: 7,
+                                marginBottom: 7,
+                                borderBottomWidth: 1,
+                                borderBottomColor: "#eef2f6",
+                              }}
+                            >
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                                {brand.localImage ? (
+                                  <View
+                                    style={{
+                                      width: 30,
+                                      height: 30,
+                                      backgroundColor: brand.fullBleed ? brand.primaryColor : C.white,
+                                      borderRadius: 6,
+                                      borderWidth: brand.fullBleed ? 0 : 0.75,
+                                      borderColor: C.line,
+                                      overflow: "hidden",
+                                      justifyContent: "center",
+                                      alignItems: "center",
+                                    }}
+                                  >
+                                    <Image
+                                      src={brand.localImage.startsWith("http") ? brand.localImage : getLogoImg(brand.localImage.replace(/^\//, ""))}
+                                      style={{ width: 30, height: 30, objectFit: "cover" }}
+                                    />
+                                  </View>
+                                ) : (
+                                  <View
+                                    style={{
+                                      width: 30,
+                                      height: 30,
+                                      backgroundColor: brand.primaryColor,
+                                      borderRadius: 6,
+                                      borderWidth: 1,
+                                      borderColor: brand.accentColor,
+                                      justifyContent: "center",
+                                      alignItems: "center",
+                                      position: "relative",
+                                      overflow: "hidden",
+                                    }}
+                                  >
+                                    <Svg width={30} height={30} viewBox="0 0 34 34" style={{ position: "absolute", top: 0, left: 0 }}>
+                                      <Polygon points="22,0 34,0 34,13" fill={brand.accentColor} />
+                                    </Svg>
+                                    <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.white }}>
+                                      {brand.code}
+                                    </Text>
+                                  </View>
+                                )}
+                                <View style={{ flex: 1 }}>
+                                  <Text style={{ fontSize: 9.5, fontFamily: "Helvetica-Bold", color: C.ink }}>
+                                    {segAirline || brand.name}
+                                  </Text>
+                                  <Text style={{ fontSize: 8, color: C.gn2, fontFamily: "Helvetica-Bold", marginTop: 1 }}>
+                                    {segFlightNo || "Scheduled Flight"}{lg.duration ? ` · ${lg.duration}` : ""}
+                                  </Text>
+                                </View>
+                              </View>
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                                <View style={{ backgroundColor: C.iv, borderWidth: 1, borderColor: C.line, borderRadius: 4, paddingVertical: 2.5, paddingHorizontal: 7 }}>
+                                  <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.gn }}>
+                                    {segSched}
+                                  </Text>
+                                </View>
+                                {(d.pnr || srv.referenceCode) ? (
+                                  <View style={{ backgroundColor: C.cuLight, borderWidth: 1, borderColor: "#f5e3c8", borderRadius: 4, paddingVertical: 2.5, paddingHorizontal: 7 }}>
+                                    <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.cu }}>
+                                      PNR: {d.pnr || srv.referenceCode}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                            </View>
 
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <View style={{ flex: 1, backgroundColor: C.iv, borderWidth: 1, borderColor: "#cde7ec", borderRadius: 5, paddingVertical: 6, paddingHorizontal: 8 }}>
-                        <Text style={{ fontSize: 6, fontFamily: "Helvetica-Bold", color: C.ink4, letterSpacing: 1 }}>FROM</Text>
-                        <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, marginTop: 1.5 }}>{d.from || "—"}</Text>
-                        {d.departure ? <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink3, marginTop: 2 }}>DEP: {d.departure}</Text> : null}
-                      </View>
-                      <Icon d={ICONS.arrowForward} color={C.cu} size={12} />
-                      <View style={{ flex: 1, backgroundColor: C.cuLight, borderWidth: 1, borderColor: "#f5e3c8", borderRadius: 5, paddingVertical: 6, paddingHorizontal: 8 }}>
-                        <Text style={{ fontSize: 6, fontFamily: "Helvetica-Bold", color: C.cu, letterSpacing: 1 }}>TO</Text>
-                        <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, marginTop: 1.5 }}>{d.to || "—"}</Text>
-                        {d.arrival ? <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink3, marginTop: 2 }}>ARR: {d.arrival}</Text> : null}
-                      </View>
-                    </View>
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                              <View style={{ flex: 1, backgroundColor: C.iv, borderWidth: 1, borderColor: "#cde7ec", borderRadius: 5, paddingVertical: 6, paddingHorizontal: 8 }}>
+                                <Text style={{ fontSize: 6, fontFamily: "Helvetica-Bold", color: C.ink4, letterSpacing: 1 }}>FROM</Text>
+                                <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, marginTop: 1.5 }}>{lg.from || "—"}</Text>
+                                {segDep ? <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink3, marginTop: 2 }}>DEP: {segDep}</Text> : null}
+                              </View>
+                              <Icon d={ICONS.arrowForward} color={C.cu} size={12} />
+                              <View style={{ flex: 1, backgroundColor: C.cuLight, borderWidth: 1, borderColor: "#f5e3c8", borderRadius: 5, paddingVertical: 6, paddingHorizontal: 8 }}>
+                                <Text style={{ fontSize: 6, fontFamily: "Helvetica-Bold", color: C.cu, letterSpacing: 1 }}>TO</Text>
+                                <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, marginTop: 1.5 }}>{lg.to || "—"}</Text>
+                                {segArr ? <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink3, marginTop: 2 }}>ARR: {segArr}</Text> : null}
+                              </View>
+                            </View>
 
-                    {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).length > 0 && (
-                      <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 6 }}>
-                        {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).join(" · ")}
-                      </Text>
-                    )}
+                            {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).length > 0 && (
+                              <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 6 }}>
+                                {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).join(" · ")}
+                              </Text>
+                            )}
+                          </View>
+                        </React.Fragment>
+                      );
+                    })}
                   </View>
                 );
               })}
@@ -1031,7 +1064,7 @@ const MicroServiceVoucherDocument = ({
           >
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={{ fontSize: 7.8, color: C.ink2 }}>
-                • Carry original valid Government Photo ID / Passport for all {travellers.length} passenger(s) at boarding &amp; check-in.
+                {`• Carry original valid Government Photo ID / Passport for all ${travellers.length} passenger(s) at boarding & check-in.`}
               </Text>
               <Text style={{ fontSize: 7.8, color: C.ink2 }}>
                 • Online Pass &amp; Live Updates:{" "}

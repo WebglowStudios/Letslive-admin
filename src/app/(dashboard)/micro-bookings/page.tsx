@@ -64,6 +64,7 @@ const STATUS_BADGE: Record<string, string> = {
   planning: "bg-indigo-100 text-indigo-700",
   booked: "bg-cyan-100 text-cyan-700",
   "vendor-confirmed": "bg-teal-100 text-teal-700",
+  "ready-to-go": "bg-lime-100 text-lime-800",
   "in-progress": "bg-amber-100 text-amber-700",
   completed: "bg-emerald-100 text-emerald-700",
   cancelled: "bg-red-100 text-red-700",
@@ -98,6 +99,7 @@ export default function MicroBookingsListPage() {
     try {
       const params = new URLSearchParams({
         category: "micro",
+        includeQuotes: "true",
         limit: "100",
         sortBy: "created-desc",
       });
@@ -298,6 +300,7 @@ export default function MicroBookingsListPage() {
               { id: "planning", label: "Quote / Planning" },
               { id: "booked", label: "Booked" },
               { id: "vendor-confirmed", label: "Confirmed" },
+              { id: "ready-to-go", label: "Ready To Go" },
               { id: "in-progress", label: "In Progress" },
               { id: "completed", label: "Completed" },
             ].map((st) => (
@@ -357,8 +360,9 @@ export default function MicroBookingsListPage() {
                       <tr key={op._id} className="hover:bg-slate-50">
                         <td className="px-4 py-4 whitespace-nowrap">
                           <Link
-                            href={`/operations/${op._id}`}
+                            href={isQuote ? `/micro-bookings/${op._id}/edit` : `/operations/${op._id}`}
                             className="font-mono text-sm font-bold text-cyan-700 hover:underline"
+                            title={isQuote ? "Edit Micro Quotation" : "Open Post-Sales Ops"}
                           >
                             {op.operationId}
                           </Link>
@@ -413,7 +417,7 @@ export default function MicroBookingsListPage() {
                               STATUS_BADGE[op.status] || "bg-slate-100 text-slate-600"
                             }`}
                           >
-                            {op.status.replace("-", " ")}
+                            {op.status.replace(/-/g, " ")}
                           </span>
                         </td>
                         <td className="px-4 py-4 text-xs text-slate-500 whitespace-nowrap">
@@ -471,24 +475,28 @@ export default function MicroBookingsListPage() {
                             <Link
                               href={`/micro-bookings/${op._id}/edit`}
                               className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-cyan-600"
-                              title="Edit Micro Booking"
+                              title={isQuote ? "Edit Micro Quote" : "Edit Micro Booking"}
                             >
                               <Edit size={16} />
                             </Link>
-                            <Link
-                              href={`/operations/${op._id}?tab=invoice`}
-                              className="p-1.5 rounded-lg hover:bg-emerald-50 text-slate-400 hover:text-emerald-700"
-                              title="Tax Invoice (GST)"
-                            >
-                              <Receipt size={16} />
-                            </Link>
-                            <Link
-                              href={`/operations/${op._id}`}
-                              className="p-1.5 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600"
-                              title="Open Post-Sales Ops & P&L"
-                            >
-                              <TrendingUp size={16} />
-                            </Link>
+                            {!isQuote && (
+                              <>
+                                <Link
+                                  href={`/operations/${op._id}?tab=invoice`}
+                                  className="p-1.5 rounded-lg hover:bg-emerald-50 text-slate-400 hover:text-emerald-700"
+                                  title="Tax Invoice (GST)"
+                                >
+                                  <Receipt size={16} />
+                                </Link>
+                                <Link
+                                  href={`/operations/${op._id}`}
+                                  className="p-1.5 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600"
+                                  title="Open Post-Sales Ops & P&L"
+                                >
+                                  <TrendingUp size={16} />
+                                </Link>
+                              </>
+                            )}
                             {isAdmin && (
                               <button
                                 type="button"

@@ -32,6 +32,8 @@ import {
   MicroServiceType,
   SERVICE_CONFIG,
   computeMicroFinancials,
+  formatTravellerAgeGender,
+  formatTravellerIdLabel,
   getMicroPaxBreakdown,
   getServicesList,
   getTravellersList,
@@ -361,7 +363,7 @@ export function MicroVoucherPreviewCard({
                     <th className="px-3 py-2 font-bold uppercase text-[10px]">#</th>
                     <th className="px-3 py-2 font-bold uppercase text-[10px]">Passenger Name</th>
                     <th className="px-3 py-2 font-bold uppercase text-[10px]">Category</th>
-                    <th className="px-3 py-2 font-bold uppercase text-[10px]">Age</th>
+                    <th className="px-3 py-2 font-bold uppercase text-[10px]">Age / Gender</th>
                     <th className="px-3 py-2 font-bold uppercase text-[10px]">Passport / Govt. ID</th>
                   </tr>
                 </thead>
@@ -378,10 +380,10 @@ export function MicroVoucherPreviewCard({
                         {t.type}
                       </td>
                       <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
-                        {t.age ? `${t.age} yrs` : "—"}
+                        {formatTravellerAgeGender(t)}
                       </td>
                       <td className="px-3 py-2 font-mono text-[11px]" style={{ color: "#1a3a42" }}>
-                        {t.idNumber || t.phone || "Carry Govt. ID"}
+                        {formatTravellerIdLabel(t)}
                       </td>
                     </tr>
                   ))}
@@ -414,6 +416,42 @@ export function MicroVoucherPreviewCard({
                 <tbody>
                   {flights.map((srv) => {
                     const d = srv.details || {};
+                    const flLegs: any[] = Array.isArray((d as any).legs) && (d as any).legs.length > 1 ? (d as any).legs : [];
+                    if (flLegs.length > 1) {
+                      return flLegs.map((lg, lIdx) => {
+                        const segSched = [lg.departureTime || lg.departure, lg.arrivalTime || lg.arrival].filter(Boolean).join(" → ");
+                        return (
+                          <tr key={`${srv.id}-leg-${lIdx}`} style={{ borderTop: "1px solid #d4ecf0" }}>
+                            <td className="px-3 py-2.5 font-bold" style={{ color: "#0a1a1f" }}>
+                              <AirlineLogoBadge
+                                airline={lg.airline || d.airline}
+                                flightNumber={lg.flightNumber}
+                                logoUrl={srv.logoUrl}
+                                size="md"
+                                showName
+                              />
+                              {lIdx > 0 && (lg.layoverNote || lg.notes) && (
+                                <span className="block text-[10px] font-semibold text-amber-700 mt-1">
+                                  Layover: {lg.layoverNote || lg.notes}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 font-mono font-bold" style={{ color: "#007a96" }}>
+                              {d.pnr || srv.referenceCode}
+                            </td>
+                            <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
+                              {lg.from || "—"} to {lg.to || "—"}
+                            </td>
+                            <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
+                              {segSched || formatDate(lg.date || srv.serviceDate)}
+                            </td>
+                            <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
+                              {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).join(" · ") || "—"}
+                            </td>
+                          </tr>
+                        );
+                      });
+                    }
                     return (
                       <tr key={srv.id} style={{ borderTop: "1px solid #d4ecf0" }}>
                         <td className="px-3 py-2.5 font-bold" style={{ color: "#0a1a1f" }}>
@@ -1166,10 +1204,11 @@ export function MicroClientWebViewCard({
                         <p className="text-[11px] text-slate-500 capitalize">
                           {t.type}
                           {t.age ? ` · ${t.age} yrs` : ""}
+                          {t.gender ? ` · ${t.gender}` : ""}
                         </p>
                       </div>
                       <span className="text-[11px] font-mono text-slate-600 shrink-0">
-                        {t.idNumber || "Carry Govt. ID"}
+                        {formatTravellerIdLabel(t)}
                       </span>
                     </div>
                   ))}
@@ -1240,6 +1279,33 @@ export function MicroClientWebViewCard({
                       {/* Service-Specific Details Grid */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100 text-xs">
                         {srv.serviceType === "flight" && (
+                          Array.isArray((d as any).legs) && (d as any).legs.length > 1 ? (
+                            <div className="col-span-full space-y-2">
+                              {((d as any).legs as any[]).map((lg, li) => (
+                                <div key={li} className="space-y-1.5">
+                                  {li > 0 && (lg.layoverNote || lg.notes) && (
+                                    <div className="px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                                      Layover: {lg.layoverNote || lg.notes}
+                                    </div>
+                                  )}
+                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 rounded-lg p-2.5">
+                                    <div>
+                                      <span className="text-[10px] font-bold uppercase text-slate-400">Seg {li + 1} · {lg.airline || d.airline} {lg.flightNumber || ""}</span>
+                                      <p className="font-semibold text-slate-800 mt-0.5">{lg.from || "—"} → {lg.to || "—"}</p>
+                                    </div>
+                                    <div>
+                                      <span className="text-[10px] font-bold uppercase text-slate-400">Timing</span>
+                                      <p className="font-semibold text-slate-800 mt-0.5">{[lg.departureTime || lg.departure, lg.arrivalTime || lg.arrival].filter(Boolean).join(" → ") || "—"}</p>
+                                    </div>
+                                    <div>
+                                      <span className="text-[10px] font-bold uppercase text-slate-400">Baggage &amp; Seats</span>
+                                      <p className="font-semibold text-slate-800 mt-0.5">{[d.baggage, d.seats ? `Seats: ${d.seats}` : ""].filter(Boolean).join(" · ") || "As per ticket"}</p>
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
                           <>
                             <div className="bg-slate-50 rounded-lg p-2.5">
                               <span className="text-[10px] font-bold uppercase text-slate-400">Sector</span>
@@ -1258,6 +1324,7 @@ export function MicroClientWebViewCard({
                               </p>
                             </div>
                           </>
+                          )
                         )}
 
                         {srv.serviceType === "train" && (

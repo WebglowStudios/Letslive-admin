@@ -214,31 +214,78 @@ export function MicroQuotationCard({ booking }: { booking: MicroBookingRecord })
                             )}
                           </div>
 
-                          {/* Route & Timing Details */}
-                          <div className="bg-white rounded-lg border border-slate-200/80 p-3 space-y-2">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              <div>
-                                <span className="text-[10px] font-bold uppercase text-slate-400 block">From</span>
-                                <span className="font-semibold text-slate-800">{d.from || "—"}</span>
-                              </div>
-                              <div>
-                                <span className="text-[10px] font-bold uppercase text-slate-400 block">To</span>
-                                <span className="font-semibold text-slate-800">{d.to || "—"}</span>
-                              </div>
+                          {/* Route & Timing Details (Single or Multi-Segment Connecting Flights) */}
+                          {Array.isArray((d as any).legs) && (d as any).legs.length > 1 ? (
+                            <div className="space-y-2">
+                              {((d as any).legs as any[]).map((lg, lIdx) => {
+                                const segSched = [lg.departureTime || lg.departure, lg.arrivalTime || lg.arrival].filter(Boolean).join(" → ");
+                                const layoverTxt = lIdx > 0 ? (lg.layoverNote || lg.notes || "") : "";
+                                return (
+                                  <div key={lIdx} className="space-y-2">
+                                    {lIdx > 0 && (
+                                      <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]">
+                                        <RefreshCw size={12} className="shrink-0 text-amber-600" />
+                                        <span>{layoverTxt || `Layover at ${lg.from || "Transit"} · Change of planes`}</span>
+                                      </div>
+                                    )}
+                                    <div className="bg-white rounded-lg border border-slate-200/80 p-3 space-y-1.5">
+                                      <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+                                        <AirlineLogoBadge
+                                          airline={lg.airline || d.airline}
+                                          flightNumber={lg.flightNumber}
+                                          logoUrl={srv.logoUrl}
+                                          size="sm"
+                                          showName
+                                        />
+                                        <span className="text-[10px] font-bold text-slate-400 uppercase">
+                                          Segment {lIdx + 1}{lg.duration ? ` · ${lg.duration}` : ""}
+                                        </span>
+                                      </div>
+                                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <div>
+                                          <span className="text-[10px] font-bold uppercase text-slate-400 block">From</span>
+                                          <span className="font-semibold text-slate-800">{lg.from || "—"}</span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] font-bold uppercase text-slate-400 block">To</span>
+                                          <span className="font-semibold text-slate-800">{lg.to || "—"}</span>
+                                        </div>
+                                        <div>
+                                          <span className="text-[10px] font-bold uppercase text-slate-400 block">Timing</span>
+                                          <span className="font-semibold text-slate-800">{segSched || "As per e-ticket"}</span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
-                            {d.schedule && (
-                              <div className="pt-1.5 border-t border-slate-100 text-slate-700">
-                                <span className="font-semibold text-slate-500">Timing: </span>
-                                <span className="font-medium">{d.schedule}</span>
+                          ) : (
+                            <div className="bg-white rounded-lg border border-slate-200/80 p-3 space-y-2">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div>
+                                  <span className="text-[10px] font-bold uppercase text-slate-400 block">From</span>
+                                  <span className="font-semibold text-slate-800">{d.from || "—"}</span>
+                                </div>
+                                <div>
+                                  <span className="text-[10px] font-bold uppercase text-slate-400 block">To</span>
+                                  <span className="font-semibold text-slate-800">{d.to || "—"}</span>
+                                </div>
                               </div>
-                            )}
-                            {d.layover && (
-                              <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]">
-                                <RefreshCw size={12} className="shrink-0 text-amber-600" />
-                                <span>{d.layover}</span>
-                              </div>
-                            )}
-                          </div>
+                              {d.schedule && (
+                                <div className="pt-1.5 border-t border-slate-100 text-slate-700">
+                                  <span className="font-semibold text-slate-500">Timing: </span>
+                                  <span className="font-medium">{d.schedule}</span>
+                                </div>
+                              )}
+                              {d.layover && (
+                                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]">
+                                  <RefreshCw size={12} className="shrink-0 text-amber-600" />
+                                  <span>{d.layover}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
 
                           {/* Baggage Strip */}
                           {(cabinBag || checkinBag || d.baggage) && (

@@ -3,11 +3,22 @@
 import { useEffect, useState, useCallback } from "react";
 import { api } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { Search, Filter, Eye, AlertTriangle, Trash2, X, User, Calendar, Bell, ArrowUpDown, ChevronLeft, ChevronRight, Receipt, Loader2 } from "lucide-react";
+import { Search, Filter, Eye, AlertTriangle, Trash2, X, User, Calendar, Bell, ArrowUpDown, ChevronLeft, ChevronRight, Receipt, Loader2, Plane } from "lucide-react";
 import Link from "next/link";
 import RoleGuard from "@/components/guards/RoleGuard";
 import { useAuthStore } from "@/stores/authStore";
 import { buildTaxInvoiceFromOperation, mergeTaxInvoiceData } from "@/lib/taxInvoice";
+
+interface OperationPnrItem {
+  pnr: string;
+  type: string;
+  airline?: string;
+  flightNumber?: string;
+  from?: string;
+  to?: string;
+  date?: string;
+  isActiveTravel: boolean;
+}
 
 interface OperationItem {
   _id: string;
@@ -33,11 +44,15 @@ interface OperationItem {
   grossProfit: number;
   profitPercentage: number;
   pendingPayment?: number;
+  pnrs?: OperationPnrItem[];
+  hasActivePnr?: boolean;
   status: string;
   createdAt: string;
 }
 
 interface AlertCounts {
+  ongoing?: number;
+  activePnr?: number;
   next2Days: number;
   next7Days: number;
   next15Days: number;
@@ -101,10 +116,11 @@ export default function OperationsPage() {
   });
   const [statusFilter, setStatusFilter] = useState("all");
   const [hasPendingPayment, setHasPendingPayment] = useState(false);
+  const [hasActivePnrOnly, setHasActivePnrOnly] = useState(false);
   const [pendingIncentivesOnly, setPendingIncentivesOnly] = useState(false);
   const [assignedFilter, setAssignedFilter] = useState("all");
   const [salespersonFilter, setSalespersonFilter] = useState("all");
-  const [upcomingWindow, setUpcomingWindow] = useState<"all" | "7" | "15" | "30" | "upcoming" | "custom">("all");
+  const [upcomingWindow, setUpcomingWindow] = useState<"all" | "ongoing" | "7" | "15" | "30" | "upcoming" | "custom">("all");
   const [sortBy, setSortBy] = useState<"created-desc" | "travel-asc" | "travel-desc">("created-desc");
   const [startFrom, setStartFrom] = useState("");
   const [startTo, setStartTo] = useState("");
@@ -134,10 +150,11 @@ export default function OperationsPage() {
       if (categoryFilter === "micro" && serviceTypeFilter !== "all") params.set("serviceType", serviceTypeFilter);
       if (statusFilter !== "all" && !pendingIncentivesOnly) params.set("status", statusFilter);
       if (hasPendingPayment) params.set("hasPendingPayment", "true");
+      if (hasActivePnrOnly) params.set("hasActivePnr", "true");
       if (pendingIncentivesOnly) params.set("incentiveStatus", "pending");
       if (assignedFilter && assignedFilter !== "all") params.set("assignedTo", assignedFilter);
       if (salespersonFilter && salespersonFilter !== "all") params.set("salesperson", salespersonFilter);
-      if (upcomingWindow === "7" || upcomingWindow === "15" || upcomingWindow === "30" || upcomingWindow === "upcoming") {
+      if (upcomingWindow === "ongoing" || upcomingWindow === "7" || upcomingWindow === "15" || upcomingWindow === "30" || upcomingWindow === "upcoming") {
         params.set("window", upcomingWindow);
       } else if (upcomingWindow === "custom") {
         if (startFrom) params.set("startFrom", startFrom);
@@ -153,9 +170,9 @@ export default function OperationsPage() {
     } finally {
       setLoading(false);
     }
-  }, [categoryFilter, serviceTypeFilter, statusFilter, hasPendingPayment, pendingIncentivesOnly, assignedFilter, salespersonFilter, upcomingWindow, sortBy, startFrom, startTo, page]);
+  }, [categoryFilter, serviceTypeFilter, statusFilter, hasPendingPayment, hasActivePnrOnly, pendingIncentivesOnly, assignedFilter, salespersonFilter, upcomingWindow, sortBy, startFrom, startTo, page]);
 
-  function selectUpcomingWindow(next: "all" | "7" | "15" | "30" | "upcoming") {
+  function selectUpcomingWindow(next: "all" | "ongoing" | "7" | "15" | "30" | "upcoming") {
     const resolved = upcomingWindow === next && next !== "all" ? "all" : next;
     setUpcomingWindow(resolved);
     setStartFrom("");
@@ -256,6 +273,7 @@ export default function OperationsPage() {
     planning: "bg-blue-100 text-blue-700",
     booked: "bg-cyan-100 text-cyan-700",
     "vendor-confirmed": "bg-teal-100 text-teal-700",
+    "ready-to-go": "bg-lime-100 text-lime-800",
     "in-progress": "bg-amber-100 text-amber-700",
     completed: "bg-emerald-100 text-emerald-700",
     cancelled: "bg-red-100 text-red-700",
@@ -267,7 +285,8 @@ export default function OperationsPage() {
     return (
       op.operationId.toLowerCase().includes(q) ||
       (op.customers ? op.customers.some((c: any) => c.name.toLowerCase().includes(q)) : op.customer?.name?.toLowerCase().includes(q)) ||
-      op.destination.toLowerCase().includes(q)
+      op.destination.toLowerCase().includes(q) ||
+      (op.pnrs ? op.pnrs.some((p) => p.pnr.toLowerCase().includes(q)) : false)
     );
   });
 
@@ -340,8 +359,8 @@ export default function OperationsPage() {
           </div>
         </div>
 
-        {/* Upcoming Departures Alert Bar */}
-        {alertCounts && (alertCounts.allUpcoming > 0 || upcomingWindow !== "all") && (
+        {/* Upcoming & Ongoing Departures Alert Bar */}
+        {alertCounts && (alertCounts.allUpcoming > 0 || (alertCounts.ongoing || 0) > 0 || (alertCounts.activePnr || 0) > 0 || upcomingWindow !== "all" || hasActivePnrOnly) && (
           <div className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${
             alertCounts.next7Days > 0
               ? "bg-amber-50/70 border-amber-200"
@@ -355,7 +374,12 @@ export default function OperationsPage() {
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-800 flex items-center gap-2 flex-wrap">
-                  <span>Upcoming Tour Alerts</span>
+                  <span>Live &amp; Upcoming Tour Alerts</span>
+                  {(alertCounts.ongoing || 0) > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                      {alertCounts.ongoing} On Going Today
+                    </span>
+                  )}
                   {alertCounts.next2Days > 0 && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">
                       {alertCounts.next2Days} Starting in 48h
@@ -370,6 +394,48 @@ export default function OperationsPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                onClick={() => selectUpcomingWindow("ongoing")}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 border ${
+                  upcomingWindow === "ongoing"
+                    ? "bg-emerald-600 text-white border-emerald-600"
+                    : (alertCounts.ongoing || 0) > 0
+                    ? "bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                <span>On Going</span>
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  upcomingWindow === "ongoing"
+                    ? "bg-white/20 text-white"
+                    : (alertCounts.ongoing || 0) > 0
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-slate-100 text-slate-600"
+                }`}>
+                  {alertCounts.ongoing ?? 0}
+                </span>
+              </button>
+              <button
+                onClick={() => {
+                  const next = !hasActivePnrOnly;
+                  setHasActivePnrOnly(next);
+                  if (next) setSortBy("travel-asc");
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 border ${
+                  hasActivePnrOnly
+                    ? "bg-indigo-600 text-white border-indigo-600"
+                    : "bg-white text-indigo-800 border-indigo-200 hover:bg-indigo-50"
+                }`}
+              >
+                <Plane size={12} />
+                <span>Active Travel PNRs</span>
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  hasActivePnrOnly ? "bg-white/20 text-white" : "bg-indigo-50 text-indigo-700"
+                }`}>
+                  {alertCounts.activePnr ?? 0}
+                </span>
+              </button>
               {([
                 { key: "7", label: "Next 7 Days", count: alertCounts.next7Days, urgent: true },
                 { key: "15", label: "Next 15 Days", count: alertCounts.next15Days, urgent: false },
@@ -404,9 +470,9 @@ export default function OperationsPage() {
                   </button>
                 );
               })}
-              {upcomingWindow !== "all" && (
+              {(upcomingWindow !== "all" || hasActivePnrOnly) && (
                 <button
-                  onClick={() => selectUpcomingWindow("all")}
+                  onClick={() => { selectUpcomingWindow("all"); setHasActivePnrOnly(false); }}
                   className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 flex items-center gap-1"
                 >
                   <X size={12} /> Clear Window
@@ -480,7 +546,7 @@ export default function OperationsPage() {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 flex-1 max-w-sm">
             <Search size={16} className="text-slate-400" />
-            <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by ID, customer, destination..." className="bg-transparent border-none outline-none text-sm w-full" />
+            <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by ID, PNR, customer, destination..." className="bg-transparent border-none outline-none text-sm w-full" />
           </div>
           <div className="flex flex-wrap items-center gap-2 mt-2 lg:mt-0">
             {/* Sort By */}
@@ -616,13 +682,65 @@ export default function OperationsPage() {
             )}
 
             <Filter size={14} className="text-slate-400" />
-            {["all", "planning", "booked", "vendor-confirmed", "in-progress", "completed"].map((s) => (
-              <button key={s} onClick={() => { setStatusFilter(s); setPendingIncentivesOnly(false); setPage(1); }} className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors ${statusFilter === s && !pendingIncentivesOnly ? "bg-cyan-600 text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
-                {s === "all" ? "All" : s.replace("-", " ")}
+            <button
+              onClick={() => selectUpcomingWindow("ongoing")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                upcomingWindow === "ongoing"
+                  ? "bg-emerald-600 text-white"
+                  : "bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+              }`}
+            >
+              On Going
+            </button>
+            {["all", "planning", "booked", "vendor-confirmed", "ready-to-go", "in-progress", "completed"].map((s) => (
+              <button
+                key={s}
+                onClick={() => {
+                  setStatusFilter(s);
+                  setPendingIncentivesOnly(false);
+                  if (s === "all" && upcomingWindow === "ongoing") setUpcomingWindow("all");
+                  setPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors ${
+                  statusFilter === s && !pendingIncentivesOnly && !(s === "all" && upcomingWindow === "ongoing")
+                    ? "bg-cyan-600 text-white"
+                    : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {s === "all" ? "All" : s.replace(/-/g, " ")}
               </button>
             ))}
           </div>
         </div>
+
+        {/* Active PNR / On Going Heading Banner */}
+        {(hasActivePnrOnly || upcomingWindow === "ongoing") && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-50 via-cyan-50 to-indigo-50 border border-cyan-200">
+            <div className="flex items-center gap-2">
+              <Plane size={15} className="text-cyan-700" />
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                {upcomingWindow === "ongoing" && hasActivePnrOnly
+                  ? "On Going Trips & Active Travel PNRs"
+                  : upcomingWindow === "ongoing"
+                    ? "On Going Trips — Active Travel Today"
+                    : "All PNRs With Active Date of Travel"}
+              </h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white text-cyan-800 border border-cyan-200">
+                {filtered.length} Operation{filtered.length === 1 ? "" : "s"}
+                {filtered.reduce((s, o) => s + (o.pnrs?.filter((p) => p.isActiveTravel).length || 0), 0) > 0
+                  ? ` · ${filtered.reduce((s, o) => s + (o.pnrs?.filter((p) => p.isActiveTravel).length || 0), 0)} Active PNR(s)`
+                  : ""}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setUpcomingWindow("all"); setHasActivePnrOnly(false); setPage(1); }}
+              className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 underline cursor-pointer"
+            >
+              Show All Operations
+            </button>
+          </div>
+        )}
 
         {/* Table */}
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -634,6 +752,7 @@ export default function OperationsPage() {
                   <th className="px-5 py-3">Customer</th>
                   <th className="px-5 py-3">Destination</th>
                   <th className="px-5 py-3">Travel Date</th>
+                  <th className="px-5 py-3">PNR</th>
                   <th className="px-5 py-3">Assignee</th>
                   <th className="px-5 py-3">Billed</th>
                   <th className="px-5 py-3">Received</th>
@@ -646,9 +765,9 @@ export default function OperationsPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={12} className="px-5 py-12 text-center text-sm text-slate-400">Loading operations...</td></tr>
+                  <tr><td colSpan={13} className="px-5 py-12 text-center text-sm text-slate-400">Loading operations...</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={12} className="px-5 py-12 text-center text-sm text-slate-400">No operations found for the selected filters.</td></tr>
+                  <tr><td colSpan={13} className="px-5 py-12 text-center text-sm text-slate-400">No operations found for the selected filters.</td></tr>
                 ) : (
                   filtered.map((op) => {
                     const urgency = getDepartureUrgency(op);
@@ -711,6 +830,30 @@ export default function OperationsPage() {
                             {urgency.isUrgent && <AlertTriangle size={10} />}
                             {urgency.label}
                           </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-4">
+                        {op.pnrs && op.pnrs.length > 0 ? (
+                          <div className="flex flex-col gap-1 max-w-[165px]">
+                            {op.pnrs.map((p, pi) => (
+                              <div
+                                key={`${p.pnr}-${pi}`}
+                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold w-fit ${
+                                  p.isActiveTravel
+                                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                    : "bg-slate-50 text-slate-500 border-slate-200"
+                                }`}
+                                title={[p.airline, p.flightNumber, p.from && p.to ? `${p.from} -> ${p.to}` : "", p.date ? formatDate(p.date) : ""].filter(Boolean).join(" · ")}
+                              >
+                                <span className="truncate max-w-[95px]">{p.pnr}</span>
+                                {p.flightNumber && (
+                                  <span className="text-[9px] font-sans font-semibold opacity-75">{p.flightNumber}</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-300">—</span>
                         )}
                       </td>
                       <td className="px-5 py-4">
@@ -781,7 +924,7 @@ export default function OperationsPage() {
                       </td>
                       <td className="px-5 py-4">
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${statusColors[op.status] || "bg-slate-100 text-slate-600"}`}>
-                          {op.status.replace("-", " ")}
+                          {op.status.replace(/-/g, " ")}
                         </span>
                       </td>
                       <td className="px-5 py-4">

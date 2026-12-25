@@ -145,7 +145,7 @@ function AddLeadModal({ onClose, onSave, staffList }: { onClose: () => void; onS
     budget: "",
     assignedTo: "",
     enquiryCategory: "package" as "package" | "micro",
-    microServices: ["flight"] as string[],
+    microServices: [] as string[],
   });
   const [packagesList, setPackagesList] = useState<{ _id: string; name: string; destinationName?: string }[]>([]);
   const [saving, setSaving] = useState(false);
@@ -1963,11 +1963,22 @@ function EnquiriesContent() {
                         {e.channel && (
                           <span className="text-[10px] text-slate-400">{CHANNEL_ICONS[e.channel] || "📋"} {e.channel}</span>
                         )}
-                        {e.enquiryCategory === "micro" && (
-                          <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded uppercase tracking-wide">
-                            ⚡ MICRO{e.microServices && e.microServices.length > 0 ? ` · ${e.microServices.join(", ")}` : ""}
-                          </span>
-                        )}
+                        {e.enquiryCategory === "micro" && (() => {
+                          const actualServices = Array.from(
+                            new Set(
+                              (e.linkedMicroOperations || [])
+                                .filter((m: any) => m.status !== "cancelled")
+                                .flatMap((m: any) => (Array.isArray(m.microServiceTypes) ? m.microServiceTypes : []))
+                                .filter(Boolean)
+                            )
+                          );
+                          const displayServices = actualServices.length > 0 ? actualServices : (e.microServices || []);
+                          return (
+                            <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded uppercase tracking-wide">
+                              ⚡ MICRO{displayServices.length > 0 ? ` · ${displayServices.join(", ")}` : ""}
+                            </span>
+                          );
+                        })()}
                         <span className="text-[10px] font-medium text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded">
                           LetsLive Tours
                         </span>

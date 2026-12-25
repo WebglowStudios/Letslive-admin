@@ -813,7 +813,19 @@ export function buildTaxInvoiceFromOperation(
     }
   }
 
-  // 2. Hotels & Accommodation
+  // 2. Hotels & Accommodation (respects pkg.mergeHotelAndActivity when Hotels + Activities are combined)
+  const getActCategory = (a: any) => String(a?.serviceCategory || a?.details?.microServiceType || "activity").toLowerCase();
+  const sightseeingActivities = (activities || []).filter((a) => !["visa", "insurance", "other"].includes(getActCategory(a)));
+  const visaActivities = (activities || []).filter((a) => getActCategory(a) === "visa");
+  const insuranceActivities = (activities || []).filter((a) => getActCategory(a) === "insurance");
+  const otherAgencyActivities = (activities || []).filter((a) => getActCategory(a) === "other");
+
+  const actSelling = sightseeingActivities.reduce((s, a) => {
+    const transferSelling = (a.transfers || []).reduce((ts: number, tr: any) => ts + (tr.hasPricing ? Number(tr.sellingPrice) || 0 : 0), 0);
+    return s + (Number(a.sellingPrice) || 0) + transferSelling;
+  }, 0);
+  const roadSelling = roadTransports.reduce((s, t) => s + (Number(t.sellingPrice) || 0), 0);
+
   const hotelItemsSelling = (accommodations || []).reduce((s, a) => s + (Number(a.sellingPrice) || 0), 0);
   const hotelPaymentBilled = (customerPayments || [])
     .filter((p) => p.category === "hotel" || (p.milestone || "").toLowerCase().includes("hotel"))
@@ -826,6 +838,22 @@ export function buildTaxInvoiceFromOperation(
       (priceUnit === "group" ? 1 : mult) +
     totalHotelUpgrades;
   const hotelAmount = hotelItemsSelling > 0 ? hotelItemsSelling : Math.max(pkgHotelTotal, hotelPaymentBilled);
+  const isMergedHotelLandPkg = Boolean(pkg?.mergeHotelAndActivity && hotelItemsSelling === 0 && actSelling + roadSelling === 0);
+
+  const buildActivitySpecRows = (): string[] => {
+    const out: string[] = [];
+    sightseeingActivities.slice(0, 6).forEach((a: any, i: number) => {
+      if (a.title) out.push(`${a.tripDay || `Day ${i + 1}`}: ${a.title}`);
+    });
+    if (sightseeingActivities.length > 6) {
+      out.push(`+ ${sightseeingActivities.length - 6} more itinerary day(s) & sightseeing`);
+    }
+    roadTransports.forEach((t: any) => {
+      const legsTxt = (t.legs || []).map((l: any) => [l.from, l.to].filter(Boolean).join(" → ")).filter(Boolean).join(", ");
+      if (t.title || legsTxt) out.push(`Transfer: ${t.title || legsTxt}`);
+    });
+    return out;
+  };
 
   const showIndividualHotels = mode === "individual_hotels" || mode === "fully_itemized";
   if (showIndividualHotels && ((accommodations && accommodations.length > 0) || (pkg?.stays && pkg.stays.length > 0))) {
@@ -896,10 +924,14 @@ export function buildTaxInvoiceFromOperation(
         if (row) specs.push(row);
       });
     }
+    if (isMergedHotelLandPkg) {
+      const mergedActSpecs = buildActivitySpecRows();
+      if (mergedActSpecs.length > 0) specs.push(...mergedActSpecs);
+    }
     lines.push({
       id: "line-hotels",
       category: "hotel",
-      title: "Hotel & Accommodation Stays",
+      title: isMergedHotelLandPkg ? "Hotels, Activities & Ground Transport" : "Hotel & Accommodation Stays",
       specs: specs.length > 0 ? specs : ["Hotel accommodation as per itinerary"],
       hsnSac: CATEGORY_HSN_SAC_DEFAULTS.hotel.code,
       qty: Math.max(1, totalNights || 1),
@@ -911,17 +943,6 @@ export function buildTaxInvoiceFromOperation(
   }
 
   // 3. Sightseeing, Activities & Ground Transfers (exclude micro visa/insurance/other concierge rows handled in sections 4-6)
-  const getActCategory = (a: any) => String(a?.serviceCategory || a?.details?.microServiceType || "activity").toLowerCase();
-  const sightseeingActivities = (activities || []).filter((a) => !["visa", "insurance", "other"].includes(getActCategory(a)));
-  const visaActivities = (activities || []).filter((a) => getActCategory(a) === "visa");
-  const insuranceActivities = (activities || []).filter((a) => getActCategory(a) === "insurance");
-  const otherAgencyActivities = (activities || []).filter((a) => getActCategory(a) === "other");
-
-  const actSelling = sightseeingActivities.reduce((s, a) => {
-    const transferSelling = (a.transfers || []).reduce((ts: number, tr: any) => ts + (tr.hasPricing ? Number(tr.sellingPrice) || 0 : 0), 0);
-    return s + (Number(a.sellingPrice) || 0) + transferSelling;
-  }, 0);
-  const roadSelling = roadTransports.reduce((s, t) => s + (Number(t.sellingPrice) || 0), 0);
   const pkgLandRaw =
     op?.customPricing?.landPrice !== undefined
       ? Number(op.customPricing.landPrice)
@@ -930,7 +951,25 @@ export function buildTaxInvoiceFromOperation(
   const landPaymentBilled = (customerPayments || [])
     .filter((p) => p.category === "land" || (p.milestone || "").toLowerCase().includes("land"))
     .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-  const landAmount = actSelling + roadSelling > 0 ? actSelling + roadSelling : Math.max(pkgLandTotal, landPaymentBilled);
+  let landAmount = isMergedHotelLandPkg
+    ? 0
+    : actSelling + roadSelling > 0
+      ? actSelling + roadSelling
+      : Math.max(pkgLandTotal, landPaymentBilled);
+
+  // Guard against double-counting when package stays + flights already fill or exceed targetTotalBilled
+  // and a stale landPrice / partial "Land" payment milestone would push total over targetTotalBilled
+  if (!isMergedHotelLandPkg && actSelling + roadSelling === 0 && landAmount > 0 && targetTotalBilled > 0) {
+    const usedByTransportAndHotel = lines
+      .filter((l) => !l.excluded)
+      .reduce((s, l) => s + (Number(l.sellingAmount) || 0), 0);
+    if (usedByTransportAndHotel + landAmount > targetTotalBilled + 0.5) {
+      const remainingBeforeLand = Math.max(0, round2(targetTotalBilled - usedByTransportAndHotel));
+      if (hotelAmount > 0 && remainingBeforeLand < landAmount) {
+        landAmount = remainingBeforeLand;
+      }
+    }
+  }
 
   if (mode === "fully_itemized" && (sightseeingActivities.length > 0 || roadTransports.length > 0)) {
     roadTransports.forEach((t: any, idx: number) => {
@@ -965,25 +1004,18 @@ export function buildTaxInvoiceFromOperation(
         taxMode: amt > 0 ? "inclusive" : "none",
       });
     });
-  } else {
-    const actSpecs: string[] = [];
-    sightseeingActivities.slice(0, 6).forEach((a: any, i: number) => {
-      if (a.title) actSpecs.push(`${a.tripDay || `Day ${i + 1}`}: ${a.title}`);
-    });
-    if (sightseeingActivities.length > 6) {
-      actSpecs.push(`+ ${sightseeingActivities.length - 6} more itinerary day(s) & sightseeing`);
-    }
-    roadTransports.forEach((t: any) => {
-      const legsTxt = (t.legs || []).map((l: any) => [l.from, l.to].filter(Boolean).join(" → ")).filter(Boolean).join(", ");
-      if (t.title || legsTxt) actSpecs.push(`Transfer: ${t.title || legsTxt}`);
-    });
+  } else if (!isMergedHotelLandPkg || showIndividualHotels) {
+    const actSpecs = buildActivitySpecRows();
 
-    if (landAmount > 0 || actSpecs.length > 0) {
+    if (landAmount > 0 || (actSpecs.length > 0 && !isMergedHotelLandPkg)) {
       lines.push({
         id: "line-land-activities",
         category: "activity",
         title: "Ground Transfers, Sightseeing & Activities",
-        specs: actSpecs.length > 0 ? actSpecs : ["Private / SIC transfers and sightseeing as per itinerary"],
+        specs:
+          actSpecs.length > 0
+            ? actSpecs
+            : ["Private / SIC transfers and sightseeing as per itinerary"],
         hsnSac: CATEGORY_HSN_SAC_DEFAULTS.activity.code,
         qty: pax,
         qtyUnit: "Pax",
@@ -1002,7 +1034,19 @@ export function buildTaxInvoiceFromOperation(
   const pkgVisaTotal =
     (op?.customPricing?.visaPrice !== undefined ? Number(op.customPricing.visaPrice) : Number(pkg?.visaPrice) || 0) *
     (priceUnit === "group" ? 1 : mult);
-  const visaAmount = visaItemsSelling > 0 ? visaItemsSelling : Math.max(pkgVisaTotal, visaPaymentBilled, Number(op?.visaCost) || 0);
+  const usedBeforeVisa = lines
+    .filter((l) => !l.excluded)
+    .reduce((s, l) => s + (Number(l.sellingAmount) || 0), 0);
+  const remainingForVisa = targetTotalBilled > 0 ? Math.max(0, round2(targetTotalBilled - usedBeforeVisa)) : Infinity;
+  const fallbackOpsVisaCost =
+    pkg?.visaIncluded !== false &&
+    pkgVisaTotal === 0 &&
+    visaPaymentBilled === 0 &&
+    Number(op?.visaCost) > 0 &&
+    Number(op?.visaCost) <= remainingForVisa
+      ? Number(op.visaCost)
+      : 0;
+  const visaAmount = visaItemsSelling > 0 ? visaItemsSelling : Math.max(pkgVisaTotal, visaPaymentBilled, fallbackOpsVisaCost);
 
   if (visaAmount > 0) {
     const visaSpecs = visaActivities.length > 0
@@ -1037,13 +1081,18 @@ export function buildTaxInvoiceFromOperation(
     });
   }
 
-  // 5. Travel Insurance
+  // 5. Travel Insurance (only bill to customer if explicitly sold/quoted/paid — NEVER leak internal vendor op.insuranceCost when excluded)
   const insItemsSelling = insuranceActivities.reduce((s, a) => s + (Number(a.sellingPrice) || 0), 0);
+  const insPaymentBilled = (customerPayments || [])
+    .filter((p) => p.category === "insurance" || (p.milestone || "").toLowerCase().includes("insurance"))
+    .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const customInsPrice =
+    op?.customPricing?.insurancePrice !== undefined
+      ? Number(op.customPricing.insurancePrice) || 0
+      : 0;
   const insAmount = insItemsSelling > 0
     ? insItemsSelling
-    : op?.customPricing?.insurancePrice !== undefined
-      ? Number(op.customPricing.insurancePrice)
-      : Number(op?.insuranceCost) || 0;
+    : Math.max(customInsPrice, insPaymentBilled);
   if (insAmount > 0) {
     const insSpecs = insuranceActivities.length > 0
       ? insuranceActivities.map((ia: any) => [ia.details?.insurer, ia.details?.planName, ia.details?.coverageAmount, ia.details?.region].filter(Boolean).join(" · ") || ia.title)

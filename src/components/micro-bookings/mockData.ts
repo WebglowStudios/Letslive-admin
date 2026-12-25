@@ -19,6 +19,8 @@ export type MicroBookingStatus =
 export interface MicroTraveller {
   id: string;
   name: string;
+  firstName?: string;
+  lastName?: string;
   type: "adult" | "child" | "infant";
   gender?: "male" | "female" | "other" | "";
   dob?: string;
@@ -1189,6 +1191,20 @@ export function getServicesList(b: MicroBookingRecord): MicroServiceItem[] {
 export function getTravellersList(b: MicroBookingRecord): MicroTraveller[] {
   if (Array.isArray(b.travellers) && b.travellers.length > 0) return b.travellers;
   return [{ id: `${b.id}-TR-1`, name: b.guestName, type: "adult", phone: b.guestPhone }];
+}
+
+export function formatTravellerAgeGender(t: { age?: number | string | null; gender?: string }): string {
+  const ageVal = t.age !== undefined && t.age !== null && String(t.age).trim() !== "" ? Number(t.age) : NaN;
+  const ageStr = !isNaN(ageVal) && ageVal >= 0 ? `${ageVal} yrs` : "";
+  const rawGender = String(t.gender || "").trim();
+  const genderStr = rawGender ? rawGender.charAt(0).toUpperCase() + rawGender.slice(1).toLowerCase() : "";
+  if (ageStr) return [ageStr, genderStr].filter(Boolean).join(" · ");
+  return genderStr || "—";
+}
+
+export function formatTravellerIdLabel(t: { passportNumber?: string; idNumber?: string }): string {
+  const raw = String(t.passportNumber || t.idNumber || "").trim();
+  return raw || "Carry Govt. ID";
 }
 
 export function computeMicroFinancials(b: MicroBookingRecord) {

@@ -19,6 +19,14 @@ import { operationToMicroRecord } from "@/lib/microMapper";
 import { buildInstallmentWhatsAppUrl, buildMicroWhatsAppUrl } from "@/lib/clientPayLink";
 import { AirlineLogoBadge } from "@/components/micro-bookings/airlineLogos";
 
+interface VendorPaymentEntry {
+  _id?: string;
+  amount: number;
+  paidAt: string;
+  mode?: string;
+  note?: string;
+}
+
 interface Transport {
   _id: string;
   type: string;
@@ -31,6 +39,7 @@ interface Transport {
   vendorEmail: string;
   vendorCost: number;
   paidAmount?: number;
+  paymentHistory?: VendorPaymentEntry[];
   sellingPrice: number;
   paymentStatus: string;
   paymentDueDate: string;
@@ -42,7 +51,7 @@ interface Transport {
   groupId?: string;
   linkedBooking?: string;
 }
-interface Accommodation { _id: string; type: string; name: string; area: string; roomCategory: string; rooms: number; mealPlan: string; checkIn: string; checkOut: string; nights: number; confirmationNumber: string; tripDay: string; vendorName: string; vendorCost: number; paidAmount?: number; sellingPrice: number; paymentStatus: string; remarks: string; isGroupMaster?: boolean; groupId?: string; linkedBooking?: string; }
+interface Accommodation { _id: string; type: string; name: string; area: string; roomCategory: string; rooms: number; mealPlan: string; checkIn: string; checkOut: string; nights: number; confirmationNumber: string; tripDay: string; vendorName: string; vendorCost: number; paidAmount?: number; paymentHistory?: VendorPaymentEntry[]; sellingPrice: number; paymentStatus: string; remarks: string; isGroupMaster?: boolean; groupId?: string; linkedBooking?: string; }
 interface ActivityTransfer {
   _id?: string;
   title?: string;
@@ -61,6 +70,7 @@ interface ActivityTransfer {
   vendorContact?: string;
   vendorCost?: number;
   paidAmount?: number;
+  paymentHistory?: VendorPaymentEntry[];
   sellingPrice?: number;
   paymentStatus?: string;
 }
@@ -80,6 +90,7 @@ interface Activity {
   vendorEmail?: string;
   vendorCost: number;
   paidAmount?: number;
+  paymentHistory?: VendorPaymentEntry[];
   sellingPrice: number;
   paymentStatus: string;
   paymentDueDate?: string;
@@ -249,100 +260,282 @@ const TRANSPORT_TYPES = [
 ];
 const PAY_OPTS = [{ v: "pending", l: "Pending" }, { v: "partial", l: "Partial" }, { v: "paid", l: "Paid" }];
 
+const VENDOR_PAY_MODES = ["Bank Transfer", "UPI", "Card", "Cash", "Cheque"];
+
 function PartialPaymentFields({
   vendorCost,
   paidAmount,
+  paymentHistory,
+  paymentStatus,
   onChangePaidAmount,
+  onUpdatePayment,
 }: {
   vendorCost: number;
   paidAmount?: number;
+  paymentHistory?: VendorPaymentEntry[];
+  paymentStatus?: string;
   onChangePaidAmount: (val: number) => void;
+  onUpdatePayment?: (nextPaid: number, nextHistory: VendorPaymentEntry[]) => void;
 }) {
   const [showAdd, setShowAdd] = useState(false);
   const [addVal, setAddVal] = useState<number | "">("");
+  const [addDate, setAddDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [addMode, setAddMode] = useState("Bank Transfer");
+  const [addNote, setAddNote] = useState("");
 
   const cost = Number(vendorCost) || 0;
+  const history = Array.isArray(paymentHistory) ? paymentHistory : [];
   const paid = paidAmount !== undefined && paidAmount !== null ? Number(paidAmount) : 0;
   const remaining = Math.max(0, cost - paid);
   const percentage = cost > 0 ? Math.round((remaining / cost) * 100) : 0;
+  const isPaidWithHistory = paymentStatus?.toLowerCase() === "paid" && history.length > 0;
 
-  const handleApplyAdd = () => {
-    const num = Number(addVal) || 0;
-    if (num > 0) {
-      onChangePaidAmount(paid + num);
-      setAddVal("");
-      setShowAdd(false);
+  const commitHistory = (nextHistory: VendorPaymentEntry[]) => {
+    const sorted = [...nextHistory].sort((a, b) => {
+      const da = a.paidAt ? new Date(a.paidAt).getTime() : 0;
+      const db = b.paidAt ? new Date(b.paidAt).getTime() : 0;
+      return da - db;
+    });
+    const nextTotal = sorted.reduce((s, item) => s + (Number(item.amount) || 0), 0);
+    if (onUpdatePayment) {
+      onUpdatePayment(nextTotal, sorted);
+    } else {
+      onChangePaidAmount(nextTotal);
     }
   };
 
-  return (
-    <div className="mt-2.5 p-3.5 bg-amber-50/80 border border-amber-200/90 rounded-xl grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
-      <div>
-        <label className="text-[9px] font-bold text-amber-900 uppercase block mb-1 flex items-center justify-between">
-          <span>Total Amount (₹)</span>
-          <span className="text-[8px] font-medium text-amber-700 bg-amber-100/80 px-1.5 py-0.5 rounded">Vendor Cost</span>
-        </label>
-        <div className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-bold text-slate-800 shadow-sm flex items-center h-[30px]">
-          <span>₹{cost.toLocaleString("en-IN")}</span>
+  const handleApplyAdd = () => {
+    const num = Number(addVal) || 0;
+    if (num <= 0) return;
+    const baseHistory: VendorPaymentEntry[] = [...history];
+    if (baseHistory.length === 0 && paid > 0) {
+      baseHistory.push({
+        amount: paid,
+        paidAt: addDate || new Date().toISOString().split("T")[0],
+        mode: "Recorded",
+        note: "Previous payment",
+      });
+    }
+    baseHistory.push({
+      amount: num,
+      paidAt: addDate || new Date().toISOString().split("T")[0],
+      mode: addMode || "Bank Transfer",
+      note: addNote.trim(),
+    });
+    commitHistory(baseHistory);
+    setAddVal("");
+    setAddNote("");
+    setShowAdd(false);
+  };
+
+  const handleRemoveEntry = (idxToRemove: number) => {
+    const next = history.filter((_, i) => i !== idxToRemove);
+    commitHistory(next);
+  };
+
+  if (isPaidWithHistory) {
+    return (
+      <div className="mt-2.5 p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-1.5">
+        <div className="flex items-center justify-between text-[10px] font-bold text-emerald-800 uppercase">
+          <span>Vendor Payment Sequence ({history.length})</span>
+          <span>Total Paid: ₹{paid.toLocaleString("en-IN")}</span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {history.map((entry, ei) => (
+            <div
+              key={entry._id || `${entry.paidAt}-${ei}`}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white border border-emerald-200 text-[11px] text-slate-700"
+            >
+              <span className="font-bold text-emerald-700">#{ei + 1}</span>
+              <span className="font-bold">₹{Number(entry.amount || 0).toLocaleString("en-IN")}</span>
+              <span className="text-slate-400">·</span>
+              <span className="text-slate-600">{entry.paidAt ? formatDate(entry.paidAt) : "—"}</span>
+              {entry.mode && (
+                <span className="px-1.5 py-0.2 rounded bg-slate-100 text-[10px] font-semibold text-slate-600">{entry.mode}</span>
+              )}
+              {entry.note && <span className="text-[10px] text-slate-500 italic">({entry.note})</span>}
+            </div>
+          ))}
         </div>
       </div>
-      <div>
-        <label className="text-[9px] font-bold text-amber-900 uppercase block mb-1 flex items-center justify-between">
-          <span>Paid Amount (₹)</span>
-          <button
-            type="button"
-            onClick={() => setShowAdd(!showAdd)}
-            className="text-[9px] font-bold text-cyan-700 hover:text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 px-1.5 py-0.5 rounded transition cursor-pointer"
-          >
-            {showAdd ? "Close" : "+ Add Payment"}
-          </button>
-        </label>
-        <Inp
-          type="number"
-          value={paidAmount !== undefined && paidAmount !== null ? paidAmount : ""}
-          onChange={(v) => onChangePaidAmount(Number(v))}
-          placeholder="e.g. 10000"
-        />
-        {showAdd && (
-          <div className="mt-1.5 p-1.5 bg-white border border-cyan-300 rounded-lg shadow-sm flex items-center gap-1.5 animate-in fade-in">
-            <span className="text-[10px] font-bold text-emerald-700 pl-1">+₹</span>
-            <input
-              type="number"
-              value={addVal}
-              onChange={(e) => setAddVal(e.target.value === "" ? "" : Number(e.target.value))}
-              placeholder="e.g. 100000"
-              className="w-full text-xs px-2 py-1 border border-slate-200 rounded outline-none focus:border-cyan-500"
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleApplyAdd();
-                }
-              }}
-            />
+    );
+  }
+
+  return (
+    <div className="mt-2.5 p-3.5 bg-amber-50/80 border border-amber-200/90 rounded-xl space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+        <div>
+          <label className="text-[9px] font-bold text-amber-900 uppercase block mb-1 flex items-center justify-between">
+            <span>Total Amount (₹)</span>
+            <span className="text-[8px] font-medium text-amber-700 bg-amber-100/80 px-1.5 py-0.5 rounded">Vendor Cost</span>
+          </label>
+          <div className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-bold text-slate-800 shadow-sm flex items-center h-[30px]">
+            <span>₹{cost.toLocaleString("en-IN")}</span>
+          </div>
+        </div>
+        <div>
+          <label className="text-[9px] font-bold text-amber-900 uppercase block mb-1 flex items-center justify-between">
+            <span>Paid Amount (₹)</span>
+            <button
+              type="button"
+              onClick={() => setShowAdd(!showAdd)}
+              className="text-[9px] font-bold text-cyan-700 hover:text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 px-1.5 py-0.5 rounded transition cursor-pointer"
+            >
+              {showAdd ? "Close" : "+ Add Payment"}
+            </button>
+          </label>
+          <Inp
+            type="number"
+            value={paidAmount !== undefined && paidAmount !== null ? paidAmount : ""}
+            onChange={(v) => onChangePaidAmount(Number(v))}
+            placeholder="e.g. 10000"
+          />
+          {history.length > 0 && (
+            <p className="text-[10px] text-amber-800/80 mt-0.5">
+              Sum of {history.length} sequenced payment{history.length === 1 ? "" : "s"}
+            </p>
+          )}
+        </div>
+        <div>
+          <label className="text-[9px] font-bold text-amber-900 uppercase block mb-1 flex items-center justify-between">
+            <span>Remaining Amount (₹)</span>
+            <span className="text-[8px] font-medium text-amber-700 bg-amber-100/80 px-1.5 py-0.5 rounded">Auto-calc</span>
+          </label>
+          <div className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-bold text-amber-950 flex items-center justify-between shadow-sm h-[30px]">
+            <span>₹{remaining.toLocaleString("en-IN")}</span>
+            <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/60">
+              {cost > 0 ? `${percentage}% due` : "0%"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {showAdd && (
+        <div className="p-2.5 bg-white border border-cyan-300 rounded-xl shadow-sm space-y-2">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-800">
+            Record Partial Payment #{history.length === 0 && paid > 0 ? 2 : history.length + 1}
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label className="text-[9px] font-semibold text-slate-500 uppercase block mb-0.5">Amount (₹) *</label>
+              <input
+                type="number"
+                value={addVal}
+                onChange={(e) => setAddVal(e.target.value === "" ? "" : Number(e.target.value))}
+                placeholder={remaining > 0 ? String(remaining) : "e.g. 5000"}
+                className="w-full text-xs px-2 py-1.5 border border-slate-200 rounded-lg outline-none focus:border-cyan-500"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleApplyAdd();
+                  }
+                }}
+              />
+            </div>
+            <div>
+              <label className="text-[9px] font-semibold text-slate-500 uppercase block mb-0.5">Paid On Date *</label>
+              <input
+                type="date"
+                value={addDate}
+                onChange={(e) => setAddDate(e.target.value)}
+                className="w-full text-xs px-2 py-1.5 border border-slate-200 rounded-lg outline-none focus:border-cyan-500"
+              />
+            </div>
+            <div>
+              <label className="text-[9px] font-semibold text-slate-500 uppercase block mb-0.5">Mode</label>
+              <select
+                value={addMode}
+                onChange={(e) => setAddMode(e.target.value)}
+                className="w-full text-xs px-2 py-1.5 border border-slate-200 rounded-lg outline-none focus:border-cyan-500 bg-white"
+              >
+                {VENDOR_PAY_MODES.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[9px] font-semibold text-slate-500 uppercase block mb-0.5">Ref / Note</label>
+              <input
+                type="text"
+                value={addNote}
+                onChange={(e) => setAddNote(e.target.value)}
+                placeholder="UTR / Advance..."
+                className="w-full text-xs px-2 py-1.5 border border-slate-200 rounded-lg outline-none focus:border-cyan-500"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleApplyAdd();
+                  }
+                }}
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAdd(false)}
+              className="px-2.5 py-1 border border-slate-200 text-slate-600 rounded-lg text-[10px] font-semibold hover:bg-slate-50 cursor-pointer"
+            >
+              Cancel
+            </button>
             <button
               type="button"
               onClick={handleApplyAdd}
               disabled={!addVal || Number(addVal) <= 0}
-              className="px-2 py-1 bg-cyan-600 hover:bg-cyan-700 text-white rounded text-[10px] font-bold disabled:opacity-50 transition shrink-0"
+              className="px-3 py-1 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-[10px] font-bold disabled:opacity-50 transition cursor-pointer"
             >
-              Add
+              + Add to Sequence
             </button>
           </div>
-        )}
-      </div>
-      <div>
-        <label className="text-[9px] font-bold text-amber-900 uppercase block mb-1 flex items-center justify-between">
-          <span>Remaining Amount (₹)</span>
-          <span className="text-[8px] font-medium text-amber-700 bg-amber-100/80 px-1.5 py-0.5 rounded">Auto-calc</span>
-        </label>
-        <div className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-bold text-amber-950 flex items-center justify-between shadow-sm h-[30px]">
-          <span>₹{remaining.toLocaleString("en-IN")}</span>
-          <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/60">
-            {cost > 0 ? `${percentage}% due` : "0%"}
-          </span>
         </div>
-      </div>
+      )}
+
+      {history.length > 0 && (
+        <div className="pt-2 border-t border-amber-200/70 space-y-1.5">
+          <div className="flex items-center justify-between text-[10px] font-bold text-amber-900 uppercase">
+            <span>Vendor Payment Sequence ({history.length})</span>
+            <span>Remember to click Save on the card</span>
+          </div>
+          <div className="space-y-1">
+            {history.map((entry, ei) => (
+              <div
+                key={entry._id || `${entry.paidAt}-${ei}`}
+                className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-amber-200/80 text-xs"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                    #{ei + 1}
+                  </span>
+                  <span className="font-bold text-slate-800">
+                    ₹{Number(entry.amount || 0).toLocaleString("en-IN")}
+                  </span>
+                  <span className="text-slate-400">·</span>
+                  <span className="text-[11px] font-medium text-slate-600">
+                    {entry.paidAt ? formatDate(entry.paidAt) : "Date not set"}
+                  </span>
+                  {entry.mode && (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                      {entry.mode}
+                    </span>
+                  )}
+                  {entry.note && (
+                    <span className="text-[11px] text-slate-500 italic">{entry.note}</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveEntry(ei)}
+                  className="text-slate-400 hover:text-red-600 p-0.5 rounded cursor-pointer"
+                  title="Remove payment from sequence"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -2412,7 +2605,7 @@ export default function OperationDetailPage() {
                   ⚡ MICRO{op.microServiceTypes?.length ? ` · ${op.microServiceTypes.join(" + ")}` : ""}
                 </span>
               )}
-              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${op.status === "completed" ? "bg-emerald-100 text-emerald-700" : op.status === "planning" ? "bg-blue-100 text-blue-700" : op.status === "vendor-confirmed" ? "bg-teal-100 text-teal-700" : op.status === "booked" ? "bg-cyan-100 text-cyan-700" : op.status === "cancelled" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>{op.status.replace("-", " ")}</span>
+              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${op.status === "completed" ? "bg-emerald-100 text-emerald-700" : op.status === "planning" ? "bg-blue-100 text-blue-700" : op.status === "vendor-confirmed" ? "bg-teal-100 text-teal-700" : op.status === "ready-to-go" ? "bg-lime-100 text-lime-800" : op.status === "booked" ? "bg-cyan-100 text-cyan-700" : op.status === "cancelled" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>{op.status.replace(/-/g, " ")}</span>
             </div>
             <p className="text-xs text-slate-400">{displayCustomerName} | {op.destination} | {displayPax} pax</p>
           </div>
@@ -2477,7 +2670,7 @@ export default function OperationDetailPage() {
 
 
 
-            <select value={op.status} onChange={(e) => updateStatus(e.target.value)} className="text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white"><option value="planning">Planning</option><option value="booked">Booked</option><option value="vendor-confirmed">Vendor Confirmed</option><option value="in-progress">In Progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>
+            <select value={op.status} onChange={(e) => updateStatus(e.target.value)} className="text-xs border border-slate-200 rounded-lg px-3 py-2 bg-white"><option value="planning">Planning</option><option value="booked">Booked</option><option value="vendor-confirmed">Vendor Confirmed</option><option value="ready-to-go">Ready To Go</option><option value="in-progress">In Progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>
           </div>
         </div>
 
@@ -3607,14 +3800,23 @@ export default function OperationDetailPage() {
                           <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label><Inp type="date" value={t.paymentDueDate?.split("T")[0] || ""} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], paymentDueDate: v }; return u; }); }} /></div>
                           <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const u = [...prev]; if (u[idx]) { const nextPaid = v === "paid" ? (Number(u[idx].vendorCost) || 0) : v === "pending" ? 0 : (u[idx].paidAmount || 0); u[idx] = { ...u[idx], paymentStatus: v, paidAmount: nextPaid }; } return u; }); }} options={PAY_OPTS} /></div>
                         </div>
-                        {(t.paymentStatus?.toLowerCase() === "partial") && (
+                        {(t.paymentStatus?.toLowerCase() === "partial" || (t.paymentStatus?.toLowerCase() === "paid" && (t.paymentHistory?.length || 0) > 0)) && (
                           <PartialPaymentFields
                             vendorCost={t.vendorCost}
                             paidAmount={t.paidAmount}
+                            paymentHistory={t.paymentHistory}
+                            paymentStatus={t.paymentStatus}
                             onChangePaidAmount={(val) => {
                               setTransports((prev) => {
                                 const u = [...prev];
                                 if (u[idx]) u[idx] = { ...u[idx], paidAmount: val };
+                                return u;
+                              });
+                            }}
+                            onUpdatePayment={(nextPaid, nextHistory) => {
+                              setTransports((prev) => {
+                                const u = [...prev];
+                                if (u[idx]) u[idx] = { ...u[idx], paidAmount: nextPaid, paymentHistory: nextHistory };
                                 return u;
                               });
                             }}
@@ -4041,16 +4243,27 @@ export default function OperationDetailPage() {
                                   <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment Due</label><Inp type="date" value={t.paymentDueDate?.split("T")[0] || ""} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; u[targetIdx] = { ...u[targetIdx], paymentDueDate: v }; return u; }); }} /></div>
                                   <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Status</label><Sel value={t.paymentStatus || "pending"} onChange={(v) => { setTransports((prev) => { const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx; if (targetIdx === -1) return prev; const u = [...prev]; const nextPaid = v === "paid" ? (Number(u[targetIdx].vendorCost) || 0) : v === "pending" ? 0 : (u[targetIdx].paidAmount || 0); u[targetIdx] = { ...u[targetIdx], paymentStatus: v, paidAmount: nextPaid }; return u; }); }} options={PAY_OPTS} /></div>
                                 </div>
-                                {(t.paymentStatus?.toLowerCase() === "partial") && (
+                                {(t.paymentStatus?.toLowerCase() === "partial" || (t.paymentStatus?.toLowerCase() === "paid" && (t.paymentHistory?.length || 0) > 0)) && (
                                   <PartialPaymentFields
                                     vendorCost={t.vendorCost}
                                     paidAmount={t.paidAmount}
+                                    paymentHistory={t.paymentHistory}
+                                    paymentStatus={t.paymentStatus}
                                     onChangePaidAmount={(val) => {
                                       setTransports((prev) => {
                                         const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
                                         if (targetIdx === -1) return prev;
                                         const u = [...prev];
                                         u[targetIdx] = { ...u[targetIdx], paidAmount: val };
+                                        return u;
+                                      });
+                                    }}
+                                    onUpdatePayment={(nextPaid, nextHistory) => {
+                                      setTransports((prev) => {
+                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                        if (targetIdx === -1) return prev;
+                                        const u = [...prev];
+                                        u[targetIdx] = { ...u[targetIdx], paidAmount: nextPaid, paymentHistory: nextHistory };
                                         return u;
                                       });
                                     }}
@@ -4376,15 +4589,24 @@ export default function OperationDetailPage() {
                         <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Vendor Cost</label><Inp type="number" value={a.vendorCost} onChange={(v) => { setAccommodations((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], vendorCost: Number(v) }; return u; }); }} /></div>
                         <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Selling Price</label><Inp type="number" value={a.sellingPrice} onChange={(v) => { setAccommodations((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], sellingPrice: Number(v) }; return u; }); }} /></div>
                         <div><label className="text-[9px] text-slate-400 uppercase block mb-1">Payment</label><Sel value={a.paymentStatus || "pending"} onChange={(v) => { setAccommodations((prev) => { const u = [...prev]; if (u[idx]) u[idx] = { ...u[idx], paymentStatus: v }; return u; }); }} options={PAY_OPTS} /></div>
-                        {(a.paymentStatus?.toLowerCase() === "partial") && (
+                        {(a.paymentStatus?.toLowerCase() === "partial" || (a.paymentStatus?.toLowerCase() === "paid" && (a.paymentHistory?.length || 0) > 0)) && (
                           <div className="col-span-2 md:col-span-5">
                             <PartialPaymentFields
                               vendorCost={a.vendorCost}
                               paidAmount={a.paidAmount}
+                              paymentHistory={a.paymentHistory}
+                              paymentStatus={a.paymentStatus}
                               onChangePaidAmount={(val) => {
                                 setAccommodations((prev) => {
                                   const u = [...prev];
                                   if (u[idx]) u[idx] = { ...u[idx], paidAmount: val };
+                                  return u;
+                                });
+                              }}
+                              onUpdatePayment={(nextPaid, nextHistory) => {
+                                setAccommodations((prev) => {
+                                  const u = [...prev];
+                                  if (u[idx]) u[idx] = { ...u[idx], paidAmount: nextPaid, paymentHistory: nextHistory };
                                   return u;
                                 });
                               }}
@@ -4478,17 +4700,28 @@ export default function OperationDetailPage() {
                           const actualIdx = accommodations.findIndex((item: any) => item._id === masterId);
                           const a = actualIdx !== -1 ? accommodations[actualIdx] : (accommodations[g.masterInfo.i] || g.masterInfo.item);
                           const idx = actualIdx !== -1 ? actualIdx : g.masterInfo.i;
-                          if (a.paymentStatus?.toLowerCase() !== "partial") return null;
+                          if (a.paymentStatus?.toLowerCase() !== "partial" && !(a.paymentStatus?.toLowerCase() === "paid" && (a.paymentHistory?.length || 0) > 0)) return null;
                           return (
                             <PartialPaymentFields
                               vendorCost={a.vendorCost}
                               paidAmount={a.paidAmount}
+                              paymentHistory={a.paymentHistory}
+                              paymentStatus={a.paymentStatus}
                               onChangePaidAmount={(val) => {
                                 setAccommodations((prev) => {
                                   const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
                                   if (targetIdx === -1) return prev;
                                   const u = [...prev];
                                   u[targetIdx] = { ...u[targetIdx], paidAmount: val };
+                                  return u;
+                                });
+                              }}
+                              onUpdatePayment={(nextPaid, nextHistory) => {
+                                setAccommodations((prev) => {
+                                  const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                  if (targetIdx === -1) return prev;
+                                  const u = [...prev];
+                                  u[targetIdx] = { ...u[targetIdx], paidAmount: nextPaid, paymentHistory: nextHistory };
                                   return u;
                                 });
                               }}
@@ -5084,17 +5317,29 @@ export default function OperationDetailPage() {
                                       options={PAY_OPTS}
                                     />
                                   </div>
-                                  {tr.hasPricing && (tr.paymentStatus?.toLowerCase() === "partial") && (
+                                  {tr.hasPricing && (tr.paymentStatus?.toLowerCase() === "partial" || (tr.paymentStatus?.toLowerCase() === "paid" && (tr.paymentHistory?.length || 0) > 0)) && (
                                     <div className="col-span-2 md:col-span-5">
                                       <PartialPaymentFields
                                         vendorCost={tr.vendorCost || 0}
                                         paidAmount={tr.paidAmount}
+                                        paymentHistory={tr.paymentHistory}
+                                        paymentStatus={tr.paymentStatus}
                                         onChangePaidAmount={(val) => {
                                           setActivities((prev) => {
                                             const u = [...prev];
                                             if (!u[idx]) return prev;
                                             const currentTransfers = [...(u[idx].transfers || [])];
                                             currentTransfers[li] = { ...currentTransfers[li], paidAmount: val };
+                                            u[idx] = { ...u[idx], transfers: currentTransfers };
+                                            return u;
+                                          });
+                                        }}
+                                        onUpdatePayment={(nextPaid, nextHistory) => {
+                                          setActivities((prev) => {
+                                            const u = [...prev];
+                                            if (!u[idx]) return prev;
+                                            const currentTransfers = [...(u[idx].transfers || [])];
+                                            currentTransfers[li] = { ...currentTransfers[li], paidAmount: nextPaid, paymentHistory: nextHistory };
                                             u[idx] = { ...u[idx], transfers: currentTransfers };
                                             return u;
                                           });
@@ -5241,14 +5486,23 @@ export default function OperationDetailPage() {
                             />
                           </div>
                         </div>
-                        {(a.paymentStatus?.toLowerCase() === "partial") && (
+                        {(a.paymentStatus?.toLowerCase() === "partial" || (a.paymentStatus?.toLowerCase() === "paid" && (a.paymentHistory?.length || 0) > 0)) && (
                           <PartialPaymentFields
                             vendorCost={a.vendorCost}
                             paidAmount={a.paidAmount}
+                            paymentHistory={a.paymentHistory}
+                            paymentStatus={a.paymentStatus}
                             onChangePaidAmount={(val) => {
                               setActivities((prev) => {
                                 const u = [...prev];
                                 if (u[idx]) u[idx] = { ...u[idx], paidAmount: val };
+                                return u;
+                              });
+                            }}
+                            onUpdatePayment={(nextPaid, nextHistory) => {
+                              setActivities((prev) => {
+                                const u = [...prev];
+                                if (u[idx]) u[idx] = { ...u[idx], paidAmount: nextPaid, paymentHistory: nextHistory };
                                 return u;
                               });
                             }}
@@ -5472,16 +5726,27 @@ export default function OperationDetailPage() {
                                     />
                                   </div>
                                 </div>
-                                {(a.paymentStatus?.toLowerCase() === "partial") && (
+                                {(a.paymentStatus?.toLowerCase() === "partial" || (a.paymentStatus?.toLowerCase() === "paid" && (a.paymentHistory?.length || 0) > 0)) && (
                                   <PartialPaymentFields
                                     vendorCost={a.vendorCost}
                                     paidAmount={a.paidAmount}
+                                    paymentHistory={a.paymentHistory}
+                                    paymentStatus={a.paymentStatus}
                                     onChangePaidAmount={(val) => {
                                       setActivities((prev) => {
                                         const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
                                         if (targetIdx === -1) return prev;
                                         const u = [...prev];
                                         u[targetIdx] = { ...u[targetIdx], paidAmount: val };
+                                        return u;
+                                      });
+                                    }}
+                                    onUpdatePayment={(nextPaid, nextHistory) => {
+                                      setActivities((prev) => {
+                                        const targetIdx = masterId ? prev.findIndex((item: any) => item._id === masterId) : idx;
+                                        if (targetIdx === -1) return prev;
+                                        const u = [...prev];
+                                        u[targetIdx] = { ...u[targetIdx], paidAmount: nextPaid, paymentHistory: nextHistory };
                                         return u;
                                       });
                                     }}

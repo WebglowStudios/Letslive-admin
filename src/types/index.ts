@@ -84,8 +84,8 @@ export interface Booking {
   travelDate: string;
   travellers: number;
   totalAmount: number;
-  status: "pending" | "confirmed" | "staff-confirmed" | "vendor-confirmed" | "in-progress" | "completed" | "cancelled";
-  bookingStatus?: "pending" | "confirmed" | "staff-confirmed" | "vendor-confirmed" | "in-progress" | "completed" | "cancelled";
+  status: "pending" | "confirmed" | "staff-confirmed" | "vendor-confirmed" | "ready-to-go" | "in-progress" | "completed" | "cancelled";
+  bookingStatus?: "pending" | "confirmed" | "staff-confirmed" | "vendor-confirmed" | "ready-to-go" | "in-progress" | "completed" | "cancelled";
   paymentStatus?: string;
   specialRequests?: string;
   brand?: "letslivetours";
