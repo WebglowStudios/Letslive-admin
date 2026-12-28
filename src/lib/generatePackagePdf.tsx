@@ -3306,14 +3306,11 @@ const WhyTravelersLoveUsPage = ({ pkg }: { pkg: PackageData }) => {
           justifyContent: "space-between",
         }}
       >
-        {/* Top: Travellers / Community Image (Self-adjusting, uncropped) */}
+        {/* Top: Travellers / Community Image (Self-adjusting, uncropped, no dark bars) */}
         <View
           style={{
-            borderRadius: 10,
-            overflow: "hidden",
-            height: 235,
             width: "100%",
-            backgroundColor: "#08151a",
+            maxHeight: 245,
             justifyContent: "center",
             alignItems: "center",
           }}
@@ -3322,13 +3319,14 @@ const WhyTravelersLoveUsPage = ({ pkg }: { pkg: PackageData }) => {
             <Image
               src={displayImage}
               style={{
-                width: "100%",
-                height: "100%",
+                height: 235,
+                maxWidth: "100%",
+                borderRadius: 10,
                 objectFit: "contain",
               }}
             />
           ) : (
-            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#004d5e" }}>
+            <View style={{ width: "100%", height: 235, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "#004d5e" }}>
               <Text style={{ color: "#ffffff", fontSize: 13, fontFamily: "Helvetica-Bold" }}>
                 LetsLive Community
               </Text>

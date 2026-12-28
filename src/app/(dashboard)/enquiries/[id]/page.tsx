@@ -3169,8 +3169,8 @@ export default function EnquiryDetailPage() {
                         className="w-full border border-slate-200 rounded-lg px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 bg-white"
                       >
                         <option value="">—</option>
-                        {["instagram","google","referral","repeat","walk-in","website","whatsapp","phone","other"].map((c) => (
-                          <option key={c} value={c}>{c}</option>
+                        {["instagram","facebook","google","referral","repeat","walk-in","website","whatsapp","phone","excel_import","other"].map((c) => (
+                          <option key={c} value={c}>{c === "excel_import" ? "Excel Import" : c}</option>
                         ))}
                       </select>
                     </div>

@@ -63,6 +63,7 @@ export const MICRO_CHANNEL_ICONS: Record<string, string> = {
   facebook: "📘 Facebook",
   google: "🔍 Google",
   referral: "🤝 Referral",
+  excel_import: "📊 Excel Import",
   email: "✉️ Email",
   other: "📌 Other",
 };
@@ -76,6 +77,7 @@ export const ALL_MICRO_CHANNELS = [
   { id: "facebook", label: "Facebook", icon: "📘" },
   { id: "google", label: "Google", icon: "🔍" },
   { id: "referral", label: "Referral", icon: "🤝" },
+  { id: "excel_import", label: "Excel Import", icon: "📊" },
 ];
 
 export const MICRO_CALL_OUTCOME_ICONS: Record<string, string> = {

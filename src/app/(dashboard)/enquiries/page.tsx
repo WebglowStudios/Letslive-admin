@@ -115,14 +115,14 @@ const PRIORITY_COLORS: Record<string, string> = {
 const CHANNEL_ICONS: Record<string, string> = {
   whatsapp: "💬", phone: "📞", website: "🌐",
   instagram: "📸", facebook: "📘", google: "🔍", referral: "🤝",
-  "walk-in": "🚶", repeat: "🔄", other: "📋",
+  "walk-in": "🚶", repeat: "🔄", excel_import: "📊", other: "📋",
 };
 
 const ALL_STATUSES = [
   "all", "new", "responded", "dnp", "callback-scheduled",
   "in-progress", "follow-up", "busy", "whatsapp-sent", "assigned", "converted", "resolved", "closed"
 ];
-const ALL_CHANNELS = ["all", "website", "whatsapp", "phone", "walk-in", "instagram", "facebook", "google", "referral"];
+const ALL_CHANNELS = ["all", "website", "whatsapp", "phone", "walk-in", "instagram", "facebook", "google", "referral", "excel_import"];
 
 // ─── Manual Lead Modal ────────────────────────────────────────────────────────
 const MICRO_SERVICE_CHIPS = [

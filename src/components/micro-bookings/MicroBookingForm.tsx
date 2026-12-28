@@ -2099,7 +2099,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">From</label>
                             {isTrain ? (
@@ -2130,6 +2130,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                               />
                             )}
                           </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
                           <div>
                             <label className="text-xs font-medium text-slate-500 mb-1 block">Departure (Hrs)</label>
                             <TimePicker value={d.departure || ""} onChange={(v) => updateServiceDetail(idx, "departure", v)} placeholder="06:30" className="px-3 py-2 border border-slate-200 rounded-lg text-sm" />
@@ -2238,11 +2241,27 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                   };
                                   return (
                                     <div key={sIdx} className="rounded-xl border border-amber-200/80 bg-amber-50/30 p-3 space-y-2.5">
-                                      <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div className="flex items-center gap-2 flex-wrap">
+                                      <div className="space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
                                           <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-bold">
                                             Connecting Flight #{sIdx + 2}
                                           </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const next = d.connectingSegments.filter((_: any, i: number) => i !== sIdx);
+                                              updateServiceDetails(idx, {
+                                                connectingSegments: next,
+                                                stops: next.length === 0 ? "Non Stop" : next.length === 1 ? "1 Stop" : "2 Stops",
+                                              });
+                                            }}
+                                            className="text-red-400 hover:text-red-600 p-1 cursor-pointer"
+                                            title="Remove connecting segment"
+                                          >
+                                            <Trash2 size={13} />
+                                          </button>
+                                        </div>
+                                        <div>
                                           <input
                                             type="text"
                                             value={seg.layoverDuration || ""}
@@ -2252,23 +2271,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                                 ? `${autoLayover} layover${prevStopAirport ? ` · ${prevStopAirport}` : ""} (auto)`
                                                 : `Layover note (e.g. 1h 30m layover · ${prevStopAirport || "Transit"} · Change of planes)`
                                             }
-                                            className="px-2.5 py-1 border border-amber-200 bg-white rounded-lg text-xs min-w-[260px] flex-1"
+                                            className="w-full px-2.5 py-1.5 border border-amber-200 bg-white rounded-lg text-xs"
                                           />
                                         </div>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            const next = d.connectingSegments.filter((_: any, i: number) => i !== sIdx);
-                                            updateServiceDetails(idx, {
-                                              connectingSegments: next,
-                                              stops: next.length === 0 ? "Non Stop" : next.length === 1 ? "1 Stop" : "2 Stops",
-                                            });
-                                          }}
-                                          className="text-red-400 hover:text-red-600 p-1 cursor-pointer"
-                                          title="Remove connecting segment"
-                                        >
-                                          <Trash2 size={13} />
-                                        </button>
                                       </div>
 
                                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -2304,7 +2309,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                         </div>
                                       </div>
 
-                                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                         <div>
                                           <label className="text-[11px] font-medium text-slate-500 mb-0.5 block">From</label>
                                           <AirportSelect
@@ -2330,6 +2335,9 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                             compact
                                           />
                                         </div>
+                                      </div>
+
+                                      <div className="grid grid-cols-2 gap-2.5">
                                         <div>
                                           <label className="text-[11px] font-medium text-slate-500 mb-0.5 block">Departure (Hrs)</label>
                                           <TimePicker

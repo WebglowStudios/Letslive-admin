@@ -457,7 +457,38 @@ export async function saveCustomAirport(input: {
 }
 
 export function formatAirportValue(airport: AirportEntry): string {
-  return `${airport.city} (${airport.iata})`;
+  const name = (airport.name || "").trim();
+  const city = (airport.city || "").trim();
+  const iata = (airport.iata || "").trim().toUpperCase();
+  if (!name) return city ? `${city}${iata ? ` (${iata})` : ""}` : iata;
+  if (!city) return `${name}${iata ? ` (${iata})` : ""}`;
+  const label = name.toLowerCase().includes(city.toLowerCase()) ? name : `${name}, ${city}`;
+  return iata ? `${label} (${iata})` : label;
+}
+
+export function findAirportByValue(rawValue: string): AirportEntry | null {
+  const raw = (rawValue || "").trim();
+  if (!raw) return null;
+  const catalog = getAirportCatalog();
+  const q = raw.toLowerCase();
+
+  // Match explicit "(IATA)" code first
+  const parenCodeMatch = q.match(/\(([a-z0-9]{2,6})\)\s*$/i);
+  if (parenCodeMatch) {
+    const code = parenCodeMatch[1].toLowerCase();
+    const hit = catalog.find((a) => a.iata.toLowerCase() === code);
+    if (hit) return hit;
+  }
+
+  // Exact IATA / city / full name match
+  const exact = catalog.find(
+    (a) =>
+      a.iata.toLowerCase() === q ||
+      a.name.toLowerCase() === q ||
+      `${a.city} (${a.iata})`.toLowerCase() === q ||
+      formatAirportValue(a).toLowerCase() === q
+  );
+  return exact || null;
 }
 
 export interface AirportSearchResult {

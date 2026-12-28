@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BookmarkPlus, Check, Loader2, Plane, Plus, Search, X } from "lucide-react";
 import {
   AirportEntry,
+  findAirportByValue,
   formatAirportValue,
   loadGlobalAirports,
   saveCustomAirport,
@@ -72,6 +73,12 @@ export default function AirportSelect({
     [value, catalogTick]
   );
   const suggestions = searchResult.items;
+
+  const matchedAirport = useMemo(
+    () => findAirportByValue(value),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [value, catalogTick]
+  );
 
   useEffect(() => {
     setHighlightIdx(0);
@@ -215,6 +222,17 @@ export default function AirportSelect({
       {savedBanner && !open && (
         <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
           <Check size={10} /> {savedBanner}
+        </p>
+      )}
+
+      {!open && value.trim() && (matchedAirport || value.trim().length > 22) && (
+        <p
+          className="mt-1 text-[11px] leading-snug text-slate-600 break-words"
+          title={matchedAirport ? `${formatAirportValue(matchedAirport)} · ${matchedAirport.country}` : value}
+        >
+          {matchedAirport
+            ? `${formatAirportValue(matchedAirport)}${matchedAirport.country ? ` · ${matchedAirport.country}` : ""}`
+            : value.trim()}
         </p>
       )}
 
