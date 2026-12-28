@@ -322,9 +322,9 @@ const s = StyleSheet.create({
     color: C.gn,
   },
   flightPnrPill: {
-    backgroundColor: C.cuLight,
+    backgroundColor: C.gn,
     borderWidth: 1,
-    borderColor: "#f5e3c8",
+    borderColor: C.gn,
     borderRadius: 4,
     paddingVertical: 2.5,
     paddingHorizontal: 7,
@@ -332,7 +332,7 @@ const s = StyleSheet.create({
   flightPnrText: {
     fontSize: 7.5,
     fontFamily: "Helvetica-Bold",
-    color: C.cu,
+    color: C.white,
     letterSpacing: 0.6,
   },
   flightRouteBoxRow: {
@@ -810,25 +810,28 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
           <View style={s.mainCard}>
             <Text style={s.destinationTitle}>{destination}</Text>
             {(isInternational || flightsIncluded !== undefined || trainsIncluded !== undefined) && (
-              <View style={{ flexDirection: "row", gap: 8, marginTop: -4, marginBottom: 12 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: -4, marginBottom: 12 }}>
                   {isInternational && (
-                    <View style={{ backgroundColor: visaIncluded ? C.iv2 : "rgba(245,166,35,.1)", paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4 }}>
-                      <Text style={{ fontSize: 8, fontFamily: "Helvetica-Bold", color: visaIncluded ? C.gn : C.cu }}>
-                        {visaIncluded ? "✓ VISA INCLUDED" : "⚠ VISA NOT INCLUDED"}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: visaIncluded ? C.iv2 : C.cuLight, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4 }}>
+                      {visaIncluded ? <Icon d={ICONS.check} color={C.gn} size={9} /> : null}
+                      <Text style={{ fontSize: 8, fontFamily: "Helvetica-Bold", color: visaIncluded ? C.gn : "#92400e" }}>
+                        {visaIncluded ? "VISA INCLUDED" : "VISA NOT INCLUDED"}
                       </Text>
                     </View>
                   )}
                   {flightsIncluded !== undefined && (
-                    <View style={{ backgroundColor: flightsIncluded ? C.iv2 : "rgba(245,166,35,.1)", paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4 }}>
-                      <Text style={{ fontSize: 8, fontFamily: "Helvetica-Bold", color: flightsIncluded ? C.gn : C.cu }}>
-                        {flightsIncluded ? "✈ FLIGHTS INCLUDED" : "⚠ FLIGHTS NOT INCLUDED"}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: flightsIncluded ? C.iv2 : C.cuLight, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4 }}>
+                      {flightsIncluded ? <Icon d={ICONS.flight} color={C.gn} size={9} /> : null}
+                      <Text style={{ fontSize: 8, fontFamily: "Helvetica-Bold", color: flightsIncluded ? C.gn : "#92400e" }}>
+                        {flightsIncluded ? "FLIGHTS INCLUDED" : "FLIGHTS NOT INCLUDED"}
                       </Text>
                     </View>
                   )}
                   {!hideTrainInfo && trainsIncluded !== undefined && (!isInternational || trainsIncluded) && (
-                    <View style={{ backgroundColor: trainsIncluded ? C.iv2 : "rgba(245,166,35,.1)", paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4 }}>
-                      <Text style={{ fontSize: 8, fontFamily: "Helvetica-Bold", color: trainsIncluded ? C.gn : C.cu }}>
-                        {trainsIncluded ? "🚆 TRAINS INCLUDED" : "⚠ TRAINS NOT INCLUDED"}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: trainsIncluded ? C.iv2 : C.cuLight, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4 }}>
+                      {trainsIncluded ? <Icon d={ICONS.train} color={C.gn} size={9} /> : null}
+                      <Text style={{ fontSize: 8, fontFamily: "Helvetica-Bold", color: trainsIncluded ? C.gn : "#92400e" }}>
+                        {trainsIncluded ? "TRAINS INCLUDED" : "TRAINS NOT INCLUDED"}
                       </Text>
                     </View>
                   )}
@@ -1365,9 +1368,9 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
                                       </View>
                                     )}
                                     {leg.pnr && (
-                                      <View style={[s.metaChip, { backgroundColor: C.cuLight, borderColor: "#f5e3c8" }]}>
-                                        <Text style={[s.metaChipLabel, { color: C.cu }]}>PNR:</Text>
-                                        <Text style={[s.metaChipValue, { fontFamily: "Helvetica-Bold" }]}>{leg.pnr}</Text>
+                                      <View style={[s.metaChip, { backgroundColor: C.gn, borderColor: C.gn }]}>
+                                        <Text style={[s.metaChipLabel, { color: C.white }]}>PNR:</Text>
+                                        <Text style={[s.metaChipValue, { fontFamily: "Helvetica-Bold", color: C.white }]}>{leg.pnr}</Text>
                                       </View>
                                     )}
                                     {leg.driverName && (

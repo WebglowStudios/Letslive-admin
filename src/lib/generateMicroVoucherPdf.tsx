@@ -595,8 +595,8 @@ const MicroServiceVoucherDocument = ({
                                   </Text>
                                 </View>
                                 {(d.pnr || srv.referenceCode) ? (
-                                  <View style={{ backgroundColor: C.cuLight, borderWidth: 1, borderColor: "#f5e3c8", borderRadius: 4, paddingVertical: 2.5, paddingHorizontal: 7 }}>
-                                    <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.cu }}>
+                                  <View style={{ backgroundColor: C.gn, borderWidth: 1, borderColor: C.gn, borderRadius: 4, paddingVertical: 2.5, paddingHorizontal: 7 }}>
+                                    <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.white, letterSpacing: 0.6 }}>
                                       PNR: {d.pnr || srv.referenceCode}
                                     </Text>
                                   </View>
