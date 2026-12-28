@@ -427,7 +427,7 @@ const s = StyleSheet.create({
 
   // ── Content page shell ─────────────────────────────────────────────────────
   page: {
-    paddingTop: 44, paddingBottom: 40, paddingHorizontal: 44,
+    paddingTop: 50, paddingBottom: 56, paddingHorizontal: 44,
     backgroundColor: C.white,
   },
   pageHeader: {
@@ -715,21 +715,24 @@ const s = StyleSheet.create({
   transArrow: { fontSize: 12, color: C.ink4 },
 
   // ── Inclusions / Exclusions ────────────────────────────────────────────────
-  incExcRow: { flexDirection: "row", gap: 12 },
+  incExcRow: { flexDirection: "column" },
   incCol: {
-    flex: 1, borderRadius: 8, padding: 14,
+    borderRadius: 8, padding: 14,
     backgroundColor: C.iv,
     borderWidth: 1, borderColor: C.line,
     borderTopWidth: 3, borderTopColor: C.gn3,
   },
   excCol: {
-    flex: 1, borderRadius: 8, padding: 14,
+    borderRadius: 8, padding: 14,
     backgroundColor: "#fdf8f0",
     borderWidth: 1, borderColor: "#f5e3c8",
     borderTopWidth: 3, borderTopColor: C.cu,
   },
+  incExcHeaderRow: {
+    flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10,
+  },
   incExcHeader: {
-    fontSize: 10.5, fontFamily: "Helvetica-Bold", marginBottom: 10,
+    fontSize: 10.5, fontFamily: "Helvetica-Bold",
   },
   incItem: { fontSize: 9.5, color: C.ink2, marginBottom: 5, lineHeight: 1.45, flex: 1, minWidth: 0 },
   excItem: { fontSize: 9.5, color: C.ink2, marginBottom: 5, lineHeight: 1.45, flex: 1, minWidth: 0 },
@@ -2769,11 +2772,11 @@ const InclusionsExclusionsSection = ({ pkg }: { pkg: PackageData }) => {
   const hasExc = exclusions.length > 0;
   if (!hasInc && !hasExc) return null;
 
-  const renderIncItems = (items: string[]) =>
+  const renderIncItems = (items: string[], startIdx = 0) =>
     items.map((item, i) => (
       <View
-        key={i}
-        style={{ flexDirection: "row", marginBottom: i < items.length - 1 ? 6 : 0, flexShrink: 0 }}
+        key={startIdx + i}
+        style={{ flexDirection: "row", marginBottom: startIdx + i < inclusions.length - 1 ? 6 : 0, flexShrink: 0 }}
         wrap={false}
       >
         <View style={[s.bulletTealDot, { marginTop: 3 }]} />
@@ -2781,11 +2784,11 @@ const InclusionsExclusionsSection = ({ pkg }: { pkg: PackageData }) => {
       </View>
     ));
 
-  const renderExcItems = (items: string[]) =>
+  const renderExcItems = (items: string[], startIdx = 0) =>
     items.map((item, i) => (
       <View
-        key={i}
-        style={{ flexDirection: "row", marginBottom: i < items.length - 1 ? 6 : 0, flexShrink: 0 }}
+        key={startIdx + i}
+        style={{ flexDirection: "row", marginBottom: startIdx + i < exclusions.length - 1 ? 6 : 0, flexShrink: 0 }}
         wrap={false}
       >
         <View style={[s.bulletDot, { marginTop: 3 }]} />
@@ -2795,20 +2798,32 @@ const InclusionsExclusionsSection = ({ pkg }: { pkg: PackageData }) => {
 
   return (
     <View style={{ marginBottom: 20 }}>
-      <View wrap={false} minPresenceAhead={120}>
+      <View wrap={false} minPresenceAhead={150}>
         <SectionTitle title="Inclusions & Exclusions" />
       </View>
-      <View style={[s.incExcRow, { alignItems: "flex-start" }]}>
+      <View style={s.incExcRow}>
         {hasInc && (
-          <View style={[s.incCol, hasExc ? { flex: undefined, width: "48.8%" } : {}]}>
-            <Text style={[s.incExcHeader, { color: C.gn }]}>✓  Inclusions</Text>
-            {renderIncItems(inclusions)}
+          <View style={[s.incCol, hasExc ? { marginBottom: 14 } : {}]}>
+            <View wrap={false} minPresenceAhead={40}>
+              <View style={s.incExcHeaderRow}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.gn3 }} />
+                <Text style={[s.incExcHeader, { color: C.gn }]}>Inclusions</Text>
+              </View>
+              {renderIncItems(inclusions.slice(0, 2), 0)}
+            </View>
+            {inclusions.length > 2 ? renderIncItems(inclusions.slice(2), 2) : null}
           </View>
         )}
         {hasExc && (
-          <View style={[s.excCol, hasInc ? { flex: undefined, width: "48.8%", marginLeft: "auto" } : {}]}>
-            <Text style={[s.incExcHeader, { color: C.ink2 }]}>✗  Exclusions</Text>
-            {renderExcItems(exclusions)}
+          <View style={s.excCol}>
+            <View wrap={false} minPresenceAhead={40}>
+              <View style={s.incExcHeaderRow}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.cu }} />
+                <Text style={[s.incExcHeader, { color: C.ink2 }]}>Exclusions</Text>
+              </View>
+              {renderExcItems(exclusions.slice(0, 2), 0)}
+            </View>
+            {exclusions.length > 2 ? renderExcItems(exclusions.slice(2), 2) : null}
           </View>
         )}
       </View>
