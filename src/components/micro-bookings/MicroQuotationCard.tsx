@@ -272,13 +272,18 @@ export function MicroQuotationCard({ booking }: { booking: MicroBookingRecord })
                                   <span className="font-semibold text-slate-800">{d.to || "—"}</span>
                                 </div>
                               </div>
-                              {d.schedule && (
+                              {(d.schedule || d.duration || (d.layover && (!d.stops || /non[\s-]*stop|direct/i.test(String(d.stops))))) && (
                                 <div className="pt-1.5 border-t border-slate-100 text-slate-700">
                                   <span className="font-semibold text-slate-500">Timing: </span>
-                                  <span className="font-medium">{d.schedule}</span>
+                                  <span className="font-medium">
+                                    {d.schedule || "As per schedule"}
+                                    {(d.duration || ((!d.stops || /non[\s-]*stop|direct/i.test(String(d.stops))) ? d.layover : ""))
+                                      ? ` (${d.duration || d.layover})`
+                                      : ""}
+                                  </span>
                                 </div>
                               )}
-                              {d.layover && (
+                              {d.layover && d.stops && !/non[\s-]*stop|direct/i.test(String(d.stops)) && (
                                 <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]">
                                   <RefreshCw size={12} className="shrink-0 text-amber-600" />
                                   <span>{d.layover}</span>

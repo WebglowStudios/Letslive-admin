@@ -1301,13 +1301,16 @@ export function numberToIndianRupeesWords(amount: number): string {
 export function getServiceInvoiceSpecs(srv: MicroServiceItem): string[] {
   const d = srv.details || {};
   if (srv.serviceType === "flight") {
+    const isDirect = !d.stops || /non[\s-]*stop|direct/i.test(String(d.stops));
+    const directDur = d.duration || (isDirect ? d.layover : "");
     return [
       d.airline ? `Airline Name - ${d.airline}` : "",
       d.flightNumber ? `Flight No. - ${d.flightNumber}` : "",
       d.pnr ? `PNR - ${d.pnr}` : "",
       d.from ? `From - ${d.from}` : "",
       d.to ? `To - ${d.to}` : "",
-      d.layover ? `Layover - ${d.layover}` : "",
+      directDur ? `Duration - ${directDur}` : "",
+      !isDirect && d.layover ? `Layover - ${d.layover}` : "",
       d.cabinClass ? `Class - ${d.cabinClass}` : "",
     ].filter(Boolean);
   }

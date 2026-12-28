@@ -87,17 +87,128 @@ function parseHmMinutes(hm?: string): number | null {
   return h * 60 + min;
 }
 
-function formatHmDiff(startHm?: string, endHm?: string): string {
-  const s = parseHmMinutes(startHm);
-  const e = parseHmMinutes(endHm);
-  if (s === null || e === null) return "";
-  let diff = e - s;
-  if (diff < 0) diff += 24 * 60;
-  const hrs = Math.floor(diff / 60);
-  const mins = diff % 60;
+function formatMinutesAsHm(totalMins: number | null): string {
+  if (totalMins === null || totalMins < 0) return "";
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
   if (hrs === 0) return `${mins}m`;
   if (mins === 0) return `${hrs}h`;
   return `${hrs}h ${mins}m`;
+}
+
+function computeDurationMinutes(
+  startDate?: string,
+  startHm?: string,
+  endDate?: string,
+  endHm?: string
+): number | null {
+  const s = parseHmMinutes(startHm);
+  const e = parseHmMinutes(endHm);
+  if (s === null || e === null) return null;
+  let dayOffsetMins = 0;
+  if (startDate && endDate) {
+    const sd = new Date(`${startDate}T00:00:00`);
+    const ed = new Date(`${endDate}T00:00:00`);
+    if (!isNaN(sd.getTime()) && !isNaN(ed.getTime())) {
+      const days = Math.round((ed.getTime() - sd.getTime()) / 86400000);
+      if (days > 0) dayOffsetMins = days * 1440;
+    }
+  }
+  let diff = e - s + dayOffsetMins;
+  if (diff < 0) diff += 1440;
+  return diff;
+}
+
+function formatHmDiff(startHm?: string, endHm?: string, startDate?: string, endDate?: string): string {
+  return formatMinutesAsHm(computeDurationMinutes(startDate, startHm, endDate, endHm));
+}
+
+function computeAutoFlightDuration(serviceDate: string | undefined, details: Record<string, any> | undefined): string {
+  if (!details) return "";
+  const leg1Mins = computeDurationMinutes(serviceDate, details.departure, serviceDate, details.arrival);
+  const conn: FlightSegmentItem[] = Array.isArray(details.connectingSegments) ? details.connectingSegments : [];
+  if (conn.length === 0) {
+    return formatMinutesAsHm(leg1Mins);
+  }
+
+  let totalMins = leg1Mins ?? 0;
+  let hasCompleteChain = leg1Mins !== null;
+  let prevDate = serviceDate;
+  let prevArr = details.arrival;
+
+  for (const seg of conn) {
+    const segDate = seg.date || prevDate;
+    const layMins = computeDurationMinutes(prevDate, prevArr, segDate, seg.departure);
+    const segMins = computeDurationMinutes(segDate, seg.departure, segDate, seg.arrival);
+    if (layMins === null || segMins === null) {
+      hasCompleteChain = false;
+      break;
+    }
+    totalMins += layMins + segMins;
+    prevDate = segDate;
+    prevArr = seg.arrival;
+  }
+
+  if (hasCompleteChain && totalMins > 0) {
+    return formatMinutesAsHm(totalMins);
+  }
+  return formatMinutesAsHm(leg1Mins);
+}
+
+function syncAutoFlightMetrics(
+  prevRow: DraftServiceRow,
+  nextRow: DraftServiceRow,
+  manualDurationEdit = false
+): DraftServiceRow {
+  if (nextRow.serviceType !== "flight") return nextRow;
+  const prevDetails = prevRow.details || {};
+  const nextDetails = { ...(nextRow.details || {}) };
+  const prevConn: FlightSegmentItem[] = Array.isArray(prevDetails.connectingSegments) ? prevDetails.connectingSegments : [];
+  const nextConn: FlightSegmentItem[] = Array.isArray(nextDetails.connectingSegments) ? nextDetails.connectingSegments : [];
+
+  if (!manualDurationEdit) {
+    const prevAuto = computeAutoFlightDuration(prevRow.serviceDate, prevDetails);
+    const nextAuto = computeAutoFlightDuration(nextRow.serviceDate, nextDetails);
+    const currentDur = (nextDetails.duration || nextDetails.layover || "").trim();
+    if (nextAuto && (!currentDur || currentDur === prevAuto)) {
+      nextDetails.duration = nextAuto;
+      nextDetails.layover = nextConn.length > 0 ? nextAuto : "";
+    } else if (nextConn.length === 0 && nextDetails.layover && nextDetails.layover === prevAuto) {
+      nextDetails.layover = "";
+    }
+  }
+
+  if (nextConn.length > 0) {
+    nextDetails.connectingSegments = nextConn.map((seg, sIdx) => {
+      const prevSeg = prevConn[sIdx];
+      const oldPrevArr = sIdx === 0 ? prevDetails.arrival : prevConn[sIdx - 1]?.arrival;
+      const oldPrevDate = sIdx === 0 ? prevRow.serviceDate : (prevConn[sIdx - 1]?.date || prevRow.serviceDate);
+      const oldPrevAirport = sIdx === 0 ? prevDetails.to : prevConn[sIdx - 1]?.to;
+      const oldAutoLay = formatHmDiff(oldPrevArr, prevSeg?.departure, oldPrevDate, prevSeg?.date || oldPrevDate);
+      const oldDefaultNote = oldAutoLay ? `${oldAutoLay} layover${oldPrevAirport ? ` · ${oldPrevAirport}` : ""}` : "";
+
+      const newPrevArr = sIdx === 0 ? nextDetails.arrival : nextConn[sIdx - 1]?.arrival;
+      const newPrevDate = sIdx === 0 ? nextRow.serviceDate : (nextConn[sIdx - 1]?.date || nextRow.serviceDate);
+      const newPrevAirport = sIdx === 0 ? nextDetails.to : nextConn[sIdx - 1]?.to;
+      const newAutoLay = formatHmDiff(newPrevArr, seg.departure, newPrevDate, seg.date || newPrevDate);
+      const newDefaultNote = newAutoLay ? `${newAutoLay} layover${newPrevAirport ? ` · ${newPrevAirport}` : ""}` : "";
+
+      const segFlightDur = formatHmDiff(seg.departure, seg.arrival, seg.date || newPrevDate, seg.date || newPrevDate);
+      const curLayNote = (seg.layoverDuration || "").trim();
+      const shouldSyncNote =
+        Boolean(newDefaultNote) &&
+        (!curLayNote || curLayNote === oldDefaultNote) &&
+        seg.layoverDuration === prevSeg?.layoverDuration;
+
+      return {
+        ...seg,
+        ...(segFlightDur ? { duration: segFlightDur } : {}),
+        ...(shouldSyncNote ? { layoverDuration: newDefaultNote } : {}),
+      };
+    });
+  }
+
+  return { ...nextRow, details: nextDetails };
 }
 
 interface DraftServiceRow {
@@ -808,22 +919,33 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   }
 
   function updateService(idx: number, patch: Partial<DraftServiceRow>) {
-    setServices((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)));
+    setServices((prev) =>
+      prev.map((s, i) => {
+        if (i !== idx) return s;
+        const next = { ...s, ...patch };
+        return syncAutoFlightMetrics(s, next, false);
+      })
+    );
   }
 
   function updateServiceDetail(idx: number, key: string, val: any) {
     setServices((prev) =>
-      prev.map((s, i) => (i === idx ? { ...s, details: { ...s.details, [key]: val } } : s))
+      prev.map((s, i) => {
+        if (i !== idx) return s;
+        const next = { ...s, details: { ...s.details, [key]: val } };
+        return syncAutoFlightMetrics(s, next, key === "duration" || key === "layover");
+      })
     );
   }
 
   function updateServiceDetails(idx: number, detailPatch: Record<string, any>, rowPatch?: Partial<DraftServiceRow>) {
+    const manualDuration = "duration" in detailPatch || "layover" in detailPatch;
     setServices((prev) =>
-      prev.map((s, i) =>
-        i === idx
-          ? { ...s, ...(rowPatch || {}), details: { ...s.details, ...detailPatch } }
-          : s
-      )
+      prev.map((s, i) => {
+        if (i !== idx) return s;
+        const next = { ...s, ...(rowPatch || {}), details: { ...s.details, ...detailPatch } };
+        return syncAutoFlightMetrics(s, next, manualDuration);
+      })
     );
   }
 
@@ -927,22 +1049,24 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
               to: d.to || "",
               departureTime: d.departure || "",
               arrivalTime: d.arrival || "",
-              duration: formatHmDiff(d.departure, d.arrival),
+              duration: formatHmDiff(d.departure, d.arrival, row.serviceDate, row.serviceDate),
             };
             const restSegs = conn.map((seg, sIdx) => {
               const prevArr = sIdx === 0 ? d.arrival : conn[sIdx - 1]?.arrival;
+              const prevDate = sIdx === 0 ? row.serviceDate : (conn[sIdx - 1]?.date || row.serviceDate);
+              const segDate = seg.date || prevDate;
               const prevAirport = sIdx === 0 ? d.to : conn[sIdx - 1]?.to;
-              const autoLayover = formatHmDiff(prevArr, seg.departure);
+              const autoLayover = formatHmDiff(prevArr, seg.departure, prevDate, segDate);
               const defaultLayover = autoLayover ? `${autoLayover} layover${prevAirport ? ` · ${prevAirport}` : ""}` : "";
               return {
-                date: seg.date || row.serviceDate,
+                date: segDate,
                 airline: seg.airline || d.airline || "",
                 flightNumber: seg.flightNumber || "",
                 from: seg.from || prevAirport || "",
                 to: seg.to || "",
                 departureTime: seg.departure || "",
                 arrivalTime: seg.arrival || "",
-                duration: seg.duration || formatHmDiff(seg.departure, seg.arrival),
+                duration: seg.duration || formatHmDiff(seg.departure, seg.arrival, segDate, segDate),
                 layoverNote: seg.layoverDuration || defaultLayover,
               };
             });
@@ -951,10 +1075,22 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
             const overallSched = [d.departure, lastSeg?.arrivalTime].filter(Boolean).join(" → ");
             if (overallSched) d.schedule = overallSched;
             d.stops = `${conn.length} Stop${conn.length > 1 ? "s" : ""}`;
+            if (!d.duration) {
+              d.duration = d.layover || computeAutoFlightDuration(row.serviceDate, d);
+            }
           } else {
             const sched = [d.departure, d.arrival].filter(Boolean).join(" → ");
             if (sched) d.schedule = sched;
             delete d.legs;
+            const autoDirectDur = formatHmDiff(d.departure, d.arrival, row.serviceDate, row.serviceDate);
+            if (!d.duration) {
+              d.duration = (d.layover && d.layover.trim()) || autoDirectDur;
+            }
+            if (!d.stops || /non[\s-]*stop|direct/i.test(String(d.stops))) {
+              delete d.layover;
+            } else if (d.layover && d.layover.trim() === autoDirectDur) {
+              delete d.layover;
+            }
           }
           if (row.serviceType === "flight") {
             const bag = [
@@ -2181,10 +2317,55 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                   <option value="2 Stops">2 Stops</option>
                                 </select>
                               </div>
-                              <div>
-                                <label className="text-xs font-medium text-slate-500 mb-1 block">Duration / Layover</label>
-                                <input type="text" value={d.layover || d.duration || ""} onChange={(e) => updateServiceDetail(idx, "layover", e.target.value)} placeholder="e.g. 4h 15m · 1 Stop" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
-                              </div>
+                              {(() => {
+                                const connList: FlightSegmentItem[] = Array.isArray(d.connectingSegments) ? d.connectingSegments : [];
+                                const autoDur = computeAutoFlightDuration(row.serviceDate, d);
+                                const curDur = d.duration || d.layover || "";
+                                const isAutoSynced = Boolean(autoDur && curDur === autoDur);
+                                return (
+                                  <div>
+                                    <div className="flex items-center justify-between gap-1 mb-1">
+                                      <label className="text-xs font-medium text-slate-500">
+                                        {connList.length > 0 ? "Total Duration" : "Duration"}
+                                      </label>
+                                      {autoDur && (
+                                        isAutoSynced ? (
+                                          <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
+                                            Auto
+                                          </span>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              updateServiceDetails(idx, {
+                                                duration: autoDur,
+                                                layover: connList.length > 0 ? autoDur : "",
+                                              })
+                                            }
+                                            className="text-[10px] font-semibold text-cyan-700 hover:underline cursor-pointer"
+                                            title={`Use auto-calculated duration (${autoDur})`}
+                                          >
+                                            Auto: {autoDur}
+                                          </button>
+                                        )
+                                      )}
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={curDur}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        updateServiceDetails(idx, {
+                                          duration: val,
+                                          layover: connList.length > 0 ? val : "",
+                                        });
+                                      }}
+                                      placeholder={autoDur || (connList.length > 0 ? "e.g. 6h 55m" : "e.g. 1h 25m")}
+                                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                                    />
+                                  </div>
+                                );
+                              })()}
                               <div>
                                 <label className="text-xs font-medium text-slate-500 mb-1 block">Cabin Baggage</label>
                                 <input type="text" value={d.cabinBaggage || ""} onChange={(e) => updateServiceDetail(idx, "cabinBaggage", e.target.value)} placeholder="7 Kgs" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" />
@@ -2232,8 +2413,11 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
 
                                 {(d.connectingSegments as FlightSegmentItem[]).map((seg, sIdx) => {
                                   const prevArr = sIdx === 0 ? d.arrival : d.connectingSegments[sIdx - 1]?.arrival;
+                                  const prevDate = sIdx === 0 ? row.serviceDate : (d.connectingSegments[sIdx - 1]?.date || row.serviceDate);
+                                  const segDate = seg.date || prevDate;
                                   const prevStopAirport = sIdx === 0 ? d.to : d.connectingSegments[sIdx - 1]?.to;
-                                  const autoLayover = formatHmDiff(prevArr, seg.departure);
+                                  const autoLayover = formatHmDiff(prevArr, seg.departure, prevDate, segDate);
+                                  const segFlightDur = formatHmDiff(seg.departure, seg.arrival, segDate, segDate);
                                   const updateSeg = (patch: Partial<FlightSegmentItem>) => {
                                     const next = [...d.connectingSegments];
                                     next[sIdx] = { ...next[sIdx], ...patch };
@@ -2243,9 +2427,16 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                     <div key={sIdx} className="rounded-xl border border-amber-200/80 bg-amber-50/30 p-3 space-y-2.5">
                                       <div className="space-y-2">
                                         <div className="flex items-center justify-between gap-2">
-                                          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-bold">
-                                            Connecting Flight #{sIdx + 2}
-                                          </span>
+                                          <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-bold">
+                                              Connecting Flight #{sIdx + 2}
+                                            </span>
+                                            {segFlightDur && (
+                                              <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600 text-[10px] font-semibold">
+                                                Flight: {segFlightDur}
+                                              </span>
+                                            )}
+                                          </div>
                                           <button
                                             type="button"
                                             onClick={() => {

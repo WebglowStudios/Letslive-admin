@@ -352,17 +352,19 @@ const MicroQuotationDocument = ({ booking }: { booking: MicroBookingRecord }) =>
                           </Text>
                         </View>
                       )}
-                      {(d.schedule || d.duration) && (
+                      {(d.schedule || d.duration || (d.layover && (!d.stops || /non[\s-]*stop|direct/i.test(String(d.stops))))) && (
                         <View style={s.bulletRow}>
                           <Text style={s.bulletDot}>•</Text>
                           <Text style={s.bulletText}>
                             <Text style={s.bold}>Timing: </Text>
                             {d.schedule || "As per schedule"}
-                            {d.duration ? ` | Duration: ${d.duration}` : ""}
+                            {(d.duration || ((!d.stops || /non[\s-]*stop|direct/i.test(String(d.stops))) ? d.layover : ""))
+                              ? ` | Duration: ${d.duration || d.layover}`
+                              : ""}
                           </Text>
                         </View>
                       )}
-                      {d.layover && (
+                      {d.layover && d.stops && !/non[\s-]*stop|direct/i.test(String(d.stops)) && (
                         <View style={s.bulletRow}>
                           <Text style={s.bulletDot}>•</Text>
                           <Text style={s.bulletText}>
