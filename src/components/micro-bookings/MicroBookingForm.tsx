@@ -493,7 +493,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const [saveSuccess, setSaveSuccess] = useState("");
 
   const [travellers, setTravellers] = useState<MicroTraveller[]>([
-    { id: "T-1", firstName: "", lastName: "", name: "", type: "adult", age: 32 },
+    { id: "T-1", firstName: "", lastName: "", name: "", type: "adult" },
   ]);
   const [adultsCount, setAdultsCount] = useState<number>(1);
   const [childrenCount, setChildrenCount] = useState<number>(0);
@@ -825,7 +825,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
       setChildrenCount(children);
       setInfantsCount(0);
       setTravellers([
-        { id: "T-1", firstName: leadFirstName, lastName: leadLastName, name: fullName, type: "adult", gender: "", dob: "", age: 32, phone: match.phone || "", email: match.email || "" },
+        { id: "T-1", firstName: leadFirstName, lastName: leadLastName, name: fullName, type: "adult", gender: "", dob: "", phone: match.phone || "", email: match.email || "" },
       ]);
       const svcRaw = (Array.isArray(match.microServices) && match.microServices[0]) || "flight";
       const validSvc: MicroServiceType = (
@@ -886,7 +886,6 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
         type,
         gender: "",
         dob: "",
-        age: type === "adult" ? 28 : type === "child" ? 8 : 1,
       },
     ]);
   }
@@ -1762,7 +1761,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                             }
                             updateTraveller(idx, {
                               dob: val,
-                              age: calc !== undefined ? calc : t.age,
+                              age: calc !== undefined ? calc : (val ? t.age : undefined),
                               type: autoType,
                             });
                           }}
@@ -1776,7 +1775,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                           min="0"
                           max="120"
                           value={t.age ?? ""}
-                          onChange={(e) => updateTraveller(idx, { age: e.target.value ? Number(e.target.value) : undefined })}
+                          onChange={(e) => updateTraveller(idx, { age: e.target.value !== "" ? Number(e.target.value) : undefined })}
                           placeholder="Age"
                           className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
                         />

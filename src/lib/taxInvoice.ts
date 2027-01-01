@@ -570,7 +570,12 @@ export function buildTaxInvoiceFromOperation(
       ? Math.max(pkgFlightTotal, flightPaymentBilled)
       : (pkgFlightTotal > 0 ? pkgFlightTotal : flightItemsSelling);
 
-  if (mode === "fully_itemized") {
+  const itemizeFlights =
+    mode === "fully_itemized" ||
+    (mode !== "consolidated" &&
+      (op?.operationCategory === "micro" || (flightTransports.length > 1 && flightItemsSelling > 0)));
+
+  if (itemizeFlights) {
     flightTransports.forEach((t: any, idx: number) => {
       const legs = Array.isArray(t.legs) ? t.legs : [];
       const specs = legs
@@ -598,7 +603,10 @@ export function buildTaxInvoiceFromOperation(
       lines.push({
         id: `line-flight-${t._id || idx}`,
         category: "flight",
-        title: t.title || `Flight ${idx + 1}`,
+        title:
+          flightTransports.length > 1
+            ? `Flight ${idx + 1} — ${t.title || "Airfare / Ticket"}`
+            : (t.title ? `Airfare — ${t.title}` : "Airfare / Flight Tickets"),
         specs: specs.length > 0 ? specs : ["Flight ticket as per booking"],
         hsnSac: CATEGORY_HSN_SAC_DEFAULTS.flight.code,
         qty: pax,

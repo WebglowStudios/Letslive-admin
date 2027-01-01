@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import {
   Plane,
@@ -402,84 +402,191 @@ export function MicroVoucherPreviewCard({
                 FLIGHT SCHEDULE &amp; E-TICKETS
               </h5>
             </div>
-            <div className="overflow-x-auto rounded-lg" style={{ border: "1px solid #d4ecf0" }}>
-              <table className="w-full text-left text-xs">
-                <thead style={{ backgroundColor: "#e0f5f7", color: "#004d5e" }}>
-                  <tr>
-                    <th className="px-3 py-2 font-bold uppercase text-[10px]">Airline / No.</th>
-                    <th className="px-3 py-2 font-bold uppercase text-[10px]">PNR</th>
-                    <th className="px-3 py-2 font-bold uppercase text-[10px]">Sector</th>
-                    <th className="px-3 py-2 font-bold uppercase text-[10px]">Schedule</th>
-                    <th className="px-3 py-2 font-bold uppercase text-[10px]">Baggage &amp; Seats</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {flights.map((srv) => {
-                    const d = srv.details || {};
-                    const flLegs: any[] = Array.isArray((d as any).legs) && (d as any).legs.length > 1 ? (d as any).legs : [];
-                    if (flLegs.length > 1) {
-                      return flLegs.map((lg, lIdx) => {
-                        const segSched = [lg.departureTime || lg.departure, lg.arrivalTime || lg.arrival].filter(Boolean).join(" → ");
+            <div className="space-y-3">
+              {flights.map((srv, fIdx) => {
+                const d = srv.details || {};
+                const flLegs: any[] = Array.isArray((d as any).legs) && (d as any).legs.length > 1 ? (d as any).legs : [];
+                const isMultiStop = flLegs.length > 1;
+                const compactEndpoint = (val?: string) => {
+                  const s = String(val || "").trim();
+                  if (!s) return "—";
+                  const commaIdx = s.indexOf(",");
+                  if (commaIdx > -1 && s.length > 26) {
+                    const afterComma = s.slice(commaIdx + 1).trim();
+                    if (afterComma) return afterComma;
+                  }
+                  return s;
+                };
+                const originLabel = compactEndpoint(isMultiStop ? (flLegs[0]?.from || d.from) : d.from);
+                const destLabel = compactEndpoint(isMultiStop ? (flLegs[flLegs.length - 1]?.to || d.to) : d.to);
+                const stopsLabel = isMultiStop
+                  ? `${flLegs.length - 1} Stop${flLegs.length - 1 > 1 ? "s" : ""}`
+                  : (d.stops || "Non Stop");
+                const flightPnr = d.pnr || srv.referenceCode;
+                const legsToRender: any[] = isMultiStop
+                  ? flLegs
+                  : [
+                      {
+                        airline: d.airline,
+                        flightNumber: d.flightNumber,
+                        from: d.from,
+                        to: d.to,
+                        departureTime: d.departure,
+                        arrivalTime: d.arrival,
+                        date: srv.serviceDate,
+                      },
+                    ];
+                return (
+                  <div
+                    key={srv.id}
+                    className="overflow-hidden rounded-xl"
+                    style={{ border: "1px solid #bce3ea", backgroundColor: "#ffffff" }}
+                  >
+                    <div
+                      className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                      style={{ backgroundColor: "#f0fafa", borderBottom: "1px solid #d4ecf0" }}
+                    >
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wide"
+                          style={{ backgroundColor: "#004d5e", color: "#ffffff" }}
+                        >
+                          Flight {fIdx + 1}
+                        </span>
+                        <span className="text-xs font-bold" style={{ color: "#004d5e" }}>
+                          {originLabel} → {destLabel}
+                        </span>
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                          style={
+                            isMultiStop
+                              ? { backgroundColor: "#FEF3DC", color: "#92400e", border: "1px solid #f5e3c8" }
+                              : { backgroundColor: "#e0f5f7", color: "#007a96", border: "1px solid #bce3ea" }
+                          }
+                        >
+                          {stopsLabel}{d.duration ? ` · ${d.duration}` : ""}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {srv.serviceDate && (
+                          <span className="text-[11px] font-semibold" style={{ color: "#4a7a85" }}>
+                            {formatDate(srv.serviceDate)}
+                          </span>
+                        )}
+                        {flightPnr && (
+                          <span
+                            className="px-2 py-0.5 rounded font-mono text-[11px] font-bold"
+                            style={{ backgroundColor: "#004d5e", color: "#ffffff" }}
+                          >
+                            PNR: {flightPnr}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 space-y-3">
+                      {legsToRender.map((lg, lIdx) => {
+                        const segDep = lg.departureTime || lg.departure || (lIdx === 0 ? d.departure : "");
+                        const segArr = lg.arrivalTime || lg.arrival || (lIdx === 0 ? d.arrival : "");
+                        const segSched =
+                          [segDep, segArr].filter(Boolean).join(" → ") ||
+                          (!isMultiStop ? d.schedule : "") ||
+                          formatDate(lg.date || srv.serviceDate);
+                        const segBaggage = [d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass]
+                          .filter(Boolean)
+                          .join(" · ");
                         return (
-                          <tr key={`${srv.id}-leg-${lIdx}`} style={{ borderTop: "1px solid #d4ecf0" }}>
-                            <td className="px-3 py-2.5 font-bold" style={{ color: "#0a1a1f" }}>
-                              <AirlineLogoBadge
-                                airline={lg.airline || d.airline}
-                                flightNumber={lg.flightNumber}
-                                logoUrl={srv.logoUrl}
-                                size="md"
-                                showName
-                              />
-                              {lIdx > 0 && (lg.layoverNote || lg.notes) && (
-                                <span className="block text-[10px] font-semibold text-amber-700 mt-1">
-                                  Layover: {lg.layoverNote || lg.notes}
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-3 py-2 font-mono font-bold" style={{ color: "#007a96" }}>
-                              {d.pnr || srv.referenceCode}
-                            </td>
-                            <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
-                              {lg.from || "—"} to {lg.to || "—"}
-                            </td>
-                            <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
-                              {segSched || formatDate(lg.date || srv.serviceDate)}
-                            </td>
-                            <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
-                              {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).join(" · ") || "—"}
-                            </td>
-                          </tr>
+                          <Fragment key={`${srv.id}-leg-${lIdx}`}>
+                            {lIdx > 0 && (
+                              <div
+                                className="px-3 py-1.5 rounded-lg text-[11px] font-bold text-amber-800"
+                                style={{ backgroundColor: "#fffbeb", border: "1px solid #fde68a" }}
+                              >
+                                ⏱ {lg.layoverNote || lg.notes || `Layover at ${lg.from || "Transit"} · Change of planes`}
+                              </div>
+                            )}
+                            <div
+                              className="rounded-lg p-3 space-y-2.5"
+                              style={{ border: "1px solid #e2eff2", backgroundColor: "#ffffff" }}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 pb-2" style={{ borderBottom: "1px solid #eef6f8" }}>
+                                <div className="font-bold text-xs" style={{ color: "#0a1a1f" }}>
+                                  <AirlineLogoBadge
+                                    airline={lg.airline || d.airline}
+                                    flightNumber={lg.flightNumber}
+                                    logoUrl={srv.logoUrl}
+                                    size="md"
+                                    showName
+                                  />
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                                  {segSched && (
+                                    <span
+                                      className="px-2 py-0.5 rounded font-semibold"
+                                      style={{ backgroundColor: "#f0fafa", border: "1px solid #d4ecf0", color: "#004d5e" }}
+                                    >
+                                      {segSched}
+                                    </span>
+                                  )}
+                                  {segBaggage && (
+                                    <span className="text-slate-600 font-medium">{segBaggage}</span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-2.5">
+                                <div
+                                  className="rounded-lg px-3 py-2"
+                                  style={{ backgroundColor: "#f0fafa", border: "1px solid #cde7ec" }}
+                                >
+                                  <span
+                                    className="block text-[9px] font-extrabold uppercase tracking-widest"
+                                    style={{ color: "#4a7a85" }}
+                                  >
+                                    FROM
+                                  </span>
+                                  <p className="text-xs font-bold mt-0.5 leading-snug" style={{ color: "#004d5e" }}>
+                                    {lg.from || "—"}
+                                  </p>
+                                  {segDep && (
+                                    <p className="text-[11px] font-semibold mt-1" style={{ color: "#4a7a85" }}>
+                                      DEP: {segDep}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="hidden md:flex items-center justify-center px-1" style={{ color: "#F5A623" }}>
+                                  <ArrowRight size={16} />
+                                </div>
+
+                                <div
+                                  className="rounded-lg px-3 py-2"
+                                  style={{ backgroundColor: "#FEF3DC", border: "1px solid #f5e3c8" }}
+                                >
+                                  <span
+                                    className="block text-[9px] font-extrabold uppercase tracking-widest"
+                                    style={{ color: "#b45309" }}
+                                  >
+                                    TO
+                                  </span>
+                                  <p className="text-xs font-bold mt-0.5 leading-snug" style={{ color: "#004d5e" }}>
+                                    {lg.to || "—"}
+                                  </p>
+                                  {segArr && (
+                                    <p className="text-[11px] font-semibold mt-1" style={{ color: "#4a7a85" }}>
+                                      ARR: {segArr}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </Fragment>
                         );
-                      });
-                    }
-                    return (
-                      <tr key={srv.id} style={{ borderTop: "1px solid #d4ecf0" }}>
-                        <td className="px-3 py-2.5 font-bold" style={{ color: "#0a1a1f" }}>
-                          <AirlineLogoBadge
-                            airline={d.airline}
-                            flightNumber={d.flightNumber}
-                            logoUrl={srv.logoUrl}
-                            size="md"
-                            showName
-                          />
-                        </td>
-                        <td className="px-3 py-2 font-mono font-bold" style={{ color: "#007a96" }}>
-                          {d.pnr || srv.referenceCode}
-                        </td>
-                        <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
-                          {d.from || "—"} to {d.to || "—"}
-                        </td>
-                        <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
-                          {d.schedule || formatDate(srv.serviceDate)}
-                        </td>
-                        <td className="px-3 py-2" style={{ color: "#1a3a42" }}>
-                          {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).join(" · ") || "—"}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1280,50 +1387,67 @@ export function MicroClientWebViewCard({
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100 text-xs">
                         {srv.serviceType === "flight" && (
                           Array.isArray((d as any).legs) && (d as any).legs.length > 1 ? (
-                            <div className="col-span-full space-y-2">
+                            <div className="col-span-full space-y-2.5">
                               {((d as any).legs as any[]).map((lg, li) => (
                                 <div key={li} className="space-y-1.5">
                                   {li > 0 && (lg.layoverNote || lg.notes) && (
                                     <div className="px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
-                                      Layover: {lg.layoverNote || lg.notes}
+                                      ⏱ {lg.layoverNote || lg.notes}
                                     </div>
                                   )}
-                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 rounded-lg p-2.5">
-                                    <div>
-                                      <span className="text-[10px] font-bold uppercase text-slate-400">Seg {li + 1} · {lg.airline || d.airline} {lg.flightNumber || ""}</span>
-                                      <p className="font-semibold text-slate-800 mt-0.5">{lg.from || "—"} → {lg.to || "—"}</p>
+                                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                      <span className="font-bold text-slate-700">
+                                        Seg {li + 1} · {lg.airline || d.airline} {lg.flightNumber || ""}
+                                      </span>
+                                      <span className="text-slate-600 font-medium">
+                                        {[lg.departureTime || lg.departure, lg.arrivalTime || lg.arrival].filter(Boolean).join(" → ") || "—"}
+                                        {[d.baggage, d.seats ? `Seats: ${d.seats}` : ""].filter(Boolean).length > 0
+                                          ? ` · ${[d.baggage, d.seats ? `Seats: ${d.seats}` : ""].filter(Boolean).join(" · ")}`
+                                          : ""}
+                                      </span>
                                     </div>
-                                    <div>
-                                      <span className="text-[10px] font-bold uppercase text-slate-400">Timing</span>
-                                      <p className="font-semibold text-slate-800 mt-0.5">{[lg.departureTime || lg.departure, lg.arrivalTime || lg.arrival].filter(Boolean).join(" → ") || "—"}</p>
-                                    </div>
-                                    <div>
-                                      <span className="text-[10px] font-bold uppercase text-slate-400">Baggage &amp; Seats</span>
-                                      <p className="font-semibold text-slate-800 mt-0.5">{[d.baggage, d.seats ? `Seats: ${d.seats}` : ""].filter(Boolean).join(" · ") || "As per ticket"}</p>
+                                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2">
+                                      <div className="rounded-md bg-cyan-50/60 border border-cyan-200/70 px-2.5 py-1.5">
+                                        <span className="text-[9px] font-bold uppercase text-cyan-700 block">From</span>
+                                        <p className="font-semibold text-slate-800 leading-snug">{lg.from || "—"}</p>
+                                      </div>
+                                      <ArrowRight size={13} className="hidden sm:block text-amber-500" />
+                                      <div className="rounded-md bg-amber-50/70 border border-amber-200/70 px-2.5 py-1.5">
+                                        <span className="text-[9px] font-bold uppercase text-amber-700 block">To</span>
+                                        <p className="font-semibold text-slate-800 leading-snug">{lg.to || "—"}</p>
+                                      </div>
                                     </div>
                                   </div>
                                 </div>
                               ))}
                             </div>
                           ) : (
-                          <>
-                            <div className="bg-slate-50 rounded-lg p-2.5">
-                              <span className="text-[10px] font-bold uppercase text-slate-400">Sector</span>
-                              <p className="font-semibold text-slate-800 mt-0.5">
-                                {d.from || "—"} → {d.to || "—"}
-                              </p>
+                          <div className="col-span-full space-y-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-2">
+                              <div className="rounded-lg bg-cyan-50/60 border border-cyan-200/70 p-2.5">
+                                <span className="text-[10px] font-bold uppercase text-cyan-700 block">From</span>
+                                <p className="font-semibold text-slate-800 mt-0.5 leading-snug">{d.from || "—"}</p>
+                              </div>
+                              <ArrowRight size={14} className="hidden sm:block text-amber-500" />
+                              <div className="rounded-lg bg-amber-50/70 border border-amber-200/70 p-2.5">
+                                <span className="text-[10px] font-bold uppercase text-amber-700 block">To</span>
+                                <p className="font-semibold text-slate-800 mt-0.5 leading-snug">{d.to || "—"}</p>
+                              </div>
                             </div>
-                            <div className="bg-slate-50 rounded-lg p-2.5">
-                              <span className="text-[10px] font-bold uppercase text-slate-400">Timing</span>
-                              <p className="font-semibold text-slate-800 mt-0.5">{d.schedule || "—"}</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div className="bg-slate-50 rounded-lg p-2.5">
+                                <span className="text-[10px] font-bold uppercase text-slate-400">Timing</span>
+                                <p className="font-semibold text-slate-800 mt-0.5">{d.schedule || "—"}</p>
+                              </div>
+                              <div className="bg-slate-50 rounded-lg p-2.5">
+                                <span className="text-[10px] font-bold uppercase text-slate-400">Baggage &amp; Seats</span>
+                                <p className="font-semibold text-slate-800 mt-0.5">
+                                  {[d.baggage, d.seats ? `Seats: ${d.seats}` : ""].filter(Boolean).join(" · ") || "As per ticket"}
+                                </p>
+                              </div>
                             </div>
-                            <div className="bg-slate-50 rounded-lg p-2.5">
-                              <span className="text-[10px] font-bold uppercase text-slate-400">Baggage &amp; Seats</span>
-                              <p className="font-semibold text-slate-800 mt-0.5">
-                                {[d.baggage, d.seats ? `Seats: ${d.seats}` : ""].filter(Boolean).join(" · ") || "As per ticket"}
-                              </p>
-                            </div>
-                          </>
+                          </div>
                           )
                         )}
 

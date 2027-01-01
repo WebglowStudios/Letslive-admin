@@ -21,6 +21,37 @@ import {
 import { AirlineLogoBadge } from "./airlineLogos";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
+function parseAirportEndpoint(rawVal?: string): { cityOnly: string; cityCode: string; airportName: string } {
+  const raw = String(rawVal || "").trim();
+  if (!raw) return { cityOnly: "—", cityCode: "—", airportName: "" };
+  const commaIdx = raw.indexOf(",");
+  let cityPart = raw;
+  let airportName = "";
+  if (commaIdx > -1) {
+    airportName = raw.slice(0, commaIdx).trim();
+    cityPart = raw.slice(commaIdx + 1).trim() || raw;
+  }
+  const codeMatch = cityPart.match(/^(.+?)\s*\(([A-Za-z0-9]{2,6})\)$/);
+  if (codeMatch) {
+    const place = codeMatch[1].trim();
+    const code = codeMatch[2].toUpperCase();
+    if (!airportName && /\b(airport|aerodrome|heliport)\b/i.test(place)) {
+      airportName = place;
+      const shortCity = place.replace(/\s+(international\s+)?(airport|aerodrome|heliport).*$/i, "").trim() || place;
+      return { cityOnly: shortCity, cityCode: `${shortCity} - ${code}`, airportName };
+    }
+    return { cityOnly: place, cityCode: `${place} - ${code}`, airportName };
+  }
+  return { cityOnly: cityPart, cityCode: cityPart, airportName };
+}
+
+function fmtShortDayDate(rawDate?: string): string {
+  if (!rawDate) return "";
+  const dt = new Date(rawDate);
+  if (isNaN(dt.getTime())) return "";
+  return dt.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+}
+
 function fmtPerPax(total: number, pax: number): string {
   const perPax = pax > 0 ? total / pax : total;
   const isWhole = Math.abs(perPax - Math.round(perPax)) < 0.01;
@@ -218,7 +249,6 @@ export function MicroQuotationCard({ booking }: { booking: MicroBookingRecord })
                           {Array.isArray((d as any).legs) && (d as any).legs.length > 1 ? (
                             <div className="space-y-2">
                               {((d as any).legs as any[]).map((lg, lIdx) => {
-                                const segSched = [lg.departureTime || lg.departure, lg.arrivalTime || lg.arrival].filter(Boolean).join(" → ");
                                 const layoverTxt = lIdx > 0 ? (lg.layoverNote || lg.notes || "") : "";
                                 return (
                                   <div key={lIdx} className="space-y-2">
@@ -241,48 +271,90 @@ export function MicroQuotationCard({ booking }: { booking: MicroBookingRecord })
                                           Segment {lIdx + 1}{lg.duration ? ` · ${lg.duration}` : ""}
                                         </span>
                                       </div>
-                                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                        <div>
-                                          <span className="text-[10px] font-bold uppercase text-slate-400 block">From</span>
-                                          <span className="font-semibold text-slate-800">{lg.from || "—"}</span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[10px] font-bold uppercase text-slate-400 block">To</span>
-                                          <span className="font-semibold text-slate-800">{lg.to || "—"}</span>
-                                        </div>
-                                        <div>
-                                          <span className="text-[10px] font-bold uppercase text-slate-400 block">Timing</span>
-                                          <span className="font-semibold text-slate-800">{segSched || "As per e-ticket"}</span>
-                                        </div>
-                                      </div>
+                                      {(() => {
+                                        const orig = parseAirportEndpoint(lg.from);
+                                        const dest = parseAirportEndpoint(lg.to);
+                                        const depStr = lg.departureTime || lg.departure || "";
+                                        const arrStr = lg.arrivalTime || lg.arrival || "";
+                                        const segDate = fmtShortDayDate(lg.date || srv.serviceDate);
+                                        return (
+                                          <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.2fr)_auto_minmax(0,1.2fr)] gap-3 items-center pt-1">
+                                            <div className="min-w-0">
+                                              <p className="font-bold text-slate-800 text-xs">{orig.cityCode}</p>
+                                              <p className="text-slate-600 text-xs mt-0.5">
+                                                {depStr && <strong className="text-sm font-extrabold text-slate-900">{depStr}</strong>}
+                                                {segDate ? (depStr ? `, ${segDate}` : segDate) : ""}
+                                              </p>
+                                              {orig.airportName && (
+                                                <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{orig.airportName}</p>
+                                              )}
+                                            </div>
+                                            <div className="flex flex-col items-center justify-center px-2">
+                                              <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap">
+                                                {lg.duration || "Connecting"}
+                                              </span>
+                                              <div className="w-16 h-0.5 bg-slate-300 rounded mt-1" />
+                                            </div>
+                                            <div className="min-w-0">
+                                              <p className="font-bold text-slate-800 text-xs">{dest.cityCode}</p>
+                                              <p className="text-slate-600 text-xs mt-0.5">
+                                                {arrStr && <strong className="text-sm font-extrabold text-slate-900">{arrStr}</strong>}
+                                                {segDate ? (arrStr ? `, ${segDate}` : segDate) : ""}
+                                              </p>
+                                              {dest.airportName && (
+                                                <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{dest.airportName}</p>
+                                              )}
+                                            </div>
+                                          </div>
+                                        );
+                                      })()}
                                     </div>
                                   </div>
                                 );
                               })}
                             </div>
                           ) : (
-                            <div className="bg-white rounded-lg border border-slate-200/80 p-3 space-y-2">
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                <div>
-                                  <span className="text-[10px] font-bold uppercase text-slate-400 block">From</span>
-                                  <span className="font-semibold text-slate-800">{d.from || "—"}</span>
-                                </div>
-                                <div>
-                                  <span className="text-[10px] font-bold uppercase text-slate-400 block">To</span>
-                                  <span className="font-semibold text-slate-800">{d.to || "—"}</span>
-                                </div>
-                              </div>
-                              {(d.schedule || d.duration || (d.layover && (!d.stops || /non[\s-]*stop|direct/i.test(String(d.stops))))) && (
-                                <div className="pt-1.5 border-t border-slate-100 text-slate-700">
-                                  <span className="font-semibold text-slate-500">Timing: </span>
-                                  <span className="font-medium">
-                                    {d.schedule || "As per schedule"}
-                                    {(d.duration || ((!d.stops || /non[\s-]*stop|direct/i.test(String(d.stops))) ? d.layover : ""))
-                                      ? ` (${d.duration || d.layover})`
-                                      : ""}
-                                  </span>
-                                </div>
-                              )}
+                            <div className="bg-white rounded-lg border border-slate-200/80 p-3.5 space-y-2.5">
+                              {(() => {
+                                const orig = parseAirportEndpoint(d.from);
+                                const dest = parseAirportEndpoint(d.to);
+                                const parts = String(d.schedule || "").split("→").map((x: string) => x.trim());
+                                const depStr = d.departure || parts[0] || "";
+                                const arrStr = d.arrival || parts[1] || "";
+                                const isDirect = !d.stops || /non[\s-]*stop|direct/i.test(String(d.stops));
+                                const durStr = d.duration || (isDirect ? d.layover : "");
+                                const srvDate = fmtShortDayDate(srv.serviceDate);
+                                return (
+                                  <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.2fr)_auto_minmax(0,1.2fr)] gap-3 items-center">
+                                    <div className="min-w-0">
+                                      <p className="font-bold text-slate-800 text-xs">{orig.cityCode}</p>
+                                      <p className="text-slate-600 text-xs mt-0.5">
+                                        {depStr && <strong className="text-base font-extrabold text-slate-900">{depStr}</strong>}
+                                        {srvDate ? (depStr ? `, ${srvDate}` : srvDate) : ""}
+                                      </p>
+                                      {orig.airportName && (
+                                        <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{orig.airportName}</p>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-col items-center justify-center px-2">
+                                      <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap">
+                                        {durStr || "Direct"}
+                                      </span>
+                                      <div className="w-16 h-0.5 bg-slate-300 rounded mt-1" />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="font-bold text-slate-800 text-xs">{dest.cityCode}</p>
+                                      <p className="text-slate-600 text-xs mt-0.5">
+                                        {arrStr && <strong className="text-base font-extrabold text-slate-900">{arrStr}</strong>}
+                                        {srvDate ? (arrStr ? `, ${srvDate}` : srvDate) : ""}
+                                      </p>
+                                      {dest.airportName && (
+                                        <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{dest.airportName}</p>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })()}
                               {d.layover && d.stops && !/non[\s-]*stop|direct/i.test(String(d.stops)) && (
                                 <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]">
                                   <RefreshCw size={12} className="shrink-0 text-amber-600" />

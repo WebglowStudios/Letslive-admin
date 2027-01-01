@@ -286,6 +286,7 @@ export default function OperationsPage() {
       op.operationId.toLowerCase().includes(q) ||
       (op.customers ? op.customers.some((c: any) => c.name.toLowerCase().includes(q)) : op.customer?.name?.toLowerCase().includes(q)) ||
       op.destination.toLowerCase().includes(q) ||
+      (op.microMeta?.title ? op.microMeta.title.toLowerCase().includes(q) : false) ||
       (op.pnrs ? op.pnrs.some((p) => p.pnr.toLowerCase().includes(q)) : false)
     );
   });
@@ -822,7 +823,20 @@ export default function OperationsPage() {
                           </>
                         )}
                       </td>
-                      <td className="px-5 py-4 text-sm text-slate-600">{op.destination}</td>
+                      <td className="px-5 py-4 text-sm text-slate-600">
+                        {op.operationCategory === "micro" && op.microMeta?.title ? (
+                          <div>
+                            <p className="font-medium text-slate-800 line-clamp-2" title={op.microMeta.title}>
+                              {op.microMeta.title}
+                            </p>
+                            {op.destination && op.destination.trim() !== op.microMeta.title.trim() && (
+                              <p className="text-[11px] text-slate-400 mt-0.5">{op.destination}</p>
+                            )}
+                          </div>
+                        ) : (
+                          op.destination
+                        )}
+                      </td>
                       <td className="px-5 py-4 text-sm text-slate-500">
                         <div className="whitespace-nowrap">{op.travelDates?.start ? formatDate(op.travelDates.start) : "—"}</div>
                         {urgency && (

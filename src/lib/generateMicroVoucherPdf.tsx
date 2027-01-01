@@ -236,8 +236,11 @@ const MicroServiceVoucherDocument = ({
   const insurances = scopedServices.filter((x) => x.serviceType === "insurance");
   const otherServices = scopedServices.filter((x) => x.serviceType === "other");
 
-  const docTitle = isSingleSubVoucher ? scopedServices[0].title : booking.title;
-  const displayAmount = isSingleSubVoucher ? scopedServices[0].sellingPrice : fin.sellingTotal;
+  const pdfSafe = (text?: string) => String(text || "").replace(/\s*→\s*/g, " - ");
+  const docTitle = pdfSafe(isSingleSubVoucher ? scopedServices[0].title : booking.title);
+  const hasScopedAmount = isSingleSubVoucher && (Number(scopedServices[0].sellingPrice) || 0) > 0;
+  const showBookingTotalsBreakdown = !isSingleSubVoucher || !hasScopedAmount;
+  const displayAmount = hasScopedAmount ? Number(scopedServices[0].sellingPrice) : fin.sellingTotal;
 
   const paxInfo = getMicroPaxBreakdown(booking);
   const paxSummary = paxInfo.summary;
@@ -384,10 +387,10 @@ const MicroServiceVoucherDocument = ({
             {/* Payment Row */}
             <View style={s.cardRow}>
               <View style={s.cardCol}>
-                <Text style={s.cardLabel}>{isSingleSubVoucher ? "Service Amount" : "Total Amount"}</Text>
+                <Text style={s.cardLabel}>{hasScopedAmount ? "Service Amount" : "Total Amount"}</Text>
                 <Text style={s.cardValue}>Rs. {Math.round(displayAmount).toLocaleString("en-IN")}</Text>
               </View>
-              {!isSingleSubVoucher && (
+              {showBookingTotalsBreakdown && (
                 <>
                   <View style={s.cardCol}>
                     <Text style={s.cardLabel}>Paid Amount</Text>
@@ -482,8 +485,8 @@ const MicroServiceVoucherDocument = ({
               <Icon d={ICONS.flight} color={C.gn3} size={13} />
               <Text style={s.sectionTitle}>FLIGHT SCHEDULE &amp; E-TICKETS</Text>
             </View>
-            <View style={{ gap: 8 }}>
-              {flights.map((srv) => {
+            <View style={{ gap: 10 }}>
+              {flights.map((srv, fIdx) => {
                 const d = srv.details || {};
                 const flLegs: any[] = Array.isArray((d as any).legs) && (d as any).legs.length > 1
                   ? (d as any).legs
@@ -496,15 +499,71 @@ const MicroServiceVoucherDocument = ({
                       arrivalTime: d.arrival,
                       duration: d.duration,
                     }];
+                const isMultiStop = flLegs.length > 1;
+                const compactEndpoint = (val?: string) => {
+                  const s = String(val || "").trim();
+                  if (!s) return "—";
+                  const commaIdx = s.indexOf(",");
+                  if (commaIdx > -1 && s.length > 26) {
+                    const afterComma = s.slice(commaIdx + 1).trim();
+                    if (afterComma) return afterComma;
+                  }
+                  return s;
+                };
+                const originLabel = compactEndpoint(isMultiStop ? (flLegs[0]?.from || d.from) : d.from);
+                const destLabel = compactEndpoint(isMultiStop ? (flLegs[flLegs.length - 1]?.to || d.to) : d.to);
+                const stopsLabel = isMultiStop ? `${flLegs.length - 1} Stop${flLegs.length - 1 > 1 ? "s" : ""}` : (d.stops || "Non Stop");
                 return (
-                  <View key={srv.id} style={{ gap: 6 }}>
+                  <View
+                    key={srv.id}
+                    style={{
+                      borderWidth: 1,
+                      borderColor: "#99d5df",
+                      borderRadius: 8,
+                      backgroundColor: "#f8fcfd",
+                      padding: 8,
+                      gap: 6,
+                    }}
+                  >
+                    <View
+                      wrap={false}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                        paddingBottom: 5,
+                        borderBottomWidth: 1,
+                        borderBottomColor: C.line,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+                        <View style={{ backgroundColor: C.gn, borderRadius: 4, paddingVertical: 2, paddingHorizontal: 6 }}>
+                          <Text style={{ fontSize: 7, fontFamily: "Helvetica-Bold", color: C.white }}>
+                            {`FLIGHT ${fIdx + 1}`}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, flex: 1 }}>
+                          {`${originLabel} to ${destLabel}`}
+                        </Text>
+                      </View>
+                      <View style={{ backgroundColor: isMultiStop ? C.cuLight : C.iv2, borderWidth: 1, borderColor: isMultiStop ? "#f5e3c8" : "#bce3ea", borderRadius: 4, paddingVertical: 2, paddingHorizontal: 6 }}>
+                        <Text style={{ fontSize: 7, fontFamily: "Helvetica-Bold", color: isMultiStop ? "#92400e" : C.gn2 }}>
+                          {`${stopsLabel}${d.duration ? ` · ${d.duration}` : ""}`}
+                        </Text>
+                      </View>
+                    </View>
                     {flLegs.map((lg, li) => {
                       const segAirline = lg.airline || d.airline;
                       const segFlightNo = lg.flightNumber || (li === 0 ? d.flightNumber : "");
                       const brand = resolveAirlineBrand(segAirline, segFlightNo, srv.logoUrl);
                       const segDep = lg.departureTime || lg.departure || (li === 0 ? d.departure : "");
                       const segArr = lg.arrivalTime || lg.arrival || (li === 0 ? d.arrival : "");
-                      const segSched = [segDep, segArr].filter(Boolean).join(" → ") || (flLegs.length === 1 ? d.schedule : "") || formatDateSafe(lg.date || srv.serviceDate);
+                      const segSched = pdfSafe(
+                        [segDep, segArr].filter(Boolean).join(" - ") ||
+                          (flLegs.length === 1 ? d.schedule : "") ||
+                          formatDateSafe(lg.date || srv.serviceDate)
+                      );
                       const layTxt = li > 0 ? (lg.layoverNote || lg.notes || `Layover at ${lg.from || "Transit"} · Change of planes`) : "";
                       return (
                         <React.Fragment key={`${srv.id}-${li}`}>

@@ -2607,7 +2607,12 @@ export default function OperationDetailPage() {
               )}
               <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold capitalize ${op.status === "completed" ? "bg-emerald-100 text-emerald-700" : op.status === "planning" ? "bg-blue-100 text-blue-700" : op.status === "vendor-confirmed" ? "bg-teal-100 text-teal-700" : op.status === "ready-to-go" ? "bg-lime-100 text-lime-800" : op.status === "booked" ? "bg-cyan-100 text-cyan-700" : op.status === "cancelled" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>{op.status.replace(/-/g, " ")}</span>
             </div>
-            <p className="text-xs text-slate-400">{displayCustomerName} | {op.destination} | {displayPax} pax</p>
+            <p className="text-xs text-slate-400">
+              {isMicroOp && op.microMeta?.title && op.microMeta.title.trim() !== op.destination?.trim()
+                ? `${op.microMeta.title} · `
+                : ""}
+              {displayCustomerName} | {op.destination} | {displayPax} pax
+            </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {isMicroOp && microClientUrl && (
@@ -2829,10 +2834,37 @@ export default function OperationDetailPage() {
                 {(() => {
                   const websiteBaseUrl = getWebsiteBaseUrl(op.booking?.brand, op.booking?.bookingId, op.operationId);
                   const pkg = op.booking?.package || op.package;
-                  if (!op.booking && !pkg) return null;
+                  const microTitle = isMicroOp ? (op.microMeta?.title || op.destination || op.operationId) : "";
+                  if (!op.booking && !pkg && !isMicroOp) return null;
 
                   return (
                     <div className="mt-3 pt-3 border-t border-slate-100 space-y-1">
+                      {isMicroOp && !pkg && (
+                        <div className="space-y-1.5">
+                          <p className="text-xs text-slate-500">
+                            Booking Title:{" "}
+                            <span className="font-semibold text-slate-800">{microTitle}</span>
+                          </p>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {microClientUrl && (
+                              <a
+                                href={microClientUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[10px] text-emerald-600 hover:underline bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded flex items-center gap-1 font-medium"
+                              >
+                                Visit
+                              </a>
+                            )}
+                            <Link
+                              href={`/micro-bookings/${op._id}/edit`}
+                              className="text-[10px] text-blue-600 hover:underline bg-blue-50 border border-blue-100 px-2 py-0.5 rounded flex items-center gap-1 font-medium"
+                            >
+                              Edit
+                            </Link>
+                          </div>
+                        </div>
+                      )}
                       {op.booking && (
                         <p className="text-xs text-slate-500">
                           Booking: <Link href={`/bookings/${op.booking._id}`} className="font-semibold text-slate-700 hover:text-cyan-600">{op.booking.bookingId}</Link>
