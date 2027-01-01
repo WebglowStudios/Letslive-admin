@@ -1284,9 +1284,16 @@ export default function PerformancePage() {
 
           {/* Recent Operations Activity Table */}
           <div className="bg-white border border-slate-100 rounded-2xl shadow-sm p-6">
-            <h2 className="text-lg font-bold text-slate-800 mb-4">
-              Recent Converted Operations ({getTimeframeLabel()})
-            </h2>
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <h2 className="text-lg font-bold text-slate-800">
+                Recent Converted Operations ({getTimeframeLabel()})
+              </h2>
+              {Array.isArray(data?.recentActivity) && (
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                  {data.recentActivity.length} {data.recentActivity.length === 1 ? "Booking" : "Bookings"}
+                </span>
+              )}
+            </div>
             {data?.recentActivity?.length === 0 ? (
               <p className="text-sm text-slate-500">No operations closed during this timeframe.</p>
             ) : (

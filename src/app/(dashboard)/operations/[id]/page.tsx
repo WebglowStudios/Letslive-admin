@@ -17,7 +17,7 @@ import { MicroVoucherPreviewCard, ServiceIcon } from "@/components/micro-booking
 import { SERVICE_CONFIG } from "@/components/micro-bookings/mockData";
 import { operationToMicroRecord } from "@/lib/microMapper";
 import { buildInstallmentWhatsAppUrl, buildMicroWhatsAppUrl } from "@/lib/clientPayLink";
-import { AirlineLogoBadge } from "@/components/micro-bookings/airlineLogos";
+import { AirlineLogoBadge, AirlineLogoPicker, syncCustomAirlinesFromServer } from "@/components/micro-bookings/airlineLogos";
 
 interface VendorPaymentEntry {
   _id?: string;
@@ -33,6 +33,7 @@ interface Transport {
   title: string;
   airline?: string;
   flightNumber?: string;
+  logoUrl?: string;
   pnr?: string;
   vendorName: string;
   vendorContact: string;
@@ -1002,7 +1003,10 @@ export default function OperationDetailPage() {
       setVendorList(vRes?.data || []);
     } catch { } finally { setLoading(false); }
   }, [id]);
-  useEffect(() => { fetchAll(); }, [fetchAll]);
+  useEffect(() => {
+    fetchAll();
+    syncCustomAirlinesFromServer();
+  }, [fetchAll]);
 
   // Fetch ops staff list for assignment
   useEffect(() => {
@@ -3690,7 +3694,7 @@ export default function OperationDetailPage() {
                         <AirlineLogoBadge
                           airline={t.airline || t.legs?.[0]?.airline}
                           flightNumber={t.flightNumber || t.legs?.[0]?.flightNumber}
-                          logoUrl={(t as any).logoUrl}
+                          logoUrl={(t as any).logoUrl || (t as any).details?.logoUrl || (t.legs?.[0] as any)?.logoUrl}
                           size="sm"
                         />
                       )}
@@ -3751,6 +3755,42 @@ export default function OperationDetailPage() {
                           </div>
                         </div>
                       </div>
+                      {(t.type === "flight" || !t.type) && (
+                        <div>
+                          <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Airline Brand &amp; Logo</p>
+                          <AirlineLogoPicker
+                            airline={t.airline || t.legs?.[0]?.airline}
+                            flightNumber={t.flightNumber || t.legs?.[0]?.flightNumber}
+                            logoUrl={(t as any).logoUrl || (t as any).details?.logoUrl}
+                            onSelect={(patch) => {
+                              setTransports((prev) => {
+                                const u = [...prev];
+                                const cur = u[idx];
+                                if (!cur) return prev;
+                                const updatedLegs = Array.isArray(cur.legs)
+                                  ? cur.legs.map((lg: any, li: number) =>
+                                      li === 0
+                                        ? {
+                                            ...lg,
+                                            airline: patch.airline || lg.airline,
+                                            ...(patch.flightNumber && !lg.flightNumber ? { flightNumber: patch.flightNumber } : {}),
+                                          }
+                                        : lg
+                                    )
+                                  : cur.legs;
+                                u[idx] = {
+                                  ...cur,
+                                  airline: patch.airline,
+                                  ...(patch.flightNumber && !cur.flightNumber ? { flightNumber: patch.flightNumber } : {}),
+                                  ...(patch.logoUrl !== undefined ? { logoUrl: patch.logoUrl } : {}),
+                                  legs: updatedLegs,
+                                };
+                                return u;
+                              });
+                            }}
+                          />
+                        </div>
+                      )}
                       <div>
                         <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-2">Vendor / Operator</p>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">

@@ -214,18 +214,22 @@ const s = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 14,
   },
   headerBrand: {
     fontSize: 7.5,
     fontFamily: "Helvetica-Bold",
     color: C.gn2,
     letterSpacing: 2.5,
+    flexShrink: 0,
   },
   headerSection: {
     fontSize: 7,
     fontFamily: "Helvetica-Bold",
     color: C.ink3,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
+    flex: 1,
+    textAlign: "right",
   },
 
   // Header Cover
@@ -281,6 +285,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
     paddingBottom: 7,
     marginBottom: 7,
     borderBottomWidth: 1,
@@ -307,6 +312,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    flexShrink: 0,
   },
   flightDatePill: {
     backgroundColor: C.iv,
@@ -783,19 +789,28 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
         <View
           fixed
           style={s.pageHeader}
-          render={({ pageNumber }) =>
-            pageNumber > 1 ? (
+          render={({ pageNumber }) => {
+            if (pageNumber <= 1) return null;
+            const safeHeaderDest = String(destination || "")
+              .replace(/\s*→\s*/g, " - ")
+              .toUpperCase()
+              .trim();
+            const compactHeaderDest =
+              safeHeaderDest.length > 48
+                ? `${safeHeaderDest.slice(0, 45).trim()}...`
+                : safeHeaderDest;
+            return (
               <View style={s.pageHeaderInner}>
                 <View style={s.headerLine} />
                 <View style={s.headerRow}>
                   <Text style={s.headerBrand}>LETS LIVE TOURS</Text>
                   <Text style={s.headerSection}>
-                    TRIP VOUCHER & ITINERARY — {destination.toUpperCase()}
+                    TRIP VOUCHER &amp; ITINERARY — {compactHeaderDest}
                   </Text>
                 </View>
               </View>
-            ) : null
-          }
+            );
+          }}
         />
 
         {/* Header Block */}
@@ -808,7 +823,18 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
         {/* Overlapping Card */}
         <View style={s.cardWrapper}>
           <View style={s.mainCard}>
-            <Text style={s.destinationTitle}>{destination}</Text>
+            <Text
+              style={[
+                s.destinationTitle,
+                String(destination || "").length > 48
+                  ? { fontSize: 15, letterSpacing: 1, lineHeight: 1.35, marginBottom: 14 }
+                  : String(destination || "").length > 26
+                    ? { fontSize: 20, letterSpacing: 2, lineHeight: 1.25, marginBottom: 16 }
+                    : {},
+              ]}
+            >
+              {String(destination || "").replace(/\s*→\s*/g, " - ")}
+            </Text>
             {(isInternational || flightsIncluded !== undefined || trainsIncluded !== undefined) && (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: -4, marginBottom: 12 }}>
                   {isInternational && (
@@ -980,7 +1006,7 @@ const VoucherDocument = ({ data }: { data: VoucherData }) => {
                         logoUrl={f.logoUrl}
                         size={28}
                       />
-                      <View>
+                      <View style={{ flex: 1 }}>
                         <Text style={s.flightAirlineName}>{airlineName}</Text>
                         <Text style={s.flightNumberSub}>
                           {flightNo ? `Flight ${flightNo}` : "Scheduled Flight"}

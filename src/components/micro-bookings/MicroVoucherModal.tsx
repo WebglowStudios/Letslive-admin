@@ -46,6 +46,47 @@ import { generateMicroInvoicePdf } from "@/lib/generateMicroInvoicePdf";
 import { generateMicroQuotationPdf } from "@/lib/generateMicroQuotationPdf";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
+function parseVoucherAirportEndpoint(rawVal?: string): { cityOnly: string; cityCode: string; airportName: string } {
+  const raw = String(rawVal || "").trim();
+  if (!raw) return { cityOnly: "—", cityCode: "—", airportName: "" };
+  const commaIdx = raw.indexOf(",");
+  let cityPart = raw;
+  let airportName = "";
+  if (commaIdx > -1) {
+    airportName = raw.slice(0, commaIdx).trim();
+    cityPart = raw.slice(commaIdx + 1).trim() || raw;
+  }
+  const codeMatch = cityPart.match(/^(.+?)\s*\(([A-Za-z0-9]{2,6})\)$/);
+  if (codeMatch) {
+    const place = codeMatch[1].trim();
+    const code = codeMatch[2].toUpperCase();
+    if (!airportName && /\b(airport|aerodrome|heliport)\b/i.test(place)) {
+      airportName = place;
+      const shortCity = place.replace(/\s+(international\s+)?(airport|aerodrome|heliport).*$/i, "").trim() || place;
+      return { cityOnly: shortCity, cityCode: `${shortCity} - ${code}`, airportName };
+    }
+    return { cityOnly: place, cityCode: `${place} - ${code}`, airportName };
+  }
+  return { cityOnly: cityPart, cityCode: cityPart, airportName };
+}
+
+function fmtVoucherDayDate(rawDate?: string): string {
+  if (!rawDate) return "";
+  const dt = new Date(rawDate);
+  if (isNaN(dt.getTime())) return "";
+  return dt.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+}
+
+function fmtVoucherDuration(raw?: string): string {
+  const s = String(raw || "").trim();
+  if (!s) return "Direct";
+  const m = s.match(/^(\d{1,2})\s*h(?:\s*(\d{1,2})\s*m)?$/i);
+  if (!m) return s;
+  const hh = String(Number(m[1])).padStart(2, "0");
+  const mm = m[2] !== undefined ? ` ${String(Number(m[2])).padStart(2, "0")} m` : "";
+  return `${hh} h${mm}`;
+}
+
 export function ServiceIcon({ type, size = 16 }: { type: MicroServiceType; size?: number }) {
   switch (type) {
     case "flight":
@@ -486,12 +527,13 @@ export function MicroVoucherPreviewCard({
 
                     <div className="p-3.5 space-y-3">
                       {legsToRender.map((lg, lIdx) => {
-                        const segDep = lg.departureTime || lg.departure || (lIdx === 0 ? d.departure : "");
-                        const segArr = lg.arrivalTime || lg.arrival || (lIdx === 0 ? d.arrival : "");
-                        const segSched =
-                          [segDep, segArr].filter(Boolean).join(" → ") ||
-                          (!isMultiStop ? d.schedule : "") ||
-                          formatDate(lg.date || srv.serviceDate);
+                        const parts = String(!isMultiStop ? d.schedule || "" : "").split("→").map((x: string) => x.trim());
+                        const segDep = lg.departureTime || lg.departure || (lIdx === 0 ? d.departure || parts[0] || "" : "");
+                        const segArr = lg.arrivalTime || lg.arrival || (lIdx === 0 ? d.arrival || parts[1] || "" : "");
+                        const segDate = fmtVoucherDayDate(lg.date || srv.serviceDate);
+                        const orig = parseVoucherAirportEndpoint(lg.from);
+                        const dest = parseVoucherAirportEndpoint(lg.to);
+                        const segDur = lg.duration || (!isMultiStop ? d.duration : "");
                         const segBaggage = [d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass]
                           .filter(Boolean)
                           .join(" · ");
@@ -506,10 +548,10 @@ export function MicroVoucherPreviewCard({
                               </div>
                             )}
                             <div
-                              className="rounded-lg p-3 space-y-2.5"
+                              className="rounded-lg p-3.5 space-y-2.5"
                               style={{ border: "1px solid #e2eff2", backgroundColor: "#ffffff" }}
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-2 pb-2" style={{ borderBottom: "1px solid #eef6f8" }}>
+                              <div className="grid grid-cols-1 md:grid-cols-[minmax(120px,auto)_minmax(0,1.35fr)_minmax(76px,auto)_minmax(0,1.35fr)] items-start gap-3">
                                 <div className="font-bold text-xs" style={{ color: "#0a1a1f" }}>
                                   <AirlineLogoBadge
                                     airline={lg.airline || d.airline}
@@ -519,66 +561,42 @@ export function MicroVoucherPreviewCard({
                                     showName
                                   />
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                                  {segSched && (
-                                    <span
-                                      className="px-2 py-0.5 rounded font-semibold"
-                                      style={{ backgroundColor: "#f0fafa", border: "1px solid #d4ecf0", color: "#004d5e" }}
-                                    >
-                                      {segSched}
-                                    </span>
+
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-slate-800">{orig.cityCode}</p>
+                                  <p className="text-xs text-slate-700 mt-0.5 whitespace-nowrap">
+                                    {segDep && <strong className="text-sm font-extrabold text-slate-900">{segDep}</strong>}
+                                    {segDate ? (segDep ? `, ${segDate}` : segDate) : ""}
+                                  </p>
+                                  {orig.airportName && (
+                                    <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{orig.airportName}</p>
                                   )}
-                                  {segBaggage && (
-                                    <span className="text-slate-600 font-medium">{segBaggage}</span>
+                                </div>
+
+                                <div className="flex flex-col items-center justify-center pt-1.5 px-1">
+                                  <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap">
+                                    {fmtVoucherDuration(segDur)}
+                                  </span>
+                                  <div className="w-16 h-0.5 bg-slate-300 rounded mt-1" />
+                                </div>
+
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-slate-800">{dest.cityCode}</p>
+                                  <p className="text-xs text-slate-700 mt-0.5 whitespace-nowrap">
+                                    {segArr && <strong className="text-sm font-extrabold text-slate-900">{segArr}</strong>}
+                                    {segDate ? (segArr ? `, ${segDate}` : segDate) : ""}
+                                  </p>
+                                  {dest.airportName && (
+                                    <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{dest.airportName}</p>
                                   )}
                                 </div>
                               </div>
 
-                              <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-2.5">
-                                <div
-                                  className="rounded-lg px-3 py-2"
-                                  style={{ backgroundColor: "#f0fafa", border: "1px solid #cde7ec" }}
-                                >
-                                  <span
-                                    className="block text-[9px] font-extrabold uppercase tracking-widest"
-                                    style={{ color: "#4a7a85" }}
-                                  >
-                                    FROM
-                                  </span>
-                                  <p className="text-xs font-bold mt-0.5 leading-snug" style={{ color: "#004d5e" }}>
-                                    {lg.from || "—"}
-                                  </p>
-                                  {segDep && (
-                                    <p className="text-[11px] font-semibold mt-1" style={{ color: "#4a7a85" }}>
-                                      DEP: {segDep}
-                                    </p>
-                                  )}
+                              {segBaggage && (
+                                <div className="pt-2 border-t border-dashed border-slate-200 text-[11px] text-slate-600 font-medium">
+                                  {segBaggage}
                                 </div>
-
-                                <div className="hidden md:flex items-center justify-center px-1" style={{ color: "#F5A623" }}>
-                                  <ArrowRight size={16} />
-                                </div>
-
-                                <div
-                                  className="rounded-lg px-3 py-2"
-                                  style={{ backgroundColor: "#FEF3DC", border: "1px solid #f5e3c8" }}
-                                >
-                                  <span
-                                    className="block text-[9px] font-extrabold uppercase tracking-widest"
-                                    style={{ color: "#b45309" }}
-                                  >
-                                    TO
-                                  </span>
-                                  <p className="text-xs font-bold mt-0.5 leading-snug" style={{ color: "#004d5e" }}>
-                                    {lg.to || "—"}
-                                  </p>
-                                  {segArr && (
-                                    <p className="text-[11px] font-semibold mt-1" style={{ color: "#4a7a85" }}>
-                                      ARR: {segArr}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
+                              )}
                             </div>
                           </Fragment>
                         );

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { ImagePlus, Upload } from "lucide-react";
+import { api } from "@/lib/api";
 
 export interface AirlineBrandMeta {
   code: string;
@@ -251,17 +252,84 @@ export const POPULAR_AIRLINE_PRESETS = [
 ];
 
 const CUSTOM_AIRLINES_KEY = "letslive_micro_custom_airlines_v1";
+const customAirlineListeners = new Set<(items: AirlineBrandMeta[]) => void>();
+let airlineSyncPromise: Promise<AirlineBrandMeta[]> | null = null;
+
+function notifyCustomAirlineListeners(items: AirlineBrandMeta[]) {
+  customAirlineListeners.forEach((cb) => {
+    try {
+      cb(items);
+    } catch {}
+  });
+}
+
+export function subscribeCustomAirlines(cb: (items: AirlineBrandMeta[]) => void): () => void {
+  customAirlineListeners.add(cb);
+  return () => {
+    customAirlineListeners.delete(cb);
+  };
+}
 
 export function loadCustomAirlines(): AirlineBrandMeta[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.sessionStorage.getItem(CUSTOM_AIRLINES_KEY);
+    const raw =
+      window.localStorage.getItem(CUSTOM_AIRLINES_KEY) ||
+      window.sessionStorage.getItem(CUSTOM_AIRLINES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
+}
+
+export function hydrateCustomAirlines(serverItems: any[]): AirlineBrandMeta[] {
+  const existing = loadCustomAirlines();
+  const mergedMap = new Map<string, AirlineBrandMeta>();
+  const addEntry = (item: any) => {
+    if (!item?.name) return;
+    const key = String(item.name).trim().toLowerCase();
+    const normalized: AirlineBrandMeta = {
+      code: String(item.code || item.name.slice(0, 2)).trim().toUpperCase(),
+      name: String(item.name).trim(),
+      primaryColor: String(item.primaryColor || "#004d5e"),
+      accentColor: String(item.accentColor || "#F5A623"),
+      localImage: item.localImage || undefined,
+      aliases: Array.isArray(item.aliases)
+        ? item.aliases.map((a: any) => String(a || "").trim().toLowerCase()).filter(Boolean)
+        : [key],
+    };
+    const prev = mergedMap.get(key);
+    mergedMap.set(key, {
+      ...normalized,
+      localImage: normalized.localImage || prev?.localImage,
+    });
+  };
+  existing.forEach(addEntry);
+  (Array.isArray(serverItems) ? serverItems : []).forEach(addEntry);
+  const next = Array.from(mergedMap.values());
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(CUSTOM_AIRLINES_KEY, JSON.stringify(next));
+    } catch {}
+  }
+  notifyCustomAirlineListeners(next);
+  return next;
+}
+
+export async function syncCustomAirlinesFromServer(force = false): Promise<AirlineBrandMeta[]> {
+  if (typeof window === "undefined") return [];
+  if (!airlineSyncPromise || force) {
+    airlineSyncPromise = api
+      .get("/operations/custom-airlines")
+      .then((res) => {
+        const list = Array.isArray(res?.data) ? res.data : [];
+        return hydrateCustomAirlines(list);
+      })
+      .catch(() => loadCustomAirlines());
+  }
+  return airlineSyncPromise;
 }
 
 export function saveCustomAirline(airline: AirlineBrandMeta): AirlineBrandMeta[] {
@@ -272,9 +340,19 @@ export function saveCustomAirline(airline: AirlineBrandMeta): AirlineBrandMeta[]
   const next = [airline, ...filtered];
   if (typeof window !== "undefined") {
     try {
+      window.localStorage.setItem(CUSTOM_AIRLINES_KEY, JSON.stringify(next));
       window.sessionStorage.setItem(CUSTOM_AIRLINES_KEY, JSON.stringify(next));
     } catch {}
   }
+  notifyCustomAirlineListeners(next);
+  return next;
+}
+
+export async function saveCustomAirlineGlobally(airline: AirlineBrandMeta): Promise<AirlineBrandMeta[]> {
+  const next = saveCustomAirline(airline);
+  try {
+    await api.post("/operations/custom-airlines", airline);
+  } catch {}
   return next;
 }
 
@@ -301,26 +379,32 @@ export function resolveAirlineBrand(
   const prefixMatch = rawNum.match(/^([A-Z0-9]{2})[\s-]?\d+/);
   const iataPrefix = prefixMatch ? prefixMatch[1].toLowerCase() : "";
 
-  const catalog = getAllAirlines();
-  // Match longer names first ("Thai Vietjet Air" before "VietJet Air", "Air India Express" before "Air India")
-  const sorted = [...catalog].sort((a, b) => b.name.length - a.name.length);
+  const customList = loadCustomAirlines();
+  const findBestMatch = (pool: AirlineBrandMeta[]): AirlineBrandMeta | undefined => {
+    const sorted = [...pool].sort((a, b) => b.name.length - a.name.length);
+    if (rawName) {
+      const byName = sorted.find(
+        (item) =>
+          rawName.includes(item.name.toLowerCase()) ||
+          item.aliases.some((alias) => alias.length > 1 && rawName.split(/[\s\-()]+/).includes(alias))
+      );
+      if (byName) return byName;
+    }
+    if (iataPrefix) {
+      return pool.find(
+        (item) =>
+          item.code.toLowerCase() === iataPrefix ||
+          item.aliases.includes(iataPrefix)
+      );
+    }
+    return undefined;
+  };
 
-  let matched: AirlineBrandMeta | undefined;
-  if (rawName) {
-    matched = sorted.find(
-      (item) =>
-        rawName.includes(item.name.toLowerCase()) ||
-        item.aliases.some((alias) => alias.length > 1 && rawName.split(/[\s\-()]+/).includes(alias))
-    );
-  }
-
-  if (!matched && iataPrefix) {
-    matched = catalog.find(
-      (item) =>
-        item.code.toLowerCase() === iataPrefix ||
-        item.aliases.includes(iataPrefix)
-    );
-  }
+  // Prefer manually uploaded custom airlines (with logo image) before falling back to built-in catalog
+  const customWithImage = customList.filter((c) => Boolean(c.localImage));
+  const matched =
+    findBestMatch(customWithImage) ||
+    findBestMatch([...customList, ...AIRLINE_CATALOG]);
 
   if (matched) {
     return customLogoUrl
@@ -362,6 +446,12 @@ export function AirlineLogoBadge({
   size?: "sm" | "md" | "lg" | "xl";
   showName?: boolean;
 }) {
+  const [, setSyncTick] = useState(0);
+  useEffect(() => {
+    syncCustomAirlinesFromServer();
+    return subscribeCustomAirlines(() => setSyncTick((t) => t + 1));
+  }, []);
+
   const brand = resolveAirlineBrand(airline, flightNumber, logoUrl);
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -459,6 +549,12 @@ export function AirlineLogoPicker({
   const [newName, setNewName] = useState("");
   const [newCode, setNewCode] = useState("");
   const [newLogoUrl, setNewLogoUrl] = useState("");
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+
+  useEffect(() => {
+    syncCustomAirlinesFromServer().then(setCustomAirlines);
+    return subscribeCustomAirlines(setCustomAirlines);
+  }, []);
 
   return (
     <div className="rounded-xl border border-cyan-100 bg-cyan-50/40 p-3 space-y-2">
@@ -510,14 +606,32 @@ export function AirlineLogoPicker({
           </div>
           <div className="flex items-center justify-between gap-2">
             <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">
-              <Upload size={12} /> Upload Logo
+              <Upload size={12} /> {uploadingLogo ? "Uploading..." : "Upload Logo"}
               <input
                 type="file"
                 accept="image/*"
+                disabled={uploadingLogo}
                 className="hidden"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (!file) return;
+                  setUploadingLogo(true);
+                  try {
+                    const formData = new FormData();
+                    formData.append("image", file);
+                    const uploadRes = await api.post("/upload", formData, {
+                      headers: { "Content-Type": "multipart/form-data" },
+                    });
+                    const hostedUrl = uploadRes?.data?.url || uploadRes?.data?.imageUrl || uploadRes?.url;
+                    if (hostedUrl) {
+                      setNewLogoUrl(hostedUrl);
+                      return;
+                    }
+                  } catch {
+                    // fallback to local data URL if upload fails
+                  } finally {
+                    setUploadingLogo(false);
+                  }
                   const reader = new FileReader();
                   reader.onload = () => typeof reader.result === "string" && setNewLogoUrl(reader.result);
                   reader.readAsDataURL(file);
@@ -526,24 +640,25 @@ export function AirlineLogoPicker({
             </label>
             <button
               type="button"
-              onClick={() => {
+              disabled={uploadingLogo}
+              onClick={async () => {
                 const cleanName = newName.trim();
                 if (!cleanName) return;
                 const cleanCode = (newCode.trim() || cleanName.slice(0, 2)).toUpperCase();
-                setCustomAirlines(
-                  saveCustomAirline({
-                    name: cleanName,
-                    code: cleanCode,
-                    primaryColor: "#004d5e",
-                    accentColor: "#F5A623",
-                    localImage: newLogoUrl.trim() || undefined,
-                    aliases: [cleanName.toLowerCase(), cleanCode.toLowerCase()],
-                  })
-                );
-                onSelect({ airline: cleanName, logoUrl: newLogoUrl.trim() });
+                const cleanImg = newLogoUrl.trim();
+                const meta: AirlineBrandMeta = {
+                  name: cleanName,
+                  code: cleanCode,
+                  primaryColor: "#004d5e",
+                  accentColor: "#F5A623",
+                  localImage: cleanImg || undefined,
+                  aliases: [cleanName.toLowerCase(), cleanCode.toLowerCase()],
+                };
+                setCustomAirlines(await saveCustomAirlineGlobally(meta));
+                onSelect({ airline: cleanName, logoUrl: cleanImg });
                 setCreatorOpen(false);
               }}
-              className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold cursor-pointer disabled:opacity-60"
             >
               Save &amp; Apply
             </button>
@@ -560,7 +675,7 @@ export function AirlineLogoPicker({
               onSelect({
                 airline: preset.name,
                 flightNumber: !flightNumber ? `${preset.code} ` : undefined,
-                logoUrl: preset.localImage?.startsWith("data:") ? preset.localImage : "",
+                logoUrl: preset.localImage || "",
               });
             }}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${

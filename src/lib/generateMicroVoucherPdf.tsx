@@ -89,6 +89,51 @@ const formatDateSafe = (d?: string) => {
   }
 };
 
+function parsePdfAirportEndpoint(rawVal?: string): { cityOnly: string; cityCode: string; airportName: string } {
+  const raw = String(rawVal || "").trim();
+  if (!raw) return { cityOnly: "—", cityCode: "—", airportName: "" };
+  const commaIdx = raw.indexOf(",");
+  let cityPart = raw;
+  let airportName = "";
+  if (commaIdx > -1) {
+    airportName = raw.slice(0, commaIdx).trim();
+    cityPart = raw.slice(commaIdx + 1).trim() || raw;
+  }
+  const codeMatch = cityPart.match(/^(.+?)\s*\(([A-Za-z0-9]{2,6})\)$/);
+  if (codeMatch) {
+    const place = codeMatch[1].trim();
+    const code = codeMatch[2].toUpperCase();
+    if (!airportName && /\b(airport|aerodrome|heliport)\b/i.test(place)) {
+      airportName = place;
+      const shortCity = place.replace(/\s+(international\s+)?(airport|aerodrome|heliport).*$/i, "").trim() || place;
+      return { cityOnly: shortCity, cityCode: `${shortCity} - ${code}`, airportName };
+    }
+    return { cityOnly: place, cityCode: `${place} - ${code}`, airportName };
+  }
+  return { cityOnly: cityPart, cityCode: cityPart, airportName };
+}
+
+function fmtPdfShortDayDate(rawDate?: string): string {
+  if (!rawDate) return "";
+  try {
+    const dt = new Date(rawDate);
+    if (isNaN(dt.getTime())) return "";
+    return dt.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  } catch {
+    return "";
+  }
+}
+
+function fmtPdfMmtDuration(raw?: string): string {
+  const s = String(raw || "").trim();
+  if (!s) return "Direct";
+  const m = s.match(/^(\d{1,2})\s*h(?:\s*(\d{1,2})\s*m)?$/i);
+  if (!m) return s;
+  const hh = String(Number(m[1])).padStart(2, "0");
+  const mm = m[2] !== undefined ? ` ${String(Number(m[2])).padStart(2, "0")} m` : "";
+  return `${hh} h${mm}`;
+}
+
 const getLogoImg = (file = "logo.png") => {
   if (typeof window !== "undefined" && window.location?.origin) {
     return `${window.location.origin}/${file}`;
@@ -133,9 +178,10 @@ const s = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 14,
   },
-  headerBrand: { fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.gn2, letterSpacing: 2.5 },
-  headerSection: { fontSize: 7, fontFamily: "Helvetica-Bold", color: C.ink3, letterSpacing: 0.8 },
+  headerBrand: { fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.gn2, letterSpacing: 2.5, flexShrink: 0 },
+  headerSection: { fontSize: 7, fontFamily: "Helvetica-Bold", color: C.ink3, letterSpacing: 0.6, flex: 1, textAlign: "right" },
 
   headerBlock: {
     backgroundColor: C.gn,
@@ -252,19 +298,22 @@ const MicroServiceVoucherDocument = ({
         <View
           fixed
           style={s.pageHeader}
-          render={({ pageNumber }) =>
-            pageNumber > 1 ? (
+          render={({ pageNumber }) => {
+            if (pageNumber <= 1) return null;
+            const rawGuest = String(booking.guestName || "").toUpperCase().trim();
+            const compactGuest = rawGuest.length > 36 ? `${rawGuest.slice(0, 33).trim()}...` : rawGuest;
+            return (
               <View>
                 <View style={s.headerLine} />
                 <View style={s.headerRow}>
                   <Text style={s.headerBrand}>LETS LIVE TOURS</Text>
                   <Text style={s.headerSection}>
-                    SERVICE VOUCHER #{booking.id} — {booking.guestName.toUpperCase()}
+                    SERVICE VOUCHER #{booking.id}{compactGuest ? ` — ${compactGuest}` : ""}
                   </Text>
                 </View>
               </View>
-            ) : null
-          }
+            );
+          }}
         />
 
         {/* Teal Brand Header Block */}
@@ -653,29 +702,53 @@ const MicroServiceVoucherDocument = ({
                                     {segSched}
                                   </Text>
                                 </View>
-                                {(d.pnr || srv.referenceCode) ? (
+                                {(lg.pnr || d.pnr || srv.referenceCode) ? (
                                   <View style={{ backgroundColor: C.gn, borderWidth: 1, borderColor: C.gn, borderRadius: 4, paddingVertical: 2.5, paddingHorizontal: 7 }}>
                                     <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.white, letterSpacing: 0.6 }}>
-                                      PNR: {d.pnr || srv.referenceCode}
+                                      PNR: {lg.pnr || d.pnr || srv.referenceCode}
                                     </Text>
                                   </View>
                                 ) : null}
                               </View>
                             </View>
 
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                              <View style={{ flex: 1, backgroundColor: C.iv, borderWidth: 1, borderColor: "#cde7ec", borderRadius: 5, paddingVertical: 6, paddingHorizontal: 8 }}>
-                                <Text style={{ fontSize: 6, fontFamily: "Helvetica-Bold", color: C.ink4, letterSpacing: 1 }}>FROM</Text>
-                                <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, marginTop: 1.5 }}>{lg.from || "—"}</Text>
-                                {segDep ? <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink3, marginTop: 2 }}>DEP: {segDep}</Text> : null}
-                              </View>
-                              <Icon d={ICONS.arrowForward} color={C.cu} size={12} />
-                              <View style={{ flex: 1, backgroundColor: C.cuLight, borderWidth: 1, borderColor: "#f5e3c8", borderRadius: 5, paddingVertical: 6, paddingHorizontal: 8 }}>
-                                <Text style={{ fontSize: 6, fontFamily: "Helvetica-Bold", color: C.cu, letterSpacing: 1 }}>TO</Text>
-                                <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.gn, marginTop: 1.5 }}>{lg.to || "—"}</Text>
-                                {segArr ? <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink3, marginTop: 2 }}>ARR: {segArr}</Text> : null}
-                              </View>
-                            </View>
+                            {(() => {
+                              const schedParts = String(flLegs.length === 1 ? d.schedule || "" : "").split("→").map((x: string) => x.trim());
+                              const depDisp = segDep || schedParts[0] || "";
+                              const arrDisp = segArr || schedParts[1] || "";
+                              const segDayDate = fmtPdfShortDayDate(lg.date || srv.serviceDate);
+                              const orig = parsePdfAirportEndpoint(lg.from);
+                              const dest = parsePdfAirportEndpoint(lg.to);
+                              const durTxt = fmtPdfMmtDuration(lg.duration || (flLegs.length === 1 ? d.duration : ""));
+                              return (
+                                <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+                                  <View style={{ flex: 1.25 }}>
+                                    <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.ink }}>{orig.cityCode}</Text>
+                                    <Text style={{ fontSize: 8.5, color: C.ink2, marginTop: 2.5 }}>
+                                      {depDisp ? <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 10.5, color: C.ink }}>{depDisp}</Text> : null}
+                                      {segDayDate ? (depDisp ? `, ${segDayDate}` : segDayDate) : ""}
+                                    </Text>
+                                    {orig.airportName ? (
+                                      <Text style={{ fontSize: 7, color: C.ink3, marginTop: 2.5, lineHeight: 1.35 }}>{orig.airportName}</Text>
+                                    ) : null}
+                                  </View>
+                                  <View style={{ width: 64, alignItems: "center", paddingTop: 6 }}>
+                                    <Text style={{ fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.ink2 }}>{durTxt}</Text>
+                                    <View style={{ width: 52, height: 1, backgroundColor: "#cbd5e1", marginTop: 4 }} />
+                                  </View>
+                                  <View style={{ flex: 1.25 }}>
+                                    <Text style={{ fontSize: 8.5, fontFamily: "Helvetica-Bold", color: C.ink }}>{dest.cityCode}</Text>
+                                    <Text style={{ fontSize: 8.5, color: C.ink2, marginTop: 2.5 }}>
+                                      {arrDisp ? <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 10.5, color: C.ink }}>{arrDisp}</Text> : null}
+                                      {segDayDate ? (arrDisp ? `, ${segDayDate}` : segDayDate) : ""}
+                                    </Text>
+                                    {dest.airportName ? (
+                                      <Text style={{ fontSize: 7, color: C.ink3, marginTop: 2.5, lineHeight: 1.35 }}>{dest.airportName}</Text>
+                                    ) : null}
+                                  </View>
+                                </View>
+                              );
+                            })()}
 
                             {[d.baggage, d.seats ? `Seats: ${d.seats}` : "", d.cabinClass].filter(Boolean).length > 0 && (
                               <Text style={{ fontSize: 7.5, color: C.ink3, marginTop: 6 }}>

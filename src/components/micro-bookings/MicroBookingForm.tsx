@@ -34,7 +34,9 @@ import {
   POPULAR_AIRLINE_PRESETS,
   getAllAirlines,
   loadCustomAirlines,
-  saveCustomAirline,
+  saveCustomAirlineGlobally,
+  subscribeCustomAirlines,
+  syncCustomAirlinesFromServer,
 } from "@/components/micro-bookings/airlineLogos";
 import {
   HSN_SAC_DEFAULTS,
@@ -445,6 +447,11 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
   const [bookingMode, setBookingMode] = useState<"booking" | "quote">("quote");
 
   const [customAirlines, setCustomAirlines] = useState<AirlineBrandMeta[]>(() => loadCustomAirlines());
+
+  useEffect(() => {
+    syncCustomAirlinesFromServer().then(setCustomAirlines);
+    return subscribeCustomAirlines(setCustomAirlines);
+  }, []);
   const [logoCreatorIdx, setLogoCreatorIdx] = useState<number | null>(null);
   const [newAirlineName, setNewAirlineName] = useState("");
   const [newAirlineCode, setNewAirlineCode] = useState("");
@@ -2144,9 +2151,21 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                 <div className="flex items-center justify-between gap-2">
                                   <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">
                                     <Upload size={12} /> Upload Logo
-                                    <input type="file" accept="image/*" className="hidden" onChange={(e) => {
+                                    <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
                                       const file = e.target.files?.[0];
                                       if (!file) return;
+                                      try {
+                                        const formData = new FormData();
+                                        formData.append("image", file);
+                                        const uploadRes = await api.post("/upload", formData, {
+                                          headers: { "Content-Type": "multipart/form-data" },
+                                        });
+                                        const hostedUrl = uploadRes?.data?.url || uploadRes?.data?.imageUrl || uploadRes?.url;
+                                        if (hostedUrl) {
+                                          setNewAirlineLogoUrl(hostedUrl);
+                                          return;
+                                        }
+                                      } catch {}
                                       const r = new FileReader();
                                       r.onload = () => typeof r.result === "string" && setNewAirlineLogoUrl(r.result);
                                       r.readAsDataURL(file);
@@ -2154,13 +2173,14 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                   </label>
                                   <button
                                     type="button"
-                                    onClick={() => {
+                                    onClick={async () => {
                                       const cleanName = newAirlineName.trim();
                                       if (!cleanName) return;
                                       const cleanCode = (newAirlineCode.trim() || cleanName.slice(0, 2)).toUpperCase();
-                                      setCustomAirlines(saveCustomAirline({ name: cleanName, code: cleanCode, primaryColor: newAirlineColor, accentColor: "#F5A623", localImage: newAirlineLogoUrl.trim() || undefined, aliases: [cleanName.toLowerCase(), cleanCode.toLowerCase()] }));
+                                      const cleanUrl = newAirlineLogoUrl.trim();
+                                      setCustomAirlines(await saveCustomAirlineGlobally({ name: cleanName, code: cleanCode, primaryColor: newAirlineColor, accentColor: "#F5A623", localImage: cleanUrl || undefined, aliases: [cleanName.toLowerCase(), cleanCode.toLowerCase()] }));
                                       updateServiceDetail(idx, "airline", cleanName);
-                                      updateService(idx, { logoUrl: newAirlineLogoUrl.trim() });
+                                      updateService(idx, { logoUrl: cleanUrl });
                                       setLogoCreatorIdx(null);
                                     }}
                                     className="px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-bold cursor-pointer"
@@ -2177,7 +2197,7 @@ export function MicroBookingForm({ operationId }: { operationId?: string }) {
                                   type="button"
                                   onClick={() => {
                                     updateServiceDetail(idx, "airline", preset.name);
-                                    updateService(idx, { logoUrl: preset.localImage?.startsWith("data:") ? preset.localImage : "" });
+                                    updateService(idx, { logoUrl: preset.localImage || "" });
                                     if (!d.flightNumber) updateServiceDetail(idx, "flightNumber", `${preset.code} `);
                                   }}
                                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${(d.airline || "").toLowerCase() === preset.name.toLowerCase()

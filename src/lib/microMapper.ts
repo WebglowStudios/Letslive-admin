@@ -102,6 +102,7 @@ export function operationToMicroRecord(params: {
           date: lg.date ? String(lg.date).split("T")[0] : (tr.serviceDate ? String(tr.serviceDate).split("T")[0] : ""),
           airline: lg.airline || tr.airline || details.airline || "",
           flightNumber: lg.flightNumber || (li === 0 ? tr.flightNumber : "") || "",
+          pnr: lg.pnr || tr.pnr || details.pnr || "",
           from: lg.from || "",
           to: lg.to || "",
           departureTime: lg.departureTime || "",
@@ -119,6 +120,10 @@ export function operationToMicroRecord(params: {
         if (!details.airline && (tr.airline || leg.airline)) details.airline = tr.airline || leg.airline || "";
         if (!details.flightNumber && (tr.flightNumber || leg.flightNumber)) details.flightNumber = tr.flightNumber || leg.flightNumber || "";
         if (!details.pnr && (tr.pnr || leg.pnr)) details.pnr = tr.pnr || leg.pnr || "";
+      if (!details.pnr && Array.isArray(tr.legs)) {
+        const legPnrs = Array.from(new Set(tr.legs.map((l: any) => String(l?.pnr || "").trim()).filter(Boolean)));
+        if (legPnrs.length > 0) details.pnr = legPnrs.join(" · ");
+      }
         if (!details.from && leg.from) details.from = leg.from;
         if (!details.to && leg.to) details.to = leg.to;
         if (!details.schedule && (leg.departureTime || leg.arrivalTime)) {
@@ -129,9 +134,17 @@ export function operationToMicroRecord(params: {
       if (!details.airline && (tr.airline || leg.airline)) details.airline = tr.airline || leg.airline || "";
       if (!details.flightNumber && (tr.flightNumber || leg.flightNumber)) details.flightNumber = tr.flightNumber || leg.flightNumber || "";
       if (!details.pnr && (tr.pnr || leg.pnr)) details.pnr = tr.pnr || leg.pnr || "";
+      if (!details.pnr && Array.isArray(tr.legs)) {
+        const legPnrs = Array.from(new Set(tr.legs.map((l: any) => String(l?.pnr || "").trim()).filter(Boolean)));
+        if (legPnrs.length > 0) details.pnr = legPnrs.join(" · ");
+      }
     } else if (svcType === "train") {
       if (!details.trainNameNo && (tr.airline || tr.title)) details.trainNameNo = tr.airline || tr.title;
       if (!details.pnr && (tr.pnr || leg.pnr)) details.pnr = tr.pnr || leg.pnr || "";
+      if (!details.pnr && Array.isArray(tr.legs)) {
+        const legPnrs = Array.from(new Set(tr.legs.map((l: any) => String(l?.pnr || "").trim()).filter(Boolean)));
+        if (legPnrs.length > 0) details.pnr = legPnrs.join(" · ");
+      }
       if (!details.from && leg.from) details.from = leg.from;
       if (!details.to && leg.to) details.to = leg.to;
       if (!details.schedule && (leg.departureTime || leg.arrivalTime)) {
