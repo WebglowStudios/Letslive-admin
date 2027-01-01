@@ -63,8 +63,9 @@ export function AdminTaxInvoicePanel({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [newExclusionText, setNewExclusionText] = useState("");
+  const userTouchedOrSavedRef = useState(() => ({ current: false }))[0];
 
-  // Keep live paymentMade & reference billed total synced when payments change on the page
+  // Keep live paymentMade, reference billed total & auto-generated lines synced when live ops data refreshes
   useEffect(() => {
     setInvoice((prev) => ({
       ...prev,
@@ -72,10 +73,22 @@ export function AdminTaxInvoicePanel({
       targetBilledAmount: defaultDraft.targetBilledAmount,
       tripRef: prev.tripRef || defaultDraft.tripRef,
       destination: prev.destination || defaultDraft.destination,
+      ...(!userTouchedOrSavedRef.current && !(savedConfig?.lines && savedConfig.lines.length > 0)
+        ? { lines: defaultDraft.lines }
+        : {}),
     }));
-  }, [defaultDraft.paymentMade, defaultDraft.targetBilledAmount, defaultDraft.tripRef, defaultDraft.destination]);
+  }, [
+    defaultDraft.paymentMade,
+    defaultDraft.targetBilledAmount,
+    defaultDraft.tripRef,
+    defaultDraft.destination,
+    defaultDraft.lines,
+    savedConfig?.lines,
+    userTouchedOrSavedRef,
+  ]);
 
   const updateInvoice = (updater: (prev: AdminTaxInvoiceData) => AdminTaxInvoiceData) => {
+    userTouchedOrSavedRef.current = true;
     setInvoice((prev) => updater(prev));
     setHasUnsavedChanges(true);
   };
@@ -96,6 +109,7 @@ export function AdminTaxInvoicePanel({
     setSavingConfig(true);
     try {
       await onSave(dataToSave);
+      userTouchedOrSavedRef.current = true;
       setHasUnsavedChanges(false);
       flashBanner("Tax invoice saved!");
     } finally {

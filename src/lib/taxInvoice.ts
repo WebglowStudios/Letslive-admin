@@ -538,6 +538,62 @@ export function buildTaxInvoiceFromOperation(
 
   const lines: AdminTaxLineItem[] = [];
 
+function resolveMicroDetailsSelling(item: any, fallbackPriceUnit: string, paxCount: number): number {
+  const unitVal = Number(item?.details?.unitSellingPrice);
+  if (Number.isFinite(unitVal) && unitVal > 0) {
+    const itemUnit = String(item?.details?.priceUnit || fallbackPriceUnit || "person");
+    const itemMult = getUnitMultiplier(itemUnit, paxCount);
+    return Math.round(unitVal * itemMult);
+  }
+  const detSelling = Number(item?.details?.sellingPrice);
+  return Number.isFinite(detSelling) && detSelling > 0 ? Math.round(detSelling) : 0;
+}
+
+function resolveSplitFlightAmounts(
+  flightTransports: any[],
+  flightAmount: number,
+  priceUnit: string,
+  pax: number
+): number[] {
+  if (flightTransports.length === 0) return [];
+  if (flightTransports.length === 1) {
+    const direct = Math.max(0, Number(flightTransports[0]?.sellingPrice) || 0);
+    const det = resolveMicroDetailsSelling(flightTransports[0], priceUnit, pax);
+    return [direct > 0 ? direct : det > 0 ? det : flightAmount];
+  }
+
+  const directPrices = flightTransports.map((t) => Math.max(0, Number(t?.sellingPrice) || 0));
+  const detailPrices = flightTransports.map((t) => resolveMicroDetailsSelling(t, priceUnit, pax));
+  const directPositiveCount = directPrices.filter((v) => v > 0).length;
+  const directMax = Math.max(...directPrices, 0);
+  const detailPositiveCount = detailPrices.filter((v) => v > 0).length;
+  const detailSum = detailPrices.reduce((s, v) => s + v, 0);
+
+  // If direct prices are missing or collapsed into a single card while per-flight details prices exist, prefer details
+  const directIsCollapsed =
+    directPositiveCount === 0 ||
+    (directPositiveCount === 1 && flightAmount > 0 && directMax >= flightAmount - 1);
+  if (directIsCollapsed && detailPositiveCount > 1 && (flightAmount <= 0 || Math.abs(detailSum - flightAmount) <= pax + 1)) {
+    return detailPrices;
+  }
+
+  const resolved = directPrices.map((d, i) => (d > 0 ? d : detailPrices[i]));
+  const resolvedSum = resolved.reduce((s, v) => s + v, 0);
+  const zeroIndices = resolved.map((v, i) => (v <= 0 ? i : -1)).filter((i) => i !== -1);
+
+  if (zeroIndices.length > 0 && flightAmount > resolvedSum + 0.5) {
+    const remainder = Math.round(flightAmount - resolvedSum);
+    const share = Math.floor(remainder / zeroIndices.length);
+    let leftover = remainder - share * zeroIndices.length;
+    zeroIndices.forEach((zIdx) => {
+      resolved[zIdx] = share + (leftover > 0 ? 1 : 0);
+      if (leftover > 0) leftover -= 1;
+    });
+  }
+
+  return resolved;
+}
+
   // 1. Flights / Trains / Intercity Buses / Ferries
   const flightTransports = (transports || []).filter((t) => t.type === "flight");
   const trainTransports = (transports || []).filter((t) => t.type === "train");
@@ -557,7 +613,10 @@ export function buildTaxInvoiceFromOperation(
       return p.category === "flight" || ((!p.category || p.category === "all") && m.includes("flight"));
     })
     .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-  const flightItemsSelling = flightTransports.reduce((s, t) => s + (Number(t.sellingPrice) || 0), 0);
+  const flightItemsSelling = flightTransports.reduce((s, t) => {
+    const direct = Math.max(0, Number(t.sellingPrice) || 0);
+    return s + (direct > 0 ? direct : resolveMicroDetailsSelling(t, priceUnit, pax));
+  }, 0);
   const pkgFlightTotal =
     (op?.customPricing?.flightPrice !== undefined && (flightTransports.length > 0 || trainTransports.length === 0)
       ? Number(op.customPricing.flightPrice)
@@ -576,6 +635,7 @@ export function buildTaxInvoiceFromOperation(
       (op?.operationCategory === "micro" || (flightTransports.length > 1 && flightItemsSelling > 0)));
 
   if (itemizeFlights) {
+    const perFlightAmounts = resolveSplitFlightAmounts(flightTransports, flightAmount, priceUnit, pax);
     flightTransports.forEach((t: any, idx: number) => {
       const legs = Array.isArray(t.legs) ? t.legs : [];
       const specs = legs
@@ -599,7 +659,7 @@ export function buildTaxInvoiceFromOperation(
         });
         if (fallbackSpec) specs.push(fallbackSpec);
       }
-      const amt = Number(t.sellingPrice) || (idx === 0 && flightItemsSelling === 0 ? flightAmount : 0);
+      const amt = perFlightAmounts[idx] ?? 0;
       lines.push({
         id: `line-flight-${t._id || idx}`,
         category: "flight",
@@ -1215,12 +1275,38 @@ export function mergeTaxInvoiceData(
   saved?: Partial<AdminTaxInvoiceData> | null
 ): AdminTaxInvoiceData {
   if (!saved || typeof saved !== "object") return draft;
+
+  let mergedLines =
+    Array.isArray(saved.lines) && saved.lines.length > 0 ? saved.lines : draft.lines;
+
+  // Upgrade previously saved stale flight lines when a single flight held the entire sum or consolidated flight line
+  // while live operation transports now have separate positive prices per flight
+  if (Array.isArray(saved.lines) && saved.lines.length > 0 && !saved.combineTransport) {
+    const savedFlightLines = saved.lines.filter((l) => !l.excluded && l.category === "flight");
+    const draftFlightLines = draft.lines.filter((l) => !l.excluded && l.category === "flight");
+    const savedHasCollapsedFlights =
+      (savedFlightLines.length === 1 && savedFlightLines[0]?.id === "line-flights" && draftFlightLines.length > 1) ||
+      (savedFlightLines.length > 1 && savedFlightLines.some((l) => (Number(l.sellingAmount) || 0) <= 0));
+    const draftHasAllPositiveFlights =
+      draftFlightLines.length > 1 && draftFlightLines.every((l) => (Number(l.sellingAmount) || 0) > 0);
+    if (savedHasCollapsedFlights && draftHasAllPositiveFlights) {
+      const firstFlightIdx = saved.lines.findIndex((l) => !l.excluded && l.category === "flight");
+      const nonFlightLines = saved.lines.filter((l) => l.excluded || l.category !== "flight");
+      const insertAt = firstFlightIdx >= 0 ? Math.min(firstFlightIdx, nonFlightLines.length) : 0;
+      mergedLines = [
+        ...nonFlightLines.slice(0, insertAt),
+        ...draftFlightLines,
+        ...nonFlightLines.slice(insertAt),
+      ];
+    }
+  }
+
   return {
     ...draft,
     ...saved,
     paymentMade: draft.paymentMade,
     targetBilledAmount: draft.targetBilledAmount,
-    lines: Array.isArray(saved.lines) && saved.lines.length > 0 ? saved.lines : draft.lines,
+    lines: mergedLines,
     excludedNotes: Array.isArray(saved.excludedNotes) ? saved.excludedNotes : draft.excludedNotes,
   };
 }
